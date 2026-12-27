@@ -224,7 +224,8 @@ function diffLineMark(type: "context" | "addition" | "deletion"): string {
         v-for="item in items"
         :key="item.event.id"
         :class="
-          item.event.type === 'long.ledger_commit_proposal'
+          item.event.type === 'long.ledger_commit_proposal' ||
+          item.event.type === 'long.ledger_commit_delete_proposal'
             ? 'long-ledger-finalization-item'
             : ['edit-proposal-card', `is-${contentProposalVisualStatus(item)}`]
         "
@@ -232,7 +233,10 @@ function diffLineMark(type: "context" | "addition" | "deletion"): string {
         :aria-busy="item.status === 'submitting'"
       >
         <LongLedgerFinalizationCard
-          v-if="item.event.type === 'long.ledger_commit_proposal'"
+          v-if="
+            item.event.type === 'long.ledger_commit_proposal' ||
+            item.event.type === 'long.ledger_commit_delete_proposal'
+          "
           :item="item"
           :workspace-index="workspaceIndex"
           @approve="emit('approve', item.event.id)"

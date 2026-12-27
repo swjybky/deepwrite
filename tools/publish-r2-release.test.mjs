@@ -7,6 +7,7 @@ import {
   activateR2Release,
   createR2Client,
   loadR2Release,
+  publishR2Release,
   readR2Config,
   uploadR2Release
 } from "./publish-r2-release.mjs";
@@ -127,7 +128,7 @@ describe("R2 release publication", () => {
   });
 
   it.each([false, true])(
-    "checks up to three uploads before staging manifests (failed check: %s)",
+    "checks up to six uploads before staging manifests (failed check: %s)",
     async (failCheck) => {
       const f = await fixture();
       const installer = f.release.files.find(
@@ -136,7 +137,7 @@ describe("R2 release publication", () => {
       const manifest = f.release.files.find(
         (file) => file.name === "latest.yml"
       );
-      const installers = Array.from({ length: 5 }, (_, index) => ({
+      const installers = Array.from({ length: 8 }, (_, index) => ({
         ...installer,
         name: `installer-${index}.exe`
       }));
@@ -156,8 +157,8 @@ describe("R2 release publication", () => {
       const failed = vi.fn();
       const result = uploadR2Release(f.request, f.release).catch(failed);
       try {
-        await vi.waitFor(() => expect(checked).toHaveLength(3));
-        expect(f.puts).toHaveLength(3);
+        await vi.waitFor(() => expect(checked).toHaveLength(6));
+        expect(f.puts).toHaveLength(6);
         expect(failed).not.toHaveBeenCalled();
         expect(f.objects.has(`${f.release.prefix}/latest.yml`)).toBe(false);
       } finally {
@@ -170,10 +171,10 @@ describe("R2 release publication", () => {
             message: expect.stringContaining("上传后不存在")
           })
         );
-        expect(f.puts).toHaveLength(3);
+        expect(f.puts).toHaveLength(6);
       } else {
         expect(failed).not.toHaveBeenCalled();
-        expect(checked).toHaveLength(5);
+        expect(checked).toHaveLength(8);
         expect(f.puts.at(-1).key).toBe(`${f.release.prefix}/latest.yml`);
       }
     }
@@ -338,5 +339,14 @@ describe("R2 release publication", () => {
     JSON.stringify({ ...config, publicUrl: "https://example.test/path" })
   ])("rejects incomplete or unsafe config", (source) => {
     expect(() => readR2Config(source)).toThrow();
+  });
+
+  it("uploads and activates in a single publish pass without re-loading files", async () => {
+    const f = await fixture();
+    expect(await publishR2Release(f.request, f.release)).toBe(true);
+    expect(f.objects.has("releases/v9.8.7/installer.exe")).toBe(true);
+    expect(f.objects.has("releases/v9.8.7/latest.yml")).toBe(true);
+    expect(f.objects.has("update.json")).toBe(true);
+    expect(f.puts.at(-1).key).toBe("update.json");
   });
 });

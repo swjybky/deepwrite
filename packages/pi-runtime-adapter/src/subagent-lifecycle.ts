@@ -106,14 +106,14 @@ export async function runSubagentLifecycle(
     ? createSubagentLoopGuard(input.turnLimits)
     : undefined;
   if (loopGuard) child.finishTurn = loopGuard.finishTurn;
-  const writeApprovalGate =
-    input.pausesForWriteApproval && input.requestUserInput
-      ? createWriteApprovalGate({
-          requestUserInput: input.requestUserInput,
-          runtime: childRuntime,
-          locale: input.promptLocale
-        })
-      : undefined;
+  const writeApprovalGate = input.requestUserInput
+    ? createWriteApprovalGate({
+        requestUserInput: input.requestUserInput,
+        runtime: childRuntime,
+        locale: input.promptLocale,
+        mandatoryOnly: !input.pausesForWriteApproval
+      })
+    : undefined;
   const failureHandoff = createSubagentFailureHandoff();
   // Declared before the handler so a cut-off reply can stop the child.
   let stopCutOff = (): void => {};

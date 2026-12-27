@@ -10,6 +10,7 @@ describe("settings categories", () => {
       "antigravity",
       "codex",
       "claude-code",
+      "pi",
       "virtual-directory",
       "dw-preset"
     ]);

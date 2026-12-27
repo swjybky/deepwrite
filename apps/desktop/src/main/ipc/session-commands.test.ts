@@ -626,9 +626,20 @@ it("forwards the WeMedia lead, all five members and the scoped workspace to the 
   });
 });
 
-it.each(["codex", "claude-code"] as const)(
-  "prepares a mapped WeMedia work and forwards %s runtime to Agent",
-  async (provider) => {
+it.each([
+  ["codex", "normal"],
+  ["claude-code", "normal"],
+  ["pi", "normal"],
+  ["pi", "team"],
+  ["pi", "missing"]
+] as const)(
+  "maps the WeMedia runtime for %s in %s mode",
+  async (provider, mode) => {
+    const team = mode !== "normal";
+    const preparePiTeam = vi.fn(async () =>
+      mode === "missing" ? undefined : "/test/pi-subagents"
+    );
+    const members = team ? [...DEFAULT_WEMEDIA_SUBAGENTS] : [];
     const wemediaWorkspace = columnWorkspace();
     const mapping = {
       workId: wemediaWorkspace.id,
@@ -637,7 +648,11 @@ it.each(["codex", "claude-code"] as const)(
       tmp: "/tmp/tmp",
       sessionsFile: "/tmp/sessions.json",
       activePaths: ["materials/lib/note.md"],
-      subagents: []
+      subagents: members.map(({ id, name }, index) => ({
+        id,
+        name,
+        nativeName: "role-" + index
+      }))
     };
     const coreCalls: CommandEnvelope[] = [];
     const { ctx, prompt, internalPayload } = promptFixture(undefined, {
@@ -647,6 +662,7 @@ it.each(["codex", "claude-code"] as const)(
           requireEnabled: vi.fn(),
           beginRun: vi.fn(async () => ({
             release: vi.fn(),
+            preparePiTeam,
             launch: {
               provider,
               executable: "/usr/local/bin/" + provider,
@@ -663,7 +679,7 @@ it.each(["codex", "claude-code"] as const)(
       }),
       requireAgentTeamConfigStore: () => ({
         resolve: async () => ({
-          members: [],
+          members,
           usage: [],
           parallelSubagents: false
         }),
@@ -694,11 +710,19 @@ it.each(["codex", "claude-code"] as const)(
     const result = await handleSessionCommands(
       ctx,
       prompt({
-        agentTeamMode: "normal",
+        agentTeamMode: team ? "team" : "normal",
         externalAgent: { provider, model: "test-model" },
         workspaceContext: { wemediaWorkspace }
       })
     );
+    expect(preparePiTeam).toHaveBeenCalledTimes(team ? 1 : 0);
+    if (mode === "missing") {
+      expect(result).toMatchObject({
+        status: "rejected",
+        error: { code: "local_agent.install" }
+      });
+      return;
+    }
     expect(result).toMatchObject({ status: "accepted" });
     expect(coreCalls).toHaveLength(1);
     expect(coreCalls[0]!.payload).toMatchObject({
@@ -711,7 +735,15 @@ it.each(["codex", "claude-code"] as const)(
         provider,
         workId: wemediaWorkspace.id,
         cwd: mapping.cwd,
-        activePaths: mapping.activePaths
+        activePaths: mapping.activePaths,
+        ...(team
+          ? {
+              piSubagentsPath: "/test/pi-subagents",
+              members: mapping.subagents.map(({ nativeName }) => ({
+                nativeName
+              }))
+            }
+          : {})
       },
       wemediaAgentProfile: { id: "wemedia" }
     });

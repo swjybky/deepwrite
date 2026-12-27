@@ -155,6 +155,7 @@ export function toSubagentRuntimeEvents(
         event.type === "long.continuity_file_proposal" ||
         event.type === "long.chapter_write_proposal" ||
         event.type === "long.ledger_commit_proposal" ||
+        event.type === "long.ledger_commit_delete_proposal" ||
         event.type === "mystery.mutation_proposal"
     );
 }

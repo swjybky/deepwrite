@@ -180,6 +180,8 @@ interface RunSubscription {
   handler: OfficialAgentRunFrameHandler;
   cancelRequested: boolean;
   lastSeq: number;
+  pendingCancelWorkId?: string;
+  cancelRetry?: NodeJS.Timeout;
 }
 
 /**
@@ -1214,6 +1216,11 @@ export class OfficialAgentWsClient {
     runId: string,
     handler: OfficialAgentRunFrameHandler
   ): () => void {
+    if (this.runs.has(runId))
+      throw new OfficialAgentProtocolError(
+        "Run is already registered.",
+        "run_conflict"
+      );
     this.runs.set(runId, { handler, lastSeq: 0, cancelRequested: false });
     return () => {
       this.unregisterRun(runId);
@@ -1228,6 +1235,29 @@ export class OfficialAgentWsClient {
     this.sendRunCancel(runId);
   }
 
+  /** Keep cancelling after the local turn stops waiting for the gateway. */
+  detachCancellingRun(runId: string, workId: string): boolean {
+    const entry = this.runs.get(runId);
+    if (!entry?.cancelRequested) return false;
+    entry.pendingCancelWorkId = workId;
+    entry.handler = (frame) => {
+      if (
+        frame.ch === "run" &&
+        (frame.op === "cancelled" || frame.op === "finished")
+      )
+        this.unregisterRun(runId);
+    };
+    entry.cancelRetry ??= setInterval(() => this.sendRunCancel(runId), 5_000);
+    entry.cancelRetry.unref?.();
+    return true;
+  }
+
+  hasPendingCancellationForWork(workId: string): boolean {
+    return [...this.runs.values()].some(
+      (entry) => entry.pendingCancelWorkId === workId
+    );
+  }
+
   private sendRunCancel(runId: string): void {
     const sent = this.sendFrame({
       v: OFFICIAL_AGENT_PROTOCOL_VERSION,
@@ -1240,6 +1270,8 @@ export class OfficialAgentWsClient {
   }
 
   unregisterRun(runId: string): void {
+    const entry = this.runs.get(runId);
+    if (entry?.cancelRetry) clearInterval(entry.cancelRetry);
     this.runs.delete(runId);
   }
 
@@ -1276,7 +1308,7 @@ export class OfficialAgentWsClient {
       )
     );
     this.notifyRunsOfFatalError("disconnected", "Connection closed.");
-    this.runs.clear();
+    for (const runId of this.runs.keys()) this.unregisterRun(runId);
     const ws = this.ws;
     this.ws = null;
     ws?.close(1000, "Client shutdown");

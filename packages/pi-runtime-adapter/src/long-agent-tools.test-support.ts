@@ -480,6 +480,7 @@ function longTools(input: {
   activeRoot?: LongWorkspaceRoot;
   activeChapterCardId?: string;
   index?: LongWorkspaceIndexSnapshot;
+  writeApprovalMode?: "request-approval" | "auto-approve";
   requestUserInput?: AgentUserInputRequester;
   sharedState?: LongWorkspaceToolSharedState;
 }) {
@@ -497,6 +498,9 @@ function longTools(input: {
     sessionId: "session_tools",
     runId: "run_tools",
     executor: input.executor,
+    ...(input.writeApprovalMode
+      ? { writeApprovalMode: input.writeApprovalMode }
+      : {}),
     ...(input.sharedState ? { sharedState: input.sharedState } : {}),
     requestUserInput:
       input.requestUserInput ??

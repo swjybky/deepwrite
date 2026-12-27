@@ -619,6 +619,23 @@ export function toRuntimeEvents(
             runtime
           }
         });
+      } else if (details.kind === "long-ledger-commit-delete-proposal") {
+        events.push({
+          type: "long.ledger_commit_delete_proposal",
+          runId: input.runId,
+          sessionId: input.sessionId,
+          payload: {
+            toolCallId: event.toolCallId,
+            bookId: details.bookId,
+            agentId: details.agentId,
+            commitId: details.commitId,
+            chapterCardIds: details.chapterCardIds,
+            checkpointChapterCardId: details.checkpointChapterCardId,
+            sequence: details.sequence,
+            summary: details.summary,
+            runtime
+          }
+        });
       }
     } else if (isMysteryAgentToolDetails(details)) {
       if (details.kind === "mystery-mutation-proposal") {

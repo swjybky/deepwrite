@@ -25,6 +25,7 @@ import {
 import AppIcon from "./AppIcon.vue";
 import GeneralSettingsPanel from "./GeneralSettingsPanel.vue";
 import { settingsSections as sections } from "./settingsCategories";
+import { isLocalSdk } from "../composables/localAgentProviders";
 import type { ModelTestStateEntry } from "../utils/modelTestState";
 
 const AppearanceSettingsPanel = defineAsyncComponent(
@@ -283,12 +284,9 @@ async function selectCategory(id: string): Promise<void> {
       <div class="settings-content-inner">
         <h1
           v-if="
-            ![
-              'antigravity',
-              'codex',
-              'claude-code',
-              'virtual-directory'
-            ].includes(activeCategory)
+            !isLocalSdk(activeCategory) &&
+            activeCategory !== 'antigravity' &&
+            activeCategory !== 'virtual-directory'
           "
           class="settings-title"
         >
@@ -484,9 +482,7 @@ async function selectCategory(id: string): Promise<void> {
         />
 
         <LocalAgentSettingsPanel
-          v-else-if="
-            activeCategory === 'codex' || activeCategory === 'claude-code'
-          "
+          v-else-if="isLocalSdk(activeCategory)"
           :key="activeCategory"
           :provider="activeCategory"
           @update-default-agent="emit('updateDefaultExternalAgent', $event)"

@@ -157,13 +157,12 @@ export class AgentRunKernel {
       onContextCompacted: (listener) => compactedListeners.add(listener),
       onWriteApprovalSettled: (listener) => writeApprovalListeners.add(listener)
     });
-    const writeApprovalGate = plan.pausesForWriteApproval
-      ? createWriteApprovalGate({
-          requestUserInput,
-          runtime,
-          locale: target.promptLocale
-        })
-      : undefined;
+    const writeApprovalGate = createWriteApprovalGate({
+      requestUserInput,
+      runtime,
+      locale: target.promptLocale,
+      mandatoryOnly: !plan.pausesForWriteApproval
+    });
     let emitToolCallEvent: (
       event: ToolCallAssistantEvent,
       assistantTurnIndex: number

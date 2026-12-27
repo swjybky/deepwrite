@@ -38,6 +38,24 @@ function evaluate(expression, event, inputs, result = "success") {
 }
 
 describe("build-only release workflow", () => {
+  it("resolves the Windows runner's download caches from a prior step", () => {
+    const steps = workflow.jobs.package.steps;
+    const locate = steps.find((step) => step.id === "windows_cache");
+    const cache = steps.find((step) => step.uses === "actions/cache@v6");
+    expect(locate.if).toBe("runner.os == 'Windows'");
+    expect(locate.shell).toBe("pwsh");
+    expect(locate.run).toMatch(/\$env:LOCALAPPDATA/u);
+    expect(locate.run).toMatch(/\$env:GITHUB_OUTPUT/u);
+    expect(steps.indexOf(locate)).toBeLessThan(steps.indexOf(cache));
+    expect(cache.with.path).toContain(
+      "${{ steps.windows_cache.outputs.electron }}"
+    );
+    expect(cache.with.path).toContain(
+      "${{ steps.windows_cache.outputs.builder }}"
+    );
+    expect(cache.with.path).not.toContain("${{ env.LOCALAPPDATA }}");
+  });
+
   it("defaults manual runs to retaining artifacts without publication", () => {
     expect(workflow.on.workflow_dispatch.inputs.publish.default).toBe(false);
     expect(

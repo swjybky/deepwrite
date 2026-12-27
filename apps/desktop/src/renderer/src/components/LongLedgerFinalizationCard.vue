@@ -24,25 +24,52 @@ const emit = defineEmits<{
   reject: [];
 }>();
 
-const event = computed(() =>
+const commitEvent = computed(() =>
   props.item.event.type === "long.ledger_commit_proposal"
     ? props.item.event
     : null
 );
+const deleteEvent = computed(() =>
+  props.item.event.type === "long.ledger_commit_delete_proposal"
+    ? props.item.event
+    : null
+);
+const isDelete = computed(() => deleteEvent.value !== null);
 const combined = computed(
   () =>
-    event.value?.payload.input.mode === "text_files_batch" &&
-    Boolean(event.value.payload.input.preparation)
+    commitEvent.value?.payload.input.mode === "text_files_batch" &&
+    Boolean(commitEvent.value.payload.input.preparation)
 );
-const manual = computed(() => props.item.approvalMode === "request-approval");
+const manual = computed(
+  () => isDelete.value || props.item.approvalMode === "request-approval"
+);
 const fileDiffs = computed(() =>
   combined.value && canDisplayContentFileDiff(props.item)
     ? longContentFileDiffs(props.item)
     : []
 );
 
+const cardTitle = computed(() =>
+  isDelete.value
+    ? t("deleteContinuityLedgerRecord")
+    : t(combined.value ? "continuityCommit" : "continuityLedgerArchive")
+);
+
 const batchInfo = computed(() => {
-  const input = event.value?.payload.input;
+  if (deleteEvent.value) {
+    const { sequence, chapterCardIds, checkpointChapterCardId } =
+      deleteEvent.value.payload;
+    const checkpointTitle =
+      props.workspaceIndex?.plot.chapterCards.find(
+        ({ id }) => id === checkpointChapterCardId
+      )?.title ?? checkpointChapterCardId;
+    return t("deleteRecordBatchInfo", {
+      arg0: sequence,
+      arg1: chapterCardIds.length,
+      arg2: checkpointTitle
+    });
+  }
+  const input = commitEvent.value?.payload.input;
   if (!input) return "";
   const chapterCardIds =
     input.mode === "text_files_batch"
@@ -63,6 +90,18 @@ const batchInfo = computed(() => {
 });
 
 const statusLabel = computed(() => {
+  if (isDelete.value) {
+    switch (props.item.status) {
+      case "submitting":
+        return t("deletingLedgerRecord");
+      case "accepted":
+        return t("deletedLedgerRecord");
+      case "error":
+        return t("deleteLedgerRecordFailed");
+      default:
+        return t("awaitingManualConfirmation");
+    }
+  }
   switch (props.item.status) {
     case "waiting":
       return props.item.blockedByError
@@ -84,6 +123,18 @@ const statusLabel = computed(() => {
 });
 
 const statusMessage = computed(() => {
+  if (isDelete.value) {
+    if (props.item.status === "error") {
+      return props.item.error ?? t("deleteLedgerRecordErrorFallback");
+    }
+    if (props.item.status === "submitting") {
+      return t("deletingLedgerRecordMessage");
+    }
+    if (props.item.status === "accepted") {
+      return t("deletedLedgerRecordMessage");
+    }
+    return t("confirmDeleteLedgerRecordMessage");
+  }
   if (props.item.status === "error") {
     return (
       props.item.error ??
@@ -115,6 +166,24 @@ const statusMessage = computed(() => {
       : "waitingToArchiveTheContinuityLedger"
   );
 });
+
+const summaryText = computed(
+  () =>
+    deleteEvent.value?.payload.summary ??
+    commitEvent.value?.payload.summary ??
+    ""
+);
+
+const confirmLabel = computed(() => {
+  if (isDelete.value) {
+    if (props.item.status === "error") return t("retryDelete");
+    if (props.item.status === "submitting") return t("deletingLedgerRecord");
+    return t("confirmDelete");
+  }
+  if (props.item.status === "error") return t("retryArchive");
+  if (props.item.status === "submitting") return t("archiving");
+  return proposalText("acceptAndSave");
+});
 </script>
 
 <template>
@@ -127,16 +196,14 @@ const statusMessage = computed(() => {
         <AppIcon name="wand" :size="16" />
       </span>
       <div>
-        <strong>{{
-          t(combined ? "continuityCommit" : "continuityLedgerArchive")
-        }}</strong>
+        <strong>{{ cardTitle }}</strong>
         <small>{{ batchInfo }}</small>
       </div>
       <span class="ledger-finalization-status">{{ statusLabel }}</span>
     </header>
 
     <p class="ledger-finalization-summary">
-      {{ event?.payload.summary }}
+      {{ summaryText }}
     </p>
     <p class="ledger-finalization-message">{{ statusMessage }}</p>
 
@@ -179,13 +246,7 @@ const statusMessage = computed(() => {
         :disabled="item.status !== 'ready' && item.status !== 'error'"
         @click="emit('approve')"
       >
-        {{
-          item.status === "error"
-            ? t("retryArchive")
-            : item.status === "submitting"
-              ? t("archiving")
-              : proposalText("acceptAndSave")
-        }}
+        {{ confirmLabel }}
       </button>
     </footer>
   </section>

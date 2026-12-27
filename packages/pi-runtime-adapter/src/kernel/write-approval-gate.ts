@@ -27,8 +27,20 @@ const PROPOSAL_EVENT_TYPES: ReadonlySet<AgentRuntimeEvent["type"]> = new Set([
   "long.continuity_file_proposal",
   "long.chapter_write_proposal",
   "long.ledger_commit_proposal",
+  "long.ledger_commit_delete_proposal",
   "mystery.mutation_proposal"
 ]);
+
+/** Destructive proposals that always pause for manual confirmation, even in auto-approve mode. */
+const MANDATORY_MANUAL_APPROVAL_EVENT_TYPES: ReadonlySet<
+  AgentRuntimeEvent["type"]
+> = new Set(["long.ledger_commit_delete_proposal"]);
+
+export function requiresMandatoryManualApproval(
+  event: AgentRuntimeEvent
+): boolean {
+  return MANDATORY_MANUAL_APPROVAL_EVENT_TYPES.has(event.type);
+}
 
 export function isWriteProposalEvent(event: AgentRuntimeEvent): boolean {
   return (
@@ -63,15 +75,20 @@ export function createWriteApprovalGate(options: {
   requestUserInput: AgentUserInputRequester;
   locale?: PromptLocale | undefined;
   runtime: AgentRuntimeRef;
+  mandatoryOnly?: boolean;
 }): WriteApprovalGate {
   const pending: string[] = [];
+  const matches = (event: AgentRuntimeEvent): boolean =>
+    options.mandatoryOnly
+      ? requiresMandatoryManualApproval(event)
+      : isWriteProposalEvent(event);
   const record = (toolCallId: string): void => {
     if (!pending.includes(toolCallId)) pending.push(toolCallId);
   };
 
   return {
     observe(event) {
-      if (!isWriteProposalEvent(event)) return;
+      if (!matches(event)) return;
       const toolCallId = (event.payload as { toolCallId?: unknown }).toolCallId;
       if (typeof toolCallId === "string" && toolCallId) record(toolCallId);
     },
@@ -83,7 +100,7 @@ export function createWriteApprovalGate(options: {
         options.runtime,
         "write-approval"
       );
-      if (mapped.some(isWriteProposalEvent)) record(toolCallId);
+      if (mapped.some(matches)) record(toolCallId);
     },
     async wait(signal) {
       const outcomes: string[] = [];

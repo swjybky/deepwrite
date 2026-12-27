@@ -230,6 +230,12 @@ export const settingsSections: SettingsSection[] = [
         icon: "brain"
       },
       {
+        id: "pi",
+        label: "Pi",
+        keywords: "Pi Code Agent pi-coding-agent pi-subagents ChatGPT OpenAI",
+        icon: "brain"
+      },
+      {
         id: "virtual-directory",
         get label() {
           return t("vdir.title");

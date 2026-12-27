@@ -7,7 +7,10 @@ export const MAIN_AGENT_ONLY_TOOL_NAMES = [
   "propose_distilled_experience",
   "graph_propose_network",
   "graph_propose_map",
-  "graph_propose_patch"
+  "graph_propose_patch",
+  "list_dw_presets",
+  "read_dw_preset",
+  "propose_dw_preset_change"
 ] as const;
 
 export function isMainAgentOnlyToolName(name: string): boolean {
@@ -15,4 +18,4 @@ export function isMainAgentOnlyToolName(name: string): boolean {
 }
 
 export const MAIN_AGENT_ONLY_TOOL_DENIAL =
-  "Only the main agent can submit graph or Distilled Experience proposals.";
+  "Only the main agent can submit graph, Distilled Experience, or DW preset management actions.";

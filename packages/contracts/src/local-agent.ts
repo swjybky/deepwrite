@@ -6,7 +6,7 @@ import {
 } from "./antigravity";
 import { EnvelopeBaseSchema } from "./envelope";
 
-export const LocalAgentProviderSchema = z.enum(["codex", "claude-code"]);
+export const LocalAgentProviderSchema = z.enum(["codex", "claude-code", "pi"]);
 export type LocalAgentProvider = z.infer<typeof LocalAgentProviderSchema>;
 
 const actionSchema = z.enum([
@@ -18,7 +18,11 @@ const actionSchema = z.enum([
   "detect",
   "update",
   "select",
-  "auto"
+  "auto",
+  "reuse-codex-auth",
+  "login-chatgpt",
+  "cancel-login",
+  "install-subagents"
 ]);
 export type LocalAgentAction = z.infer<typeof actionSchema>;
 const accountIdSchema = z.union([z.literal("system"), z.uuid()]);
@@ -51,6 +55,27 @@ export const LocalAgentAccountsSchema = z.object({
   supported: z.boolean()
 });
 export type LocalAgentAccounts = z.infer<typeof LocalAgentAccountsSchema>;
+export const PiSubagentsStateSchema = z.discriminatedUnion("state", [
+  z.object({ state: z.literal("ready"), version: z.string().min(1) }),
+  z.object({ state: z.literal("missing") }),
+  z.object({ state: z.literal("incompatible") }),
+  z.object({ state: z.literal("failed") })
+]);
+export type PiSubagentsState = z.infer<typeof PiSubagentsStateSchema>;
+const piStateSchema = z
+  .object({
+    subagents: PiSubagentsStateSchema,
+    codexAuthReuse: z.enum([
+      "available",
+      "synced",
+      "api_key_only",
+      "unavailable"
+    ]),
+    hasOpenAI: z.boolean(),
+    providerCount: z.int().nonnegative()
+  })
+  .strict();
+export type PiAgentState = z.infer<typeof piStateSchema>;
 export const LocalAgentProbeSchema = z
   .object({
     state: z.enum([
@@ -63,7 +88,10 @@ export const LocalAgentProbeSchema = z
     ]),
     identity: z.string().min(1).max(256).optional(),
     account: z.string().max(160).optional(),
-    auth: z.enum(["chatgpt", "claude", "api", "cloud"]).optional(),
+    auth: z
+      .enum(["chatgpt", "claude", "api", "cloud", "pi", "openai-codex"])
+      .optional(),
+    pi: piStateSchema.optional(),
     models: z.array(AntigravityModelSchema),
     limits: z
       .array(
@@ -117,6 +145,7 @@ const launch = z
   .strict();
 export type LocalAgentLaunch = z.infer<typeof launch>;
 export const LocalAgentRuntimeSchema = launch.extend({
+  piSubagentsPath: z.string().min(1).optional(),
   workId: z.string().min(1),
   identity: z.string().min(1),
   bridgeCommand: z.string().min(1),

@@ -1,6 +1,7 @@
 import { Type } from "typebox";
 import { Check } from "typebox/value";
 import type { AgentTool } from "@earendil-works/pi-agent-core";
+import { repairStructuredToolArguments } from "../kernel/define-tool";
 import type { AgentRunInput, AgentUserInputRequester } from "../runtime-types";
 import type { ManualRevisionReader } from "../manual-revision-read";
 import { textResult } from "../short-agent-tools/shared";
@@ -111,9 +112,11 @@ export function buildAntigravityWeMediaTools(
     })),
     execute(name: string, id: string, args: unknown, signal: AbortSignal) {
       const tool = tools.find((tool) => tool.name === name);
-      if (!tool || !Check(tool.parameters, args))
+      if (!tool) throw new Error("Invalid DeepWrite tool arguments.");
+      const prepared = repairStructuredToolArguments(args, tool.parameters);
+      if (!Check(tool.parameters, prepared))
         throw new Error("Invalid DeepWrite tool arguments.");
-      return tool.execute(id, args, signal);
+      return tool.execute(id, prepared, signal);
     },
     settle: (
       ids: string[],

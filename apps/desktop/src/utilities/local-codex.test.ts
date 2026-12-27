@@ -1,4 +1,8 @@
 import {
+  LocalTeamDelegationError,
+  resolveExplicitMembers
+} from "./local-agent-members";
+import {
   mkdtemp,
   readdir,
   readFile,
@@ -11,20 +15,13 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { mcpText } from "./antigravity-mcp";
-import {
-  CodexTeamDelegationError,
-  inspectCodex,
-  runCodex
-} from "./local-codex";
+import { inspectCodex, runCodex } from "./local-codex";
 import {
   codexMemberToolDenial,
   removeCodexAgentRoles,
   writeCodexAgentRoles
 } from "./local-codex-config";
-import {
-  matchUniqueMemberFromPrompt,
-  resolveExplicitCodexMembers
-} from "./local-codex-threads";
+import { matchUniqueMemberFromPrompt } from "./local-codex-threads";
 import type { LocalSdkContext, LocalSdkRun } from "./local-agent-sdk";
 
 let ctx: LocalSdkContext;
@@ -786,21 +783,21 @@ it("resolves explicit #mentions without colliding with shorter prefixes, heading
   ];
 
   expect(
-    resolveExplicitCodexMembers(
+    resolveExplicitMembers(
       "请 #设计审查 先核对，再让 #掌世者·正文 写第91章，最后再请 #设计审查 复核。",
       members
     ).map((m) => m.nativeName)
   ).toEqual(["entry-long", "entry-4651dd6af6b2"]);
 
   expect(
-    resolveExplicitCodexMembers(
+    resolveExplicitMembers(
       "## 掌世者·正文\n参考 https://example.com#设计审查 与 #重名成员",
       members
     )
   ).toEqual([]);
 
   expect(
-    resolveExplicitCodexMembers("请#entry-4651dd6af6b2 写开头", members).map(
+    resolveExplicitMembers("请#entry-4651dd6af6b2 写开头", members).map(
       (m) => m.nativeName
     )
   ).toEqual(["entry-4651dd6af6b2"]);
@@ -823,7 +820,7 @@ it("blocks silent write substitution and fails the turn when an explicitly #ment
   request.prompt = "请 #掌世者·正文 写第91章";
   request.userPrompt = "请 #掌世者·正文 写第91章";
 
-  await expect(runCodex(request)).rejects.toThrow(CodexTeamDelegationError);
+  await expect(runCodex(request)).rejects.toThrow(LocalTeamDelegationError);
   // Read-only preparation is allowed, while silent write substitution is blocked before hitting run.call.
   expect(request.call).toHaveBeenCalledTimes(1);
   expect(request.call).toHaveBeenCalledWith("read", { id: "doc" }, "main");
@@ -925,7 +922,7 @@ it("rejects generic unidentified subagents, failed/unfinished required children,
   unidentified.members = members;
   unidentified.userPrompt = "请 #掌世者·正文 写第91章";
   await expect(runCodex(unidentified)).rejects.toThrow(
-    CodexTeamDelegationError
+    LocalTeamDelegationError
   );
 
   // Failed required member must fail receipt check.
@@ -939,13 +936,13 @@ it("rejects generic unidentified subagents, failed/unfinished required children,
     }
   ];
   failedChild.userPrompt = "请 #剧情设计 出大纲";
-  await expect(runCodex(failedChild)).rejects.toThrow(CodexTeamDelegationError);
+  await expect(runCodex(failedChild)).rejects.toThrow(LocalTeamDelegationError);
 
   // Unfinished required member at turn end must fail receipt check.
   const unfinished = await run("native-subagent-unfinished-turn");
   unfinished.members = failedChild.members;
   unfinished.userPrompt = "请 #剧情设计 出大纲";
-  await expect(runCodex(unfinished)).rejects.toThrow(CodexTeamDelegationError);
+  await expect(runCodex(unfinished)).rejects.toThrow(LocalTeamDelegationError);
 
   // First attempt fails, retry succeeds -> receipt satisfied.
   const retried = await run("mention-retry-succeeds");

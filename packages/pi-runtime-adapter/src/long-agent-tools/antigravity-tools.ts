@@ -47,9 +47,13 @@ export function buildAntigravityLongTools(
     })),
     execute(name: string, id: string, args: unknown, signal: AbortSignal) {
       const tool = tools.find((tool) => tool.name === name);
-      if (!tool || !Check(tool.parameters, args))
+      if (!tool) throw new Error("Invalid DeepWrite tool arguments.");
+      const prepared = tool.prepareArguments
+        ? tool.prepareArguments(args)
+        : args;
+      if (!Check(tool.parameters, prepared))
         throw new Error("Invalid DeepWrite tool arguments.");
-      return tool.execute(id, args, signal);
+      return tool.execute(id, prepared, signal);
     }
   };
 }

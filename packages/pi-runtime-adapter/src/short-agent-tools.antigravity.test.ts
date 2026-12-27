@@ -614,4 +614,126 @@ describe("Antigravity script workspace tools", () => {
       ).toContainEqual({ kind: "writing-context" });
     }
   );
+
+  it("defaults id to agents_md when omitted and unwraps stringified replacements for external tools", async () => {
+    const workspace = {
+      ...shortWorkspace(),
+      agentsMd: "# 作品说明\n\n保持冷峻。"
+    };
+    const events: AgentRuntimeEvent[] = [];
+    const tools = createExternalAgentWritingTools(
+      {
+        runId: "run_ag_ctx_alias",
+        sessionId: "session_ag_ctx_alias",
+        prompt: "修改作品说明",
+        promptLocale: "zh-CN",
+        writeApprovalMode: "auto-approve",
+        agentProfile: shortProfile(),
+        workspaceContext: { shortWorkspace: workspace },
+        writingCommandExecutor: async (command) => {
+          if (
+            command.type === "catalog.readWritingWorkspace" &&
+            command.payload.query.mode === "index"
+          ) {
+            return {
+              status: "accepted" as const,
+              requestId: command.id,
+              payload: {
+                mode: "index" as const,
+                title: workspace.title,
+                agentsMd: {
+                  content: workspace.agentsMd,
+                  revision: createShortWorkspaceContentRevision(
+                    workspace.agentsMd
+                  ),
+                  truncated: false
+                },
+                overview: { id: "character_design", title: "人物" },
+                characterStructure: { format: "text" as const },
+                plotStages: workspace.plotStages,
+                sections: workspace.expertDraft.sections.map(
+                  ({
+                    id: secId,
+                    title,
+                    wordCountRequirement,
+                    body,
+                    characterState
+                  }) => ({
+                    id: secId,
+                    title,
+                    wordCountRequirement,
+                    body: { id: body.documentId, title: body.title },
+                    characterState: {
+                      id: characterState.documentId,
+                      title: characterState.title
+                    }
+                  })
+                ),
+                createdSections: [],
+                counts: []
+              }
+            };
+          }
+          if (
+            command.type === "catalog.readWritingWorkspace" &&
+            command.payload.query.mode === "file" &&
+            command.payload.query.documentId === "agents_md"
+          ) {
+            return {
+              status: "accepted" as const,
+              requestId: command.id,
+              payload: {
+                mode: "file" as const,
+                id: "agents_md",
+                revision: createShortWorkspaceContentRevision(
+                  workspace.agentsMd
+                ),
+                content: workspace.agentsMd,
+                length: workspace.agentsMd.length,
+                characters: workspace.agentsMd.length
+              }
+            };
+          }
+          throw new Error("Unexpected query");
+        }
+      },
+      { provider: "antigravity", model: "synthetic", mode: "provider" },
+      async () => ({
+        runId: "run_ag_ctx_alias",
+        sessionId: "session_ag_ctx_alias",
+        requestId: "unused",
+        answers: []
+      }),
+      (event) => events.push(event)
+    );
+    const signal = new AbortController().signal;
+    const readResult = await tools.execute(
+      "read",
+      "read_no_id",
+      { kind: "agents_md" },
+      signal
+    );
+    expect(resultText({ ...readResult, details: undefined })).toContain(
+      "保持冷峻。"
+    );
+    await tools.execute(
+      "edit",
+      "edit_stringified",
+      {
+        kind: "agents_md",
+        replacements: JSON.stringify([
+          { original_text: "保持冷峻。", new_text: "保持冷峻克制。" }
+        ])
+      },
+      signal
+    );
+    expect(
+      events.find((event) => event.type === "workspace.editor_mutation")
+    ).toMatchObject({
+      payload: {
+        mutationTarget: { kind: "writing-context" },
+        text: "# 作品说明\n\n保持冷峻克制。"
+      }
+    });
+  });
 });

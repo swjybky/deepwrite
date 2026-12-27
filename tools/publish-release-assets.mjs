@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { readFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
-import { inspectReleaseFile } from "./release-files.mjs";
+import { forEachReleaseFile, inspectReleaseFile } from "./release-files.mjs";
 
 async function assertTagCommit({ github, repo, tag, commit }) {
   // Resolve the tag to a commit, including annotated tags. target_commitish
@@ -124,8 +124,10 @@ export async function uploadReleaseAssets({
     });
     existing.delete(remote.name);
   }
-  for (const local of localFiles) {
-    if (existing.has(local.name)) continue;
+  const pendingUploads = localFiles.filter(
+    (local) => !existing.has(local.name)
+  );
+  async function uploadOne(local) {
     const data = await readFile(local.path);
     if (createHash("sha256").update(data).digest("hex") !== local.sha256) {
       throw new Error(`Release 文件在上传前发生改变：${local.name}`);
@@ -141,6 +143,16 @@ export async function uploadReleaseAssets({
       data
     });
   }
+  const isManifest = (local) => local.name.endsWith(".yml");
+  const isChecksums = (local) => local.name === "SHA256SUMS.txt";
+  const binaries = pendingUploads.filter(
+    (local) => !isManifest(local) && !isChecksums(local)
+  );
+  const checksums = pendingUploads.filter(isChecksums);
+  const manifests = pendingUploads.filter(isManifest);
+  await forEachReleaseFile(binaries, uploadOne, 4);
+  await forEachReleaseFile(checksums, uploadOne, 1);
+  await forEachReleaseFile(manifests, uploadOne, 4);
   const uploaded = new Map(
     (await listAssets()).map((file) => [file.name, file])
   );

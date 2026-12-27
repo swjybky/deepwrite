@@ -5,6 +5,7 @@ import {
   buildLongFollowUpContextLines,
   renderExternalLongWorkspaceContext
 } from "./prompts-long";
+import { buildLongWorkspaceRules } from "./prompts-long-rules";
 import { renderLongCurrentPosition } from "./prompts-long-position";
 import { renderLongWorldbuildingDirectory } from "./prompts-long-directory";
 import { workspace } from "./long-agent-tools.test-support";
@@ -117,6 +118,20 @@ describe("long workspace context on every turn", () => {
     expect(renderLongCurrentPosition(current)).toContain(
       "read（id=worlditem_omitted）"
     );
+  });
+
+  it("documents LIFO ledger deletion with mandatory manual confirmation and review_commit_id in both locales", () => {
+    const zh = buildLongWorkspaceRules("zh-CN");
+    expect(zh).toContain("delete(id=<最新 commit_id>)");
+    expect(zh).toContain("review_commit_id");
+    expect(zh).toContain("强制人工确认");
+    expect(zh).toContain("LIFO");
+
+    const en = buildLongWorkspaceRules("en-US");
+    expect(en).toContain("delete(id=<latest commit_id>)");
+    expect(en).toContain("review_commit_id");
+    expect(en).toContain("mandatory manual confirmation");
+    expect(en).toContain("LIFO");
   });
 
   it("keeps legacy title-only focus locations usable", () => {

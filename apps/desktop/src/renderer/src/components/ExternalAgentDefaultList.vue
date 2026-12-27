@@ -8,6 +8,7 @@ import { antigravitySettingsT as t } from "./antigravitySettingsLabels";
 const props = defineProps<{
   provider: ExternalAgentSelection["provider"];
   models: readonly { id: string; name: string }[];
+  disabled?: boolean;
 }>();
 const emit = defineEmits<{
   update: [selection: ExternalAgentSelection | null];
@@ -44,6 +45,7 @@ const missingDefault = computed(() =>
     <button
       type="button"
       class="dialog-secondary-button"
+      :disabled="disabled"
       @click="emit('update', null)"
     >
       {{ t("clearNewBookDefault") }}
@@ -67,6 +69,7 @@ const missingDefault = computed(() =>
     <button
       type="button"
       class="dialog-secondary-button"
+      :disabled="disabled"
       @click="
         emit(
           'update',

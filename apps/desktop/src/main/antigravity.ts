@@ -17,6 +17,8 @@ import {
   type CommandResult,
   type DwPresetWorldInput,
   type LongAgentProfile,
+  type LocalAgentProvider,
+  type PresetManagementRuntimeContext,
   type PromptLocale,
   type ScriptWorkspaceAgentProfile,
   type ShortWorkspaceAgentProfile,
@@ -132,22 +134,28 @@ function documentRules(
   const english = locale === "en-US";
   if (workType === "long") {
     return english
-      ? "- Use only deepwrite MCP tools for work documents. Use list, read and search to inspect the work. Use create, edit, delete and propose_continuity_commit to submit proposals. Read the full target before editing. Delete only on explicit request after checking the target ID and linked content. Pending changes are visible only in this turn. Rely on the approval outcome before reporting a save."
-      : "- 作品文档只能用 deepwrite MCP 的 list、read、search 读取，用 create、edit、delete 和 propose_continuity_commit 提交新建、修改、删除和连续性提案。改前先完整读取目标，使用工具返回的标识与版本。仅在作者明确要求删除时，核对目标 id 和关联内容后再提交删除。未审批的改动只在本轮工具中可见，保存以审批结果为准。";
+      ? [
+          "- Use only deepwrite MCP tools for work documents. Use list, read and search to inspect the work. Use create, edit, delete and propose_continuity_commit to submit proposals. Read the full target before editing. Delete only on explicit request after checking the target ID and linked content. Pending changes are visible only in this turn. Rely on the approval outcome before reporting a save.",
+          '- To read or update the work\'s own Work instructions / context (AGENTS.md), use the deepwrite MCP tools `read(id="agents_md")` and `edit(id="agents_md")` (main agent only; never pass document, chapter_id, or meta). Never edit the mapped directory\'s local `AGENTS.md` file with native file tools.'
+        ].join("\n")
+      : [
+          "- 作品文档只能用 deepwrite MCP 的 list、read、search 读取，用 create、edit、delete 和 propose_continuity_commit 提交新建、修改、删除和连续性提案。改前先完整读取目标，使用工具返回的标识与版本。仅在作者明确要求删除时，核对目标 id 和关联内容后再提交删除。未审批的改动只在本轮工具中可见，保存以审批结果为准。",
+          '- 读取或修改本书的「作品说明 / 写作上下文（AGENTS.md）」必须通过 deepwrite MCP 的 `read(id="agents_md")` 和 `edit(id="agents_md")`（仅主智能体可修改，不传 document、chapter_id 或 meta）；不要用原生文件工具去改映射目录根路径下的宿主 `AGENTS.md` 文件。'
+        ].join("\n");
   }
 
   if (workType === "wemedia") {
     if (english) {
       return [
         "- Use only deepwrite MCP tools for WeMedia article documents. Use list, read, and search to inspect enabled stages (such as topic, outline, body, and custom stages) and work context (kind=agents_md).",
-        "- Read the full target before overwriting nonempty content with edit (or its alias write) and overwrite_mode=replace_all. For partial edits use append, insert, replacements, or meta (stages only).",
+        "- Read the full target before overwriting nonempty content with edit (or its alias write) and overwrite_mode=replace_all. For partial edits use append, insert, replacements, or meta (stages only). Only the main agent may edit kind=agents_md; never edit the mapped directory's local `AGENTS.md` file with native file tools.",
         "- Use create with kind=stage to add a custom stage. Use delete with kind=stage only on explicit request for a custom stage—built-in stages (topic, outline, body) cannot be deleted.",
         "- Never invent statistics, quotes, URLs, or local images/ paths. For missing images write > [配图建议：画面说明｜比例｜图注]. All writes submit proposals; report changes according to the approval outcome."
       ].join("\n");
     }
     return [
       "- 自媒体作品文档只能通过 deepwrite MCP 操作。用 list、read、search 查询已启用阶段（如 topic、outline、body 及自定义阶段）和写作上下文（kind=agents_md）。",
-      "- 修改已有阶段或写作上下文使用 edit 或其别名 write；覆盖非空内容前须先完整 read，再传 overwrite_mode=replace_all。局部修改可用 append、insert、replacements 或 meta（仅阶段支持）。",
+      "- 修改已有阶段或写作上下文使用 edit 或其别名 write；覆盖非空内容前须先完整 read，再传 overwrite_mode=replace_all。局部修改可用 append、insert、replacements 或 meta（仅阶段支持）。仅主智能体可修改 kind=agents_md，不要用原生文件工具去改映射目录根路径下的宿主 `AGENTS.md` 文件。",
       "- 新建自定义阶段用 create（kind=stage）。仅在作者明确要求删除时用 delete（kind=stage）删除自定义阶段，内置阶段（topic、outline、body）不可删除。",
       "- 不得编造统计数据、引语、网址或本地 images/ 路径；缺图时单独一行写 > [配图建议：画面说明｜比例｜图注]。所有写入均提交提案，保存以审批结果为准。"
     ].join("\n");
@@ -158,6 +166,7 @@ function documentRules(
     const unit = script ? "episode" : "section";
     return [
       `- Use only deepwrite MCP tools for ${script ? "screenplay" : "short-fiction"} documents. Use list, read and search to find stable IDs. Read the full target before editing it with edit or its alias write.`,
+      '- To read or update this work\'s instructions / context (AGENTS.md), use the deepwrite MCP tools `read(kind="agents_md", id="agents_md")` and `edit(kind="agents_md", id="agents_md")` (main agent only; meta unsupported). Never edit the mapped directory\'s local `AGENTS.md` file with native file tools.',
       `- Use create with kind=draft_section to add a new ${unit}. Supply meta.title for one or an ordered items array for a batch. Include content and state as needed. The system assigns IDs. Do not rename or overwrite an existing ${unit} to add a new one.`,
       "- Use create with kind=character only in card layout. In text layout edit character_overview. Creating a plot_stage changes shared structure across short fiction and screenplays and requires an explicit request.",
       `- Use delete only on explicit request for an existing character card or a whole ${unit} (body and state). Keep at least one ${unit}. Report changes according to the approval outcome.`
@@ -166,6 +175,7 @@ function documentRules(
   const unit = script ? "剧集" : "小节";
   return [
     `- ${script ? "剧本" : "短篇"}作品文档只能通过 deepwrite MCP 操作。用 list、read、search 查询目录、标识和内容。修改已有文档前先完整读取目标，使用 edit 或其别名 write。`,
+    '- 读取或修改本作的「作品说明 / 作品上下文（AGENTS.md）」必须通过 deepwrite MCP 的 `read(kind="agents_md", id="agents_md")` 和 `edit(kind="agents_md", id="agents_md")`（仅主智能体可修改，不支持 meta）；不要用原生文件工具去改映射目录根路径下的宿主 `AGENTS.md` 文件。',
     `- 新建${script ? "剧集" : "正文小节"}用 create，指定 kind=draft_section。单个用 meta.title，批量按顺序传 items，可同时用 content 写正文、state 写状态。系统自动分配 id，不要用改名或覆盖已有${unit}来代替新建。`,
     "- 人物为条目样式时用 create 的 kind=character 新建人物卡，文本样式用 edit 修改 character_overview。用 create 新建 plot_stage 会更改所有短篇和剧本共用的剧情结构，仅在作者明确要求时操作。",
     `- 仅在作者明确要求删除时使用 delete，可删除已有的人物卡或整个${unit}（含正文和状态），至少保留一个${unit}。所有写入均提交提案，保存以审批结果为准。`
@@ -174,9 +184,9 @@ function documentRules(
 
 const restrictionRules: Record<PromptLocale, string> = {
   "zh-CN":
-    "- 不运行命令，不访问映射目录之外的路径，不修改 `AGENTS.md`、`materials/INDEX.md`、`.agents/rules`、`.agents/agents` 或 `.deepwrite`。",
+    "- 不运行命令，不访问映射目录之外的路径，不用原生文件工具修改映射目录内的宿主规则文件 `AGENTS.md`、`materials/INDEX.md`、`.agents/rules`、`.agents/agents` 或 `.deepwrite`（作品本身的「作品说明 / 写作上下文」请走上方 deepwrite MCP 的 `agents_md` 工具）。",
   "en-US":
-    "- Do not run commands or access paths outside the mapped directory. Do not modify `AGENTS.md`, `materials/INDEX.md`, `.agents/rules`, `.agents/agents`, or `.deepwrite`."
+    "- Do not run commands or access paths outside the mapped directory. Do not use native file tools to modify the mapped host files `AGENTS.md`, `materials/INDEX.md`, `.agents/rules`, `.agents/agents`, or `.deepwrite` (use the deepwrite MCP `agents_md` tools above for the work's own instructions/context)."
 };
 
 const replyRules: Record<PromptLocale, string> = {
@@ -351,7 +361,7 @@ export type ExternalAgentMappingPayload =
     };
 
 export type ExternalAgentMappingChannel =
-  "antigravity" | "official-agent" | "local-sdk" | "codex" | "claude-code";
+  "antigravity" | "official-agent" | "local-sdk" | LocalAgentProvider;
 
 /**
  * Shared mapping instructions/rules/team-member builder for local Antigravity,
@@ -362,11 +372,11 @@ export function buildExternalAgentMappingPayload(
   mainPrompt: string,
   promptLocale: PromptLocale,
   teamMembers?: readonly ShortAgentSubagentDefinition[],
-  channel: ExternalAgentMappingChannel = "antigravity"
+  channel: ExternalAgentMappingChannel = "antigravity",
+  presetManagement?: PresetManagementRuntimeContext
 ): ExternalAgentMappingPayload {
   const isCodex = channel === "codex";
-  const local =
-    channel === "local-sdk" || channel === "codex" || channel === "claude-code";
+  const local = channel !== "antigravity" && channel !== "official-agent";
   const english = promptLocale === "en-US";
   const team = { ...teamRules[promptLocale] };
   const documents = documentRules(work.workType, promptLocale);
@@ -382,6 +392,20 @@ export function buildExternalAgentMappingPayload(
     team.memberNoTools = english
       ? "Use only the supplied task and references. Return suggestions to the lead."
       : "仅依据委派内容及提供的参考资料工作，把建议交回主智能体。";
+  }
+  if (channel === "pi") {
+    team.main = english
+      ? "Use subagent with the exact mapped agent name and task, async=false, to delegate only to the listed members. Always delegate #mentions and wait for their actual results. Never impersonate a member. Include the necessary excerpts for members without tools."
+      : "用 subagent 工具委派下列成员，agent 填映射名，task 填具体任务，async 设为 false。用户用 # 点名时必须委派给对应成员，等待真实回执，禁止代答。为无工具成员附上必要资料。";
+    team.withoutTools = english ? "Read only" : "只读";
+    team.memberNoTools = english
+      ? "Read the work through deepwrite_member and mapped references through deepwrite_files. Return suggestions without making changes."
+      : "只用 deepwrite_member 读取作品、deepwrite_files 读取绑定的副本，不做改动，将建议交回主智能体。";
+    team.memberTools =
+      documents +
+      (english
+        ? "\nUse deepwrite_member for the work. Use deepwrite_files only for bound skill and material copies. Return results to the lead."
+        : "\n使用 deepwrite_member 操作作品，deepwrite_files 只读写绑定的技能和素材副本。将结果交回主智能体。");
   }
   const presetText = dwPresetRules[promptLocale];
   const worldLabels = dwPresetWorldInputLabels[promptLocale];
@@ -452,11 +476,16 @@ export function buildExternalAgentMappingPayload(
         .map(({ name, rosterSummary }) => `  - ${name}: ${rosterSummary}`)
         .join("\n")}${hasDwPreset ? `\n${presetText.delegation}` : ""}`
     : `\n${team.single}`;
-  const copies = local
-    ? english
-      ? "Use the mapped references supplied in context. Never use native file or shell tools."
-      : "素材与技能副本由宿主自动加载。禁止使用原生文件、终端或命令工具。"
-    : copyRules[promptLocale];
+  const copies =
+    channel === "pi"
+      ? english
+        ? "Use deepwrite_work for manuscript documents and proposals. Only use read, edit and write on listed material and skill copies. Read the copy before editing. DeepWrite handles library writeback according to the user's approval setting."
+        : "正文只能用 deepwrite_work 工具读取和提交提案。用 read、edit 和 write 按索引路径直接读写已绑定的素材与技能副本，修改前先读取。DeepWrite 按当前审批设置处理来源库回写。"
+      : local
+        ? english
+          ? "Use the mapped references supplied in context. Never use native file or shell tools."
+          : "素材与技能副本由宿主自动加载。禁止使用原生文件、终端或命令工具。"
+        : copyRules[promptLocale];
   const baseRules = `${copies}\n${documents}\n${restrictionRules[promptLocale]}\n${replyRules[promptLocale]}${roster}`;
   const graphSkills = getWorkGraphBuiltinSkillsForWorkspace(work.workType);
   const graphSkillRules = graphSkills.length
@@ -470,8 +499,22 @@ export function buildExternalAgentMappingPayload(
         )
       ].join("\n\n")
     : "";
+  const presetManagementRules = presetManagement
+    ? english
+      ? [
+          "## DW preset management tools",
+          presetManagement.description,
+          "Only the main agent may call `list_dw_presets`, `read_dw_preset`, and `propose_dw_preset_change` through deepwrite MCP (never delegate preset edits to subagents). Always call `list_dw_presets` then `read_dw_preset` before `propose_dw_preset_change`. Prefer partial edits (`promptReplacements`, `contentReplacements`, `instructionReplacements` with `originalText` and `newText`) over full rewrites. Changes are saved only after explicit user acceptance on the review card."
+        ].join("\n")
+      : [
+          "## DW 预设管理工具",
+          presetManagement.description,
+          "仅主智能体可通过 deepwrite MCP 调用 `list_dw_presets`、`read_dw_preset` 和 `propose_dw_preset_change`（不要委派给子智能体）。修改预设前先调用 `list_dw_presets` 和 `read_dw_preset`，再用 `propose_dw_preset_change` 提交局部修改（优先使用 `promptReplacements`、`contentReplacements`、`instructionReplacements`，每项含 `originalText` 和 `newText`）。每次修改都会弹出审阅卡，仅在用户明确接受后才保存。"
+        ].join("\n")
+    : "";
   const rules = [
     baseRules,
+    presetManagementRules,
     graphSkillRules,
     getExternalManualRevisionSkillRules(promptLocale)
   ]

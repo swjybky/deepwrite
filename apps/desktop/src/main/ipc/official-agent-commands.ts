@@ -25,6 +25,7 @@ import {
   type OfficialAgentMappingBundle,
   type OfficialAgentSessionToken,
   type OfficialAgentSyncWorkResult,
+  type PresetManagementRuntimeContext,
   type PromptLocale,
   type ScriptWorkspaceAgentProfile,
   type SessionPromptCommandPayload,
@@ -357,7 +358,8 @@ export async function prepareOfficialAgentMappingBundle(
   shortProfile:
     ShortWorkspaceAgentProfile | ScriptWorkspaceAgentProfile | undefined,
   longProfile: LongAgentProfile | undefined,
-  wemediaProfile?: WeMediaAgentProfile | undefined
+  wemediaProfile?: WeMediaAgentProfile | undefined,
+  presetManagement?: PresetManagementRuntimeContext | undefined
 ): Promise<{
   bundle: OfficialAgentMappingBundle;
   target: OfficialAgentSyncTarget;
@@ -382,7 +384,8 @@ export async function prepareOfficialAgentMappingBundle(
       profile.systemPrompt,
       locale,
       members,
-      "official-agent"
+      "official-agent",
+      presetManagement
     );
     target = longProfile.id;
   } else if (shortWorkspace && shortProfile?.id === "short") {
@@ -401,7 +404,8 @@ export async function prepareOfficialAgentMappingBundle(
       profile.systemPrompt,
       locale,
       members,
-      "official-agent"
+      "official-agent",
+      presetManagement
     );
     target = "short";
   } else if (scriptWorkspace && shortProfile?.id === "script") {
@@ -421,7 +425,8 @@ export async function prepareOfficialAgentMappingBundle(
       mainPrompt,
       locale,
       members,
-      "official-agent"
+      "official-agent",
+      presetManagement
     );
     target = "script";
   } else if (wemediaWorkspace && wemediaProfile) {
@@ -440,7 +445,8 @@ export async function prepareOfficialAgentMappingBundle(
       profile.systemPrompt,
       locale,
       members,
-      "official-agent"
+      "official-agent",
+      presetManagement
     );
     target = "wemedia";
   } else {

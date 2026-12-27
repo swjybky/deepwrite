@@ -1,3 +1,9 @@
+import {
+  memberDisplayName,
+  isReadOnlyLocalTool,
+  resolveExplicitMembers,
+  LocalTeamDelegationError
+} from "./local-agent-members";
 import { randomBytes } from "node:crypto";
 import { unlink } from "node:fs/promises";
 import type {
@@ -14,11 +20,9 @@ import type {
 import {
   codexBridgeConfig,
   codexFlags,
-  codexMemberDisplayName,
   codexMemberToolDenial,
   formatCodexMemberMapping,
   formatCodexRequiredDelegations,
-  isReadOnlyCodexTool,
   removeCodexAgentRoles,
   UNIDENTIFIED_CODEX_MEMBER,
   writeCodexAgentRoles,
@@ -30,33 +34,9 @@ import {
   verifyCodexRun
 } from "./local-codex-probe";
 import { CodexProbeError } from "./local-codex-server";
-import {
-  createCodexThreads,
-  resolveExplicitCodexMembers,
-  type CodexThreads
-} from "./local-codex-threads";
+import { createCodexThreads, type CodexThreads } from "./local-codex-threads";
 
 type CodexRole = LocalSdkRun["members"][number];
-
-export class CodexTeamDelegationError extends Error {
-  readonly missingMembers: readonly {
-    displayName: string;
-    nativeName: string;
-  }[];
-
-  constructor(
-    missingMembers: readonly { displayName: string; nativeName: string }[]
-  ) {
-    const labels = missingMembers
-      .map((member) => `${member.displayName} (${member.nativeName})`)
-      .join(", ");
-    super(
-      `Missing completed Codex subagent receipt for explicitly requested team member(s): ${labels}.`
-    );
-    this.name = "CodexTeamDelegationError";
-    this.missingMembers = missingMembers;
-  }
-}
 
 /** Tracks which #mentioned members have delivered a completed result. */
 function createCodexDelegationTracker(requiredMembers: readonly CodexRole[]) {
@@ -65,7 +45,7 @@ function createCodexDelegationTracker(requiredMembers: readonly CodexRole[]) {
     requiredMembers
       .filter((member) => !completedRoles.has(member.nativeName))
       .map((member) => ({
-        displayName: codexMemberDisplayName(member),
+        displayName: memberDisplayName(member),
         nativeName: member.nativeName
       }));
 
@@ -75,7 +55,7 @@ function createCodexDelegationTracker(requiredMembers: readonly CodexRole[]) {
     },
     /** Applies to the main agent only. Members follow their own tool access. */
     blockedWriteReason(toolName: string): string | undefined {
-      if (isReadOnlyCodexTool(toolName)) return undefined;
+      if (isReadOnlyLocalTool(toolName)) return undefined;
       const missing = missingRequiredMembers();
       if (!missing.length) return undefined;
       const list = missing
@@ -416,7 +396,7 @@ export async function runCodex(run: LocalSdkRun): Promise<void> {
       throw new Error("Codex account, model or configuration changed.");
     if (!run.env.CODEX_HOME)
       throw new Error("Codex isolated home is unavailable.");
-    const requiredMembers = resolveExplicitCodexMembers(
+    const requiredMembers = resolveExplicitMembers(
       run.userPrompt ?? run.prompt,
       run.members
     );
@@ -488,10 +468,10 @@ export async function runCodex(run: LocalSdkRun): Promise<void> {
     await consumeCodexEvents(run, threads, serverName, events, delegation);
     run.signal.throwIfAborted();
     const missing = delegation.missingRequiredMembers();
-    if (missing.length) throw new CodexTeamDelegationError(missing);
+    if (missing.length) throw new LocalTeamDelegationError(missing);
   } catch (error) {
     run.signal.throwIfAborted();
-    if (error instanceof CodexTeamDelegationError) throw error;
+    if (error instanceof LocalTeamDelegationError) throw error;
     // SDK exceptions can include command output, configuration or model input.
     throw new Error("Could not verify or complete the local Codex turn.");
   } finally {

@@ -43,7 +43,7 @@ const LONG_WORKSPACE_WRITE_RULES_ZH = `【章卡与写作】
 - 目标为空时直接用 content 写入；覆盖已有非空文本前必须完整读取并明确允许覆盖。
 - 局部修改用 replacements，每一项都必须同时有 original_text 和 new_text，original_text 必须从完整读取的原文中逐字复制。提交前核对必填字段齐全；一次 replacements 尽量不超过五处。
 - edit 也可以带 meta 修改标题或关联字段。切换章卡主剧情点用 edit(id=<chapter_id>, meta={primary_arc_id:<同卷 arc_id>}, summary=<说明>)；解除关联传 primary_arc_id:null。仅改章卡信息可省略 document，换绑保持章节顺序并预览关联影响。
-- delete 删除一个具体对象；存在下游引用时，工具会报告级联影响，由用户在审批卡上确认。
+- delete 删除一个具体对象；存在下游引用时，工具会报告级联影响，由用户在审批卡上确认。delete(id=<最新 commit_id>) 也可提议删除连续性账本的最新一条记录（LIFO），且始终强制人工确认（自动审批模式也不自动放行）。
 - 世界观分类、人物类型等容器的新建、删除、改名、排序以及分类格式切换不在工具范围内；需要时请用户在界面中操作（此限制仅针对世界观分类、人物类型等目录容器，不适用于作品图谱；作品图谱可直接用图谱提议工具自动新建）。
 
 【连续性账本】
@@ -51,6 +51,7 @@ const LONG_WORKSPACE_WRITE_RULES_ZH = `【章卡与写作】
 - 多章批次要读取每一章的正文作为依据，只在最后一章（检查点）上创建或修改连续性文档，内容概括整批结束后的状态；不要为中间章节生成或绑定单独的连续性记录。chapter_card_ids 按叙事顺序提交，最后一个 id 即检查点，整批成为所有成员章节共用的一条账本记录。
 - 优先在 propose_continuity_commit 的 documents 中一并提供 chapter_end_state、handoff，以及需要的 world_reveals、characters（character_id、current_state、history）；形成一张可审阅文件差异的卡，文件和账本一起保存。修改非空连续性文件前仍须完整读取。不传 documents 时保留先 create/edit 文件、再登记的旧流程。
 - 提案生成后，用 list(scope_id=<检查点章 id>, view=continuity) 查询本批账本。只有查到本批记录，才能回复「已归档」。账本显示未提交或无法查询时，只能报告归档申请已提出、结果尚未确认。读到提案中的连续性文件只能核对提案内容。
+- 已提交章节若仅需在修订正文后刷新原账本的正文依据，使用 propose_continuity_commit(review_commit_id=<commit_id>, summary=..., foreshadowing_touchpoint_decisions=[]) 复核；若需作废并重提最新一条账本记录，先调用 delete(id=<最新 commit_id>) 提议删除（强制人工确认，自动审批模式也不自动放行），待用户确认删除后再重新调用 propose_continuity_commit。历史账本保持只读，只能从最新一条起按 LIFO 顺序逐条回退。
 - 伏笔总览是设计来源。账本只能核对批次内已有的伏笔节点，并把它们标为已兑现或已错过，不能新建伏笔线或伏笔节点。正文里出现疑似伏笔但总览中没有对应条目时，只在对话中提醒用户补充设计。
 
 【写回内容】
@@ -96,7 +97,7 @@ Every object is a body of text plus compact metadata, including objects without 
 - Write an empty target directly with content. Before overwriting existing non-empty text, read it in full and explicitly allow the overwrite.
 - For local edits use replacements: every item needs both original_text and new_text, and original_text must be copied exactly from the fully read text. Check that every required field is present before submitting, and keep one call to about five replacements at most.
 - edit may also carry meta to change a title or relationship field. To change a chapter card's primary plot point, use edit(id=<chapter_id>, meta={primary_arc_id:<arc_id in the same volume>}, summary=<reason>); use primary_arc_id:null to unlink it. Metadata-only edits may omit document; rebinding preserves chapter order and previews the relationship impact.
-- delete removes one specific object. When downstream references exist, the tool reports the cascading impact for the user to confirm on the approval card.
+- delete removes one specific object. When downstream references exist, the tool reports the cascading impact for the user to confirm on the approval card. delete(id=<latest commit_id>) can also propose deleting the latest continuity-ledger record (LIFO), which always requires manual user confirmation even in auto-approve mode.
 - Creating, deleting, renaming or reordering containers such as worldbuilding categories and character types, and switching a category's format, are outside the tools; ask the user to do them in the interface. (This restriction applies only to directory containers such as worldbuilding categories and character types, not to work graphs, which can be auto-created via the graph proposal tools.)
 
 [Continuity ledger]
@@ -104,6 +105,7 @@ Every object is a body of text plus compact metadata, including objects without 
 - For a batch, read every chapter's manuscript as evidence, and create or edit continuity documents only on the final checkpoint chapter, summarizing the state after the whole batch. Do not generate or bind separate continuity records for intermediate chapters. Submit chapter_card_ids in narrative order; the last id is the checkpoint, and the batch becomes one ledger record shared by all its chapters.
 - Prefer providing documents in propose_continuity_commit: chapter_end_state, handoff, and optional world_reveals and characters (character_id, current_state, history). This forms one review card with file diffs, saving files and ledger together. Fully read non-empty continuity files before replacing them. Omitting documents preserves the old create/edit-then-register flow.
 - After proposing an archive, check the batch ledger with list(scope_id=<checkpoint chapter id>, view=continuity). Report it as archived only when the lookup returns the batch record. If it shows no commit or the lookup is unavailable, report that the archive was proposed and remains unconfirmed. Reading proposal text only verifies its contents.
+- For already committed chapters, use propose_continuity_commit(review_commit_id=<commit_id>, summary=..., foreshadowing_touchpoint_decisions=[]) to refresh body evidence without creating a new ledger record. To replace the latest ledger record, first call delete(id=<latest commit_id>) to propose deleting it (mandatory manual confirmation, never auto-approved), and once the user confirms deletion, call propose_continuity_commit again. Earlier ledger records stay read-only and may only be rolled back in LIFO order from the latest record.
 - The foreshadowing overview is the design source. The ledger may only check existing beats of the chapters in the batch and mark them paid off or missed; it never creates threads or beats. When the manuscript holds something that looks like foreshadowing with no matching overview entry, just tell the user in the conversation that the design needs it.
 
 [What to write back]

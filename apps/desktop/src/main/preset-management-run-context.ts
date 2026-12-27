@@ -8,11 +8,17 @@ import { resolveWorkspaceManagementScope } from "./management-scope";
 
 export async function preparePresetManagementRunContext(
   workspace: WorkspaceRuntimeContext | undefined,
-  teams: Pick<AgentTeamConfigStore, "list">,
-  generalSettings: Pick<GeneralSettingsStore, "list">
+  teams: Partial<Pick<AgentTeamConfigStore, "list">> | undefined,
+  generalSettings: Partial<Pick<GeneralSettingsStore, "list">> | undefined
 ): Promise<PresetManagementRuntimeContext | undefined> {
   const scope = resolveWorkspaceManagementScope(workspace);
-  if (!scope) return undefined;
+  if (
+    !scope ||
+    typeof teams?.list !== "function" ||
+    typeof generalSettings?.list !== "function"
+  ) {
+    return undefined;
+  }
   const [{ builtinSubagents }, { settings }] = await Promise.all([
     teams.list(),
     generalSettings.list()

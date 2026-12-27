@@ -3,6 +3,7 @@ import {
   LongChapterWriteProposalEventEnvelopeSchema,
   LongCharacterFileProposalEventEnvelopeSchema,
   LongContinuityFileProposalEventEnvelopeSchema,
+  LongLedgerCommitDeleteProposalEventEnvelopeSchema,
   LongLedgerCommitProposalEventEnvelopeSchema,
   LongMutationProposalEventEnvelopeSchema,
   LongWorldbuildingFileProposalEventEnvelopeSchema,
@@ -438,6 +439,62 @@ describe("long proposal event contracts", () => {
     expect(() =>
       LongLedgerCommitProposalEventEnvelopeSchema.parse(ledger)
     ).toThrow(/runId must match/u);
+  });
+
+  it("validates ledger commit delete proposals and enforces checkpoint and uniqueness invariants", () => {
+    const deleteProposal = createEnvelope(
+      "long.ledger_commit_delete_proposal",
+      {
+        ...common,
+        agentId: "long" as const,
+        commitId: "commit_latest",
+        chapterCardIds: ["chapter_one", "chapter_two"],
+        checkpointChapterCardId: "chapter_two",
+        sequence: 2
+      },
+      { id: "event-long-ledger-delete", context }
+    );
+    expect(
+      LongLedgerCommitDeleteProposalEventEnvelopeSchema.parse(deleteProposal)
+        .type
+    ).toBe("long.ledger_commit_delete_proposal");
+    expect(SystemEventEnvelopeSchema.parse(deleteProposal).type).toBe(
+      "long.ledger_commit_delete_proposal"
+    );
+
+    expect(() =>
+      LongLedgerCommitDeleteProposalEventEnvelopeSchema.parse(
+        createEnvelope(
+          "long.ledger_commit_delete_proposal",
+          {
+            ...common,
+            agentId: "long" as const,
+            commitId: "commit_latest",
+            chapterCardIds: ["chapter_one", "chapter_one"],
+            checkpointChapterCardId: "chapter_one",
+            sequence: 1
+          },
+          { id: "event-long-ledger-delete-dup", context }
+        )
+      )
+    ).toThrow(/same chapter twice/u);
+
+    expect(() =>
+      LongLedgerCommitDeleteProposalEventEnvelopeSchema.parse(
+        createEnvelope(
+          "long.ledger_commit_delete_proposal",
+          {
+            ...common,
+            agentId: "long" as const,
+            commitId: "commit_latest",
+            chapterCardIds: ["chapter_one", "chapter_two"],
+            checkpointChapterCardId: "chapter_one",
+            sequence: 2
+          },
+          { id: "event-long-ledger-delete-bad-cp", context }
+        )
+      )
+    ).toThrow(/final chapter/u);
   });
 
   it("validates optional structured review metadata on long mutation proposals", () => {

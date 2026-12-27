@@ -1,0 +1,58 @@
+[
+  {
+    "name": "raw newline",
+    "input": {
+      "summary": "{\"literal\":\"ordinary\nbody\\q\"}",
+      "documents": "{\"chapter_end_state\":\"first\nsecond\",\"handoff\":\"next\"}"
+    },
+    "expected": {
+      "summary": "{\"literal\":\"ordinary\nbody\\q\"}",
+      "documents": {
+        "chapter_end_state": "first\nsecond",
+        "handoff": "next"
+      }
+    }
+  },
+  {
+    "name": "invalid escape",
+    "input": {
+      "summary": "{\"literal\":\"ordinary\nbody\\q\"}",
+      "documents": "{\"chapter_end_state\":\"path\\q\",\"handoff\":\"next\"}"
+    },
+    "expected": {
+      "summary": "{\"literal\":\"ordinary\nbody\\q\"}",
+      "documents": {
+        "chapter_end_state": "path\\q",
+        "handoff": "next"
+      }
+    }
+  },
+  {
+    "name": "invalid unicode",
+    "input": {
+      "summary": "{\"literal\":\"ordinary\nbody\\q\"}",
+      "documents": "{\"chapter_end_state\":\"state\",\"handoff\":\"bad \\u12G4\"}"
+    },
+    "expected": {
+      "summary": "{\"literal\":\"ordinary\nbody\\q\"}",
+      "documents": {
+        "chapter_end_state": "state",
+        "handoff": "bad \\u12G4"
+      }
+    }
+  },
+  {
+    "name": "nested string",
+    "input": {
+      "summary": "{\"literal\":\"ordinary\nbody\\q\"}",
+      "documents": "\"{\\\"chapter_end_state\\\":\\\"first\\nsecond\\\",\\\"handoff\\\":\\\"next\\\"}\""
+    },
+    "expected": {
+      "summary": "{\"literal\":\"ordinary\nbody\\q\"}",
+      "documents": {
+        "chapter_end_state": "first\nsecond",
+        "handoff": "next"
+      }
+    }
+  }
+]

@@ -15,6 +15,8 @@ import {
   localProgramDirectories
 } from "../extras/local-agent-env";
 import { LocalAgentSetup } from "./local-agent-setup";
+import { inspectPiSubagents, installPiSubagents } from "./local-pi-subagents";
+import { loginPiChatGPT } from "./local-pi-oauth";
 import {
   findLocalProgram,
   localCandidates,
@@ -23,6 +25,11 @@ import {
 import { authorizeMainInternalCommand } from "./internal-command-authorizer";
 
 vi.mock("electron", () => ({ session: { fromPartition: vi.fn() } }));
+vi.mock("./local-pi-subagents", () => ({
+  inspectPiSubagents: vi.fn(),
+  installPiSubagents: vi.fn()
+}));
+vi.mock("./local-pi-oauth", () => ({ loginPiChatGPT: vi.fn() }));
 vi.mock("./local-agent-program", async (original) => ({
   ...(await original<typeof import("./local-agent-program")>()),
   findLocalProgram: vi.fn(),
@@ -42,9 +49,19 @@ const program = {
 beforeEach(async () => {
   vi.clearAllMocks();
   directory = await mkdtemp(join(tmpdir(), "dw-local-config-"));
+  vi.stubEnv("PI_CODING_AGENT_DIR", join(directory, "pi"));
+  vi.stubEnv("CODEX_HOME", join(directory, "codex"));
+  vi.mocked(inspectPiSubagents)
+    .mockReset()
+    .mockResolvedValue({
+      status: { state: "ready", version: "0.91.0" },
+      path: join(directory, "pi-subagents")
+    });
+  vi.mocked(installPiSubagents).mockReset().mockResolvedValue(undefined);
   vi.mocked(findLocalProgram).mockResolvedValue(program);
 });
 afterEach(async () => {
+  vi.unstubAllEnvs();
   await rm(directory, { recursive: true, force: true });
 });
 function fixture(provider: LocalAgentProvider) {
@@ -64,6 +81,7 @@ function fixture(provider: LocalAgentProvider) {
     directory,
     choose: async () => program.executable,
     hasRun: () => false,
+    openExternal: vi.fn(async () => {}),
     async request(target, command) {
       if (
         target === "core" &&
@@ -81,7 +99,7 @@ function fixture(provider: LocalAgentProvider) {
   });
   return { setup, probe, selection: { provider, model: "test" } };
 }
-it.each(["codex", "claude-code"] as const)(
+it.each(["codex", "claude-code", "pi"] as const)(
   "keeps %s off until enabled and checks program, identity and thought level",
   async (provider) => {
     const { setup, probe, selection } = fixture(provider);
@@ -122,6 +140,146 @@ it.each(["codex", "claude-code"] as const)(
     expect((await fixture(provider).setup.setup("state")).enabled).toBe(false);
   }
 );
+it("prepares a missing Pi extension automatically and keeps it current with CLI upgrades", async () => {
+  const { setup } = fixture("pi");
+  vi.mocked(inspectPiSubagents).mockResolvedValueOnce({
+    status: { state: "missing" }
+  });
+  expect((await setup.setup("enable")).pi).toMatchObject({
+    subagents: { state: "ready", version: "0.91.0" }
+  });
+  expect(installPiSubagents).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({
+      executable: program.executable,
+      update: false,
+      agentDir: join(directory, "pi")
+    })
+  );
+  await setup.setup("detect");
+  expect(installPiSubagents).toHaveBeenCalledTimes(1);
+  await setup.setup("update");
+  expect(updateLocalProgram).toHaveBeenCalledWith(
+    "pi",
+    directory,
+    directory,
+    undefined,
+    program.executable
+  );
+  expect(installPiSubagents).toHaveBeenLastCalledWith(
+    expect.objectContaining({ update: true })
+  );
+  expect(installPiSubagents).toHaveBeenCalledTimes(2);
+  vi.mocked(findLocalProgram).mockResolvedValueOnce({
+    ...program,
+    version: "1.12.0"
+  });
+  await setup.setup("detect");
+  expect(installPiSubagents).toHaveBeenCalledTimes(3);
+});
+
+it("rechecks a cached Pi installation without silently accepting a different account", async () => {
+  const { setup, selection, probe } = fixture("pi");
+  await setup.setup("enable");
+  probe.identity = "external-login";
+  vi.mocked(inspectPiSubagents).mockResolvedValueOnce({
+    status: { state: "missing" }
+  });
+  expect(await setup.setup("state")).toMatchObject({
+    state: "changed",
+    models: [],
+    pi: { subagents: { state: "ready" } }
+  });
+  expect(installPiSubagents).toHaveBeenCalledOnce();
+  expect((await setup.setup("state")).state).toBe("changed");
+  expect(() => setup.requireEnabled(selection)).toThrow();
+  expect((await setup.setup("detect")).state).toBe("ready");
+});
+
+it("does not block solo writing after an install error, retries for concurrent teams only once", async () => {
+  const { setup, selection } = fixture("pi");
+  vi.mocked(inspectPiSubagents).mockResolvedValueOnce({
+    status: { state: "missing" }
+  });
+  vi.mocked(installPiSubagents).mockRejectedValueOnce(new Error("offline"));
+  const enabled = await setup.setup("enable");
+  expect(enabled).toMatchObject({
+    state: "ready",
+    pi: { subagents: { state: "failed" } }
+  });
+  const a = await setup.beginRun(selection);
+  const b = await setup.beginRun(selection);
+  expect(installPiSubagents).toHaveBeenCalledTimes(1);
+  vi.mocked(inspectPiSubagents).mockResolvedValueOnce({
+    status: { state: "missing" }
+  });
+  const plugins = await Promise.all([a.preparePiTeam(), b.preparePiTeam()]);
+  expect(plugins).toEqual([
+    join(directory, "pi-subagents"),
+    join(directory, "pi-subagents")
+  ]);
+  expect(installPiSubagents).toHaveBeenCalledTimes(2);
+  a.release();
+  b.release();
+  expect((await setup.setup("state")).pi?.subagents.state).toBe("ready");
+});
+
+it("refreshes the model picker immediately after a successful independent Pi sign-in", async () => {
+  const { setup, probe } = fixture("pi");
+  await setup.setup("enable");
+  vi.mocked(loginPiChatGPT).mockImplementationOnce(async (options) => {
+    expect(options.agentDir).toBe(join(directory, "pi"));
+    expect(options.signal.aborted).toBe(false);
+    expect(options.revision).toBeTruthy();
+    probe.identity = "independent-account";
+    probe.auth = "openai-codex";
+    probe.account = "t***@e***";
+    probe.models = [{ id: "openai-codex/gpt", name: "GPT", thoughtLevels: [] }];
+  });
+  const signedIn = await setup.setup("login-chatgpt");
+  expect(signedIn).toMatchObject({
+    state: "ready",
+    account: probe.account,
+    models: probe.models
+  });
+  expect(signedIn).not.toHaveProperty("identity");
+  expect(
+    setup.requireEnabled({ provider: "pi", model: "openai-codex/gpt" }).identity
+  ).toBe(probe.identity);
+});
+
+it("gates Pi-only actions and permits cancellation while an independent login is pending", async () => {
+  const { setup } = fixture("pi");
+  const other = fixture("codex").setup;
+  for (const action of [
+    "login-chatgpt",
+    "reuse-codex-auth",
+    "install-subagents"
+  ] as const) {
+    await expect(other.setup(action)).rejects.toThrow();
+    await expect(setup.setup(action)).rejects.toThrow();
+  }
+  await setup.setup("enable");
+  vi.mocked(loginPiChatGPT).mockImplementationOnce(
+    ({ signal }) =>
+      new Promise<void>((_, reject) => {
+        signal.addEventListener(
+          "abort",
+          () => reject(new Error("private authorization code")),
+          { once: true }
+        );
+      })
+  );
+  const pending = setup.setup("login-chatgpt");
+  await vi.waitFor(() => expect(loginPiChatGPT).toHaveBeenCalledOnce());
+  await expect(setup.setup("reuse-codex-auth")).rejects.toThrow();
+  const failed = expect(pending).rejects.toMatchObject({
+    reason: "cancelled",
+    message: "Pi setup failed."
+  });
+  await setup.setup("cancel-login");
+  await failed;
+  expect((await setup.setup("state")).state).toBe("ready");
+});
 it("updates the Codex CLI before rechecking its local account", async () => {
   const { setup } = fixture("codex");
   await setup.setup("enable");
@@ -218,7 +376,7 @@ it("rejects process overrides and keeps account environments separate", () => {
       expect(item[name]).toBeUndefined();
 });
 it("does not expand external control or allow renderer-supplied executable paths", () => {
-  for (const provider of ["codex", "claude-code"]) {
+  for (const provider of ["codex", "claude-code", "pi"]) {
     const externalAgent = { provider, model: "model" };
     expect(ExternalAgentSelectionSchema.safeParse(externalAgent).success).toBe(
       true

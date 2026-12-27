@@ -13,6 +13,7 @@ import type {
   ExternalAgentRuntime,
   ExternalAgentSelection,
   LongAgentProfile,
+  PresetManagementRuntimeContext,
   PromptLocale,
   SessionPromptCommandPayload,
   ScriptWorkspaceAgentProfile,
@@ -65,13 +66,21 @@ type WorkArgs = [
   shortProfile:
     ShortWorkspaceAgentProfile | ScriptWorkspaceAgentProfile | undefined,
   longProfile: LongAgentProfile | undefined,
-  wemediaProfile?: WeMediaAgentProfile | undefined
+  wemediaProfile?: WeMediaAgentProfile | undefined,
+  presetManagement?: PresetManagementRuntimeContext | undefined
 ];
 
 async function prepareMappedWork(
   ctx: ExternalAgentHostContext,
   channel: "antigravity" | LocalAgentProvider,
-  ...[payload, locale, shortProfile, longProfile, wemediaProfile]: WorkArgs
+  ...[
+    payload,
+    locale,
+    shortProfile,
+    longProfile,
+    wemediaProfile,
+    presetManagement
+  ]: WorkArgs
 ) {
   const { longWorkspace, shortWorkspace, scriptWorkspace, wemediaWorkspace } =
     payload.workspaceContext ?? {};
@@ -122,7 +131,8 @@ async function prepareMappedWork(
     mainPrompt,
     locale,
     members,
-    channel
+    channel,
+    presetManagement
   );
   const mapping = await requestAntigravityWork(
     ctx.supervisor.requestCommand.bind(ctx.supervisor),
@@ -163,12 +173,17 @@ async function prepareAntigravityRuntime(
   };
 }
 
+class PiTeamUnavailable extends Error {}
+
 function localHost(
   ctx: ExternalAgentHostContext,
   selection: ExternalAgentSelection
 ) {
   function localProvider(): LocalAgentProvider {
-    if (selection.provider !== "codex" && selection.provider !== "claude-code")
+    if (
+      selection.provider === "antigravity" ||
+      selection.provider === "official-agent"
+    )
       throw new Error("Unsupported local provider.");
     return selection.provider;
   }
@@ -183,7 +198,8 @@ function localHost(
     requireEnabled,
     async beginRun() {
       const provider = localProvider();
-      const { release, launch } = await requireEnabled().beginRun(selection);
+      const { release, launch, preparePiTeam } =
+        await requireEnabled().beginRun(selection);
       return {
         release,
         async prepareRuntime(...args: WorkArgs): Promise<ExternalAgentRuntime> {
@@ -191,6 +207,9 @@ function localHost(
             await prepareMappedWork(ctx, provider, ...args);
           if (!mapping.activePaths)
             throw new Error("Missing active binding list.");
+          const piTeam = provider === "pi" && instructions.members.length > 0;
+          const piSubagentsPath = piTeam ? await preparePiTeam() : undefined;
+          if (piTeam && !piSubagentsPath) throw new PiTeamUnavailable();
           const members = instructions.members.map(
             ({ id, description, name, prompt, tools }) => {
               const mapped = mapping.subagents?.find((item) => item.id === id);
@@ -205,6 +224,7 @@ function localHost(
           );
           return {
             ...launch,
+            ...(piSubagentsPath ? { piSubagentsPath } : {}),
             bridgeEntry,
             bridgeCommand,
             workId: mapping.workId,
@@ -217,7 +237,15 @@ function localHost(
         }
       };
     },
-    rejected(id: string) {
+    rejected(id: string, error?: unknown) {
+      if (error instanceof PiTeamUnavailable)
+        return rejectedResult(
+          id,
+          "local_agent.install",
+          nativeLocale() === "en-US"
+            ? "Pi team mode requires pi-subagents. Retry setup under Settings → Pi."
+            : "Pi 团队模式需要 pi-subagents，请到设置的 Pi 页面重试安装。"
+        );
       return rejectedResult(
         id,
         "local_agent.unavailable",
@@ -232,6 +260,7 @@ function localHost(
 export const externalAgentHosts = {
   codex: localHost,
   "claude-code": localHost,
+  pi: localHost,
   antigravity(
     ctx: ExternalAgentHostContext,
     selection: ExternalAgentSelection
@@ -326,7 +355,8 @@ export const externalAgentHosts = {
               | ScriptWorkspaceAgentProfile
               | undefined,
             longProfile: LongAgentProfile | undefined,
-            wemediaProfile?: WeMediaAgentProfile | undefined
+            wemediaProfile?: WeMediaAgentProfile | undefined,
+            presetManagement?: PresetManagementRuntimeContext | undefined
           ): Promise<ExternalAgentRuntime> {
             const { bundle, target } = await prepareOfficialAgentMappingBundle(
               ctx,
@@ -334,7 +364,8 @@ export const externalAgentHosts = {
               locale,
               shortProfile,
               longProfile,
-              wemediaProfile
+              wemediaProfile,
+              presetManagement
             );
             await store.recordWorkHostBinding(
               bundle.workId,

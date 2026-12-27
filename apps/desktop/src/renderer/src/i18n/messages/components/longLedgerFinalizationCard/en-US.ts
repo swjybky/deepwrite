@@ -29,5 +29,21 @@ export default {
   continuityLedgerArchive: "Continuity ledger archive",
   closeAndKeepFiles: "Close and keep files",
   close: "Close",
-  retryArchive: "Retry archive"
+  retryArchive: "Retry archive",
+  deleteContinuityLedgerRecord: "Delete continuity ledger record",
+  deleteRecordBatchInfo: "Record #{arg0} · {arg1} chapters · Checkpoint {arg2}",
+  awaitingManualConfirmation: "Manual confirmation",
+  deletingLedgerRecord: "Deleting",
+  deletedLedgerRecord: "Deleted",
+  deleteLedgerRecordFailed: "Delete failed",
+  confirmDeleteLedgerRecordMessage:
+    "Confirming deletes the latest ledger record, returns its chapters to pending commit, and rolls back linked foreshadowing and placements. Manual confirmation is always required.",
+  deletingLedgerRecordMessage:
+    "Deleting the latest ledger record and rebuilding the continuity projection…",
+  deletedLedgerRecordMessage:
+    "The latest ledger record was deleted and its chapters are pending commit again.",
+  deleteLedgerRecordErrorFallback:
+    "Failed to delete the continuity ledger record. The ledger was not changed.",
+  confirmDelete: "Confirm delete",
+  retryDelete: "Retry delete"
 };

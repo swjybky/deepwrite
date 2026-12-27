@@ -38,6 +38,6 @@ export function externalThoughtOption({
     };
   return {
     value: id,
-    label: id === "ultra" || id === "persistent" ? t(id) : name
+    label: id === "off" || id === "ultra" || id === "persistent" ? t(id) : name
   };
 }

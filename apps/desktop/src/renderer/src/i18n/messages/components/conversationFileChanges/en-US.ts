@@ -12,7 +12,7 @@ export default {
   nth: "Write {count}",
   create: "New",
   delete: "Delete",
-  copies: "Antigravity copy changes",
+  copies: "Material and skill copy changes",
   writeback: "Write back",
   discard: "Discard changes",
   shared: "Also linked to {count} works"

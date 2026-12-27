@@ -518,4 +518,58 @@ describe("preset management runtime tools", () => {
       []
     );
   });
+
+  it("normalizes JSON-stringified operations and snake_case aliases and preserves baseline on local validation errors", async () => {
+    const f = fixture();
+    const [, read, propose] = f.runtime.tools;
+    const readArgs = read!.prepareArguments
+      ? read!.prepareArguments({ presetId: f.current.id })
+      : { presetId: f.current.id };
+    await read!.execute("call_read", readArgs);
+
+    // Local validation failure formats a readable error without consuming the read baseline.
+    const badArgs = propose!.prepareArguments
+      ? propose!.prepareArguments({
+          preset_id: f.current.id,
+          summary: "空更新",
+          operations: JSON.stringify([{ action: "update-info" }])
+        })
+      : {
+          preset_id: f.current.id,
+          summary: "空更新",
+          operations: [{ action: "update-info" }]
+        };
+    await expect(propose!.execute("call_bad", badArgs)).rejects.toThrow(
+      /update-info/u
+    );
+
+    // Retry succeeds immediately without re-reading, using snake_case aliases and stringified operations.
+    const aliasArgs = propose!.prepareArguments
+      ? propose!.prepareArguments({
+          presetId: f.current.id,
+          summary: "细化掌世者规则",
+          operations: JSON.stringify([
+            {
+              action: "update-persona",
+              prompt_replacements: [
+                { original_text: "规则二。", new_text: "规则二：因果必报。" }
+              ]
+            }
+          ])
+        })
+      : {
+          presetId: f.current.id,
+          summary: "细化掌世者规则",
+          operations: [
+            {
+              action: "update-persona",
+              prompt_replacements: [
+                { original_text: "规则二。", new_text: "规则二：因果必报。" }
+              ]
+            }
+          ]
+        };
+    const applied = await propose!.execute("call_ok", aliasArgs);
+    expect(JSON.stringify(applied.content)).toContain("v2");
+  });
 });

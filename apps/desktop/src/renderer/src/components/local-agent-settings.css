@@ -16,6 +16,10 @@
   letter-spacing: normal;
 }
 
+.antigravity-title + .settings-group {
+  margin-top: 32px;
+}
+
 .antigravity-intro {
   max-width: 760px;
   margin: 0 0 36px;

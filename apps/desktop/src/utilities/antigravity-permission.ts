@@ -6,6 +6,7 @@ import {
 } from "@deepwrite/contracts";
 
 export const DW_MCP_TOOL_PREFIX = "mcp_deepwrite_";
+const DW_MCP_WORK_TOOL_PREFIX = "mcp_deepwrite_work_";
 const DW_MCP_SERVERS = new Set(["deepwrite", "deepwrite_work"]);
 
 export function record(value: unknown): Record<string, unknown> {
@@ -145,6 +146,10 @@ export function deepwriteMcpCall(
   const tool = record(rawTool);
   const name = typeof tool.name === "string" ? tool.name : "";
   const input = tool.rawInput ?? tool.args;
+  if (name.startsWith(DW_MCP_WORK_TOOL_PREFIX))
+    return tool.kind === "other"
+      ? { name: name.slice(DW_MCP_WORK_TOOL_PREFIX.length), args: input }
+      : undefined;
   if (name.startsWith(DW_MCP_TOOL_PREFIX))
     return tool.kind === "other"
       ? { name: name.slice(DW_MCP_TOOL_PREFIX.length), args: input }
@@ -168,6 +173,13 @@ export function deepwriteMcpCall(
     : undefined;
 }
 
+function isMappedHostAgentsMdPath(root: string, path: unknown): boolean {
+  if (typeof path !== "string" || !path || path.split(/[\\/]/u).includes(".."))
+    return false;
+  const local = relative(root, resolve(root, path));
+  return local.toLowerCase() === "agents.md";
+}
+
 export async function antigravityPermissionReason(
   cwd: string,
   rawTool: unknown,
@@ -177,9 +189,11 @@ export async function antigravityPermissionReason(
   const name = typeof tool.name === "string" ? tool.name : "";
   if (name.startsWith(DW_MCP_TOOL_PREFIX) || name === "call_mcp_tool") {
     const call = deepwriteMcpCall(tool);
+    // In Antigravity ACP, subagent tool calls always carry "<childConversationId>:<callId>";
+    // missing or empty toolCallId fails closed as a member call.
     const fromMember =
-      name === "call_mcp_tool" ||
       typeof tool.toolCallId !== "string" ||
+      !tool.toolCallId ||
       tool.toolCallId.includes(":");
     if (call && fromMember && isWritingContextEdit(call.name, call.args))
       return "Only the main agent can edit AGENTS.md.";
@@ -209,8 +223,12 @@ export async function antigravityPermissionReason(
     const root = await realpath(cwd);
     if (root !== cwd) return "Invalid mapping directory";
     for (const path of paths) {
-      if (!(await checkedPath(root, path, tool.kind === "edit")))
+      if (!(await checkedPath(root, path, tool.kind === "edit"))) {
+        if (tool.kind === "edit" && isMappedHostAgentsMdPath(root, path)) {
+          return "Cannot edit the mapped host AGENTS.md file directly; use the deepwrite MCP read/edit tools with agents_md to update work instructions.";
+        }
         return "Path outside the allowed mapping area";
+      }
       if (
         tool.kind !== "edit" &&
         typeof path === "string" &&

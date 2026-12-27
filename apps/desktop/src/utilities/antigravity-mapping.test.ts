@@ -66,6 +66,82 @@ const input = {
 };
 
 describe("Antigravity Core mapping", () => {
+  it("maps only the current Pi writing roles, limits their tools and retires stale files", async () => {
+    const root = await makeTemporaryRoot("dw-pi-map-");
+    const profile = join(root, "profile");
+    try {
+      const store = new FolderCatalogStore({ userDataPath: profile });
+      await store.migrateSnapshot(catalogFixture());
+      const members = (["full", "read", "none"] as const).map((tools) => ({
+        ...input.members[0]!,
+        id: "role-" + tools,
+        name: "审校 " + tools,
+        description: "Review:\n---\ntools: bash",
+        mcp: tools === "full",
+        tools
+      }));
+      const { cwd, subagents, activePaths } = await prepareAntigravityMapping(
+        profile,
+        { ...input, members },
+        store,
+        unusedLong
+      );
+      const dir = join(cwd, ".pi");
+      expect(
+        JSON.parse(await readFile(join(dir, "settings.json"), "utf8"))
+      ).toMatchObject({
+        packages: [{ source: "npm:pi-subagents" }],
+        subagents: { disableBuiltins: true }
+      });
+      expect(activePaths.some((path) => path.startsWith(".pi/"))).toBe(false);
+      const roles = join(dir, "agents");
+      expect(await readdir(roles)).toHaveLength(3);
+      for (const [index, role] of subagents!.entries()) {
+        const file = await readFile(
+          join(roles, role.nativeName + ".md"),
+          "utf8"
+        );
+        expect(file).toContain("name: " + role.nativeName + "\n");
+        expect(file).toContain("Check continuity");
+        expect(file).toContain('acceptance: {"level":"none"');
+        expect(file).toContain("excludeTools: mcp__deepwrite_member__");
+        expect(file).not.toContain("deepwrite_work");
+        expect(file.match(/^tools:.*$/gmu)).toHaveLength(1);
+        const line = file.match(/^tools:(.*)$/mu)![1]!.trim();
+        switch (members[index]!.tools) {
+          case "full":
+            expect(line).toBe("mcp:deepwrite_member, mcp:deepwrite_files");
+            break;
+          case "read":
+            expect(line).toContain("mcp:deepwrite_member/read");
+            expect(line).toContain("mcp:deepwrite_files/read");
+            expect(line).not.toMatch(/write$|\/edit|\/write|\/delete|bash/u);
+            break;
+          case "none":
+            expect(line).toBe("");
+        }
+      }
+      await prepareAntigravityMapping(
+        profile,
+        { ...input, members: [] },
+        store,
+        unusedLong
+      );
+      expect(await readdir(roles)).toEqual([]);
+      expect(await readdir(dir)).toContain("settings.json");
+      await rm(dir, { recursive: true });
+      const foreign = join(root, "other");
+      await mkdir(foreign);
+      await symlink(foreign, dir, "junction");
+      await expect(
+        prepareAntigravityMapping(profile, input, store, unusedLong)
+      ).rejects.toThrow();
+      expect(await readdir(foreign)).toEqual([]);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
   it("copies only bound libraries and holds a changed copy when the binding is removed", async () => {
     const root = await makeTemporaryRoot("dw-ag-map-");
     try {
@@ -445,6 +521,7 @@ describe("Antigravity Core mapping", () => {
       expect((await readdir(a.cwd)).sort()).toEqual([
         ".agents",
         ".deepwrite",
+        ".pi",
         "AGENTS.md",
         "materials"
       ]);

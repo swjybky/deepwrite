@@ -130,4 +130,43 @@ describe("Antigravity long workspace tools", () => {
       longCommandExecutor.mock.calls.map(([command]) => command.type)
     ).toContain("long.readAgentsMd");
   });
+
+  it("unwraps JSON-stringified documents in propose_continuity_commit", async () => {
+    const index = twoWrittenChaptersIndex();
+    const chapter = index.chapters[0]!;
+    const runtimes = buildAntigravityLongTools({
+      runId: "run_long_tools_str",
+      sessionId: "session_long_tools_str",
+      prompt: "Synthetic turn",
+      promptLocale: "zh-CN",
+      longAgentProfile: profile("long"),
+      longCommandExecutor: documentExecutor(index, {
+        [chapter.body.id]: "Synthetic first chapter"
+      }),
+      workspaceContext: {
+        longWorkspace: {
+          ...workspace("long", "draft", chapter.chapterCardId),
+          navigation: createLongWorkspaceNavigationSnapshot(index)
+        }
+      }
+    });
+    const res = await runtimes.execute(
+      "propose_continuity_commit",
+      "call_commit_str",
+      {
+        chapter_card_id: "chapter_one",
+        summary: "Confirm the first chapter",
+        foreshadowing_touchpoint_decisions: "[]",
+        documents: JSON.stringify({
+          chapter_end_state: "End state",
+          handoff: "Next chapter handoff"
+        })
+      },
+      new AbortController().signal
+    );
+    expect(res.details).toMatchObject({
+      kind: "long-continuity-commit-proposal",
+      files: expect.any(Array)
+    });
+  });
 });

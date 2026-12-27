@@ -1,9 +1,11 @@
 import { mkdir, realpath, writeFile, link } from "node:fs/promises";
 import { afterEach, beforeEach, it, expect, vi } from "vitest";
+import { effectScope } from "vue";
 import {
   DEFAULT_SCRIPT_WORKSPACE_AGENT_PROFILES,
   type LocalAgentProvider,
-  type LocalAgentRuntime
+  type LocalAgentRuntime,
+  type SystemEventEnvelope
 } from "@deepwrite/contracts";
 import type {
   AgentRunInput,
@@ -31,11 +33,15 @@ import {
 import { prepareAntigravityMapping } from "./antigravity-mapping";
 import {
   antigravityMappingChanges,
+  applyAntigravityMappingWriteback,
   editBoundLocalCopy
 } from "./antigravity-writeback";
 import { readLocalAgentContext } from "./local-agent-context";
 import type { LocalSdkRun } from "./local-agent-sdk";
 import { runLocalAgent } from "./local-agent-run";
+import { piCopyTools } from "./local-pi-copies";
+import { systemEventCenter } from "../renderer/src/events/systemEventCenter";
+import { useAntigravityWriteback } from "../renderer/src/composables/useAntigravityWriteback";
 
 const sdk = vi.hoisted(() => vi.fn<(input: LocalSdkRun) => Promise<void>>());
 vi.mock("./local-codex", async (importOriginal) => {
@@ -47,6 +53,7 @@ vi.mock("./local-codex", async (importOriginal) => {
   };
 });
 vi.mock("./local-claude", () => ({ runClaude: sdk, inspectClaude: vi.fn() }));
+vi.mock("./local-pi", () => ({ runPi: sdk, inspectPi: vi.fn() }));
 const long = {
   open: () => Promise.reject(new Error("Not a novel")),
   resolveProjectDirectory: () => Promise.reject(new Error("Not a novel"))
@@ -72,6 +79,7 @@ beforeEach(async () => {
   store = new FolderCatalogStore({ userDataPath: userData });
 });
 afterEach(async () => {
+  vi.unstubAllGlobals();
   await rm(root, { force: true, recursive: true });
 });
 
@@ -169,6 +177,165 @@ it("loads only live virtual copies and retains a single writeback baseline acros
     editBoundLocalCopy(userData, edit, store, long)
   ).rejects.toThrow();
 });
+it("gives Pi path-scoped skill and material tools without exposing manuscript files", async () => {
+  const { mapping, args, input } = await prepared();
+  const save = vi.fn(async (edit: Parameters<typeof editBoundLocalCopy>[1]) => {
+    await editBoundLocalCopy(userData, edit, store, long);
+  });
+  const { call } = piCopyTools(mapping, save);
+  const index = (await call("read", {})).content[0]!.text;
+  const material = mapping.activePaths.find((file) =>
+    file.startsWith("materials/")
+  )!;
+  const skill = mapping.activePaths.find((file) => file.endsWith("SKILL.md"))!;
+  expect(index).toContain(material);
+  expect(index).toContain(skill);
+  const context = await readLocalAgentContext(
+    { ...mapping, provider: "pi" },
+    {
+      ...input,
+      prompt: "修改素材《守夜人》"
+    }
+  );
+  expect(context.target).toBeUndefined();
+  expect(context.references).toContain(material);
+  for (const path of [
+    "../outside.md",
+    ".pi/settings.json",
+    ".deepwrite/manifest.json",
+    "stages/draft/intro.body.md",
+    join(mapping.cwd, material)
+  ]) {
+    expect((await call("read", { path })).isError).toBe(true);
+    expect((await call("write", { path, content: "unreviewed" })).isError).toBe(
+      true
+    );
+  }
+  const change = { path: material, oldText: "白天", newText: "夜间" };
+  expect((await call("edit", change)).isError).toBe(true);
+  expect(save).not.toHaveBeenCalled();
+  expect(
+    (await call("read", { path: material, offset: 1, limit: 2 })).content[0]!
+      .text
+  ).toContain("夜人");
+  expect((await call("edit", { ...change, oldText: "absent" })).isError).toBe(
+    true
+  );
+  expect((await call("edit", change)).isError).toBe(true);
+  await call("read", { path: material, offset: 6, limit: 2 });
+  expect((await call("edit", change)).isError).toBeFalsy();
+  expect(await readFile(join(mapping.cwd, material), "utf8")).toBe(
+    "守夜人从不在夜间出现。"
+  );
+  const oldSkill = (await call("read", { path: skill })).content[0]!.text;
+  expect(oldSkill).toContain("保持短句和悬念");
+  expect(
+    (await call("write", { path: skill, content: "只用短句。" })).isError
+  ).toBeFalsy();
+  expect(await readFile(join(mapping.cwd, skill), "utf8")).toBe(
+    oldSkill.replace("保持短句和悬念。", "只用短句。")
+  );
+  expect(
+    await antigravityMappingChanges(
+      userData,
+      args.workId,
+      store,
+      long,
+      async () => []
+    )
+  ).toHaveLength(2);
+  await call("read", { path: material });
+  await writeFile(join(mapping.cwd, material), "作者另改");
+  expect(
+    (await call("write", { path: material, content: "冲突" })).isError
+  ).toBe(true);
+  await link(join(mapping.cwd, skill), join(root, "foreign.md"));
+  expect((await call("read", { path: skill })).isError).toBe(true);
+  expect(save).toHaveBeenCalledTimes(2);
+});
+
+it("preserves the unread tail when Pi changes are automatically written back", async () => {
+  const snapshot = catalogFixture();
+  const original = `START${"a".repeat(63995)}UNREAD_TAIL`;
+  snapshot.materials[0]!.entries[0]!.body = original;
+  await store.migrateSnapshot(snapshot);
+  const mapping = await prepareAntigravityMapping(
+    userData,
+    { ...instructions, workId: "book-existing", workType: "short" },
+    store,
+    long
+  );
+  const path = mapping.activePaths.find((file) =>
+    file.startsWith("materials/")
+  )!;
+  const { call } = piCopyTools(
+    mapping,
+    (edit) => editBoundLocalCopy(userData, edit, store, long).then(() => {}),
+    true
+  );
+  const source = async () =>
+    store.readDocument({
+      target: "document",
+      projectId: "material-existing",
+      documentId: "material-entry"
+    });
+  const mappingChanges = vi.fn(() =>
+    antigravityMappingChanges(userData, "book-existing", store, long)
+  );
+  const applyMappingWriteback = vi.fn(
+    (
+      workId: string,
+      entries: Array<{ path: string; action: "apply" | "discard" }>
+    ) =>
+      applyAntigravityMappingWriteback(
+        userData,
+        { workId, entries },
+        store,
+        long
+      )
+  );
+  vi.stubGlobal("window", {
+    deepwrite: { antigravity: { mappingChanges, applyMappingWriteback } }
+  });
+  const scope = effectScope();
+  scope.run(() =>
+    useAntigravityWriteback(
+      () => "book-existing",
+      () => "session",
+      () => true
+    )
+  );
+  const finishRun = () =>
+    systemEventCenter.publish({
+      type: "agent.message_completed",
+      payload: { sessionId: "session", runtime: { provider: "pi" } }
+    } as unknown as SystemEventEnvelope);
+  try {
+    await vi.waitFor(() => expect(mappingChanges).toHaveBeenCalled());
+    await call("read", { path });
+    expect((await call("write", { path, content: "truncated" })).isError).toBe(
+      true
+    );
+    finishRun();
+    await vi.waitFor(() => expect(mappingChanges).toHaveBeenCalledTimes(2));
+    expect(applyMappingWriteback).not.toHaveBeenCalled();
+    expect((await source()).content).toBe(original);
+    expect(
+      (await call("edit", { path, oldText: "START", newText: "BEGIN" })).isError
+    ).toBeFalsy();
+    finishRun();
+    await vi.waitFor(async () =>
+      expect((await source()).content).toBe(original.replace("START", "BEGIN"))
+    );
+    expect(applyMappingWriteback).toHaveBeenCalledExactlyOnceWith(
+      "book-existing",
+      [{ path, action: "apply" }]
+    );
+  } finally {
+    scope.stop();
+  }
+});
+
 it("rejects a foreign work or hard-linked copy before entering the SDK", async () => {
   const { mapping, input } = await prepared();
   await expect(
@@ -183,7 +350,7 @@ it("rejects a foreign work or hard-linked copy before entering the SDK", async (
   expect(sdk).not.toHaveBeenCalled();
 });
 
-it.each(["codex", "claude-code"] as const)(
+it.each(["codex", "claude-code", "pi"] as const)(
   "binds %s to the same short and script tools, with Core reads and deduplicated proposals",
   async (provider) => {
     for (const workType of ["short", "script"] as const) {
@@ -235,6 +402,10 @@ it.each(["codex", "claude-code"] as const)(
       };
       sdk.mockImplementationOnce(async (run) => {
         expect(run.cwd).toBe(mapping.cwd);
+        if (provider === "pi") {
+          expect(run.prompt).toContain(JSON.stringify(base.title));
+          expect(run.prompt).toContain(JSON.stringify(base.activeStageId));
+        }
         expect(run.tools.map((t) => t.name).sort()).toEqual([
           "create",
           "delete",
@@ -297,7 +468,7 @@ it.each(["codex", "claude-code"] as const)(
     }
   }
 );
-it("keeps a submitted edit deduplicated when review has not returned", async () => {
+it("stops a submitted edit when review is interrupted without resubmitting it", async () => {
   const { mapping, input } = await prepared();
   const book = asCreativeBook((await store.indexSnapshot()).books[0]);
   const target = {
@@ -312,9 +483,11 @@ it("keeps a submitted edit deduplicated when review has not returned", async () 
     await run.call("read", target);
     const edit = { ...target, append: "夜色" };
     const pending = await run.call("edit", edit);
-    expect(pending.content[0]?.text).toContain("Approval pending");
-    expect(await run.call("write", edit)).toEqual(pending);
-    run.text("等待审批");
+    expect(pending.content[0]?.text).toContain("Approval is still pending");
+    expect(pending.isError).toBe(true);
+    expect(run.signal.aborted).toBe(true);
+    expect((await run.call("write", edit)).isError).toBe(true);
+    run.signal.throwIfAborted();
   });
   const events = await execute("codex", mapping, {
     ...input,
@@ -328,7 +501,10 @@ it("keeps a submitted edit deduplicated when review has not returned", async () 
   expect(
     events.filter((event) => event.type === "workspace.editor_mutation")
   ).toHaveLength(1);
-  expect(events.at(-1)?.type).toBe("agent.completed");
+  expect(events.at(-1)).toMatchObject({
+    type: "agent.error",
+    payload: { code: "local_agent.approval" }
+  });
 });
 
 it("tells the model and the user why a tool call failed", async () => {
@@ -378,7 +554,7 @@ it("tells the model and the user why a tool call failed", async () => {
   expect(events.at(-1)?.type).toBe("agent.completed");
 });
 
-it.each(["codex", "claude-code"] as const)(
+it.each(["codex", "claude-code", "pi"] as const)(
   "allows %s to retry a blocked chapter edit after reading, then deduplicates the proposal",
   async (provider) => {
     const longWorkspace = workspace("long", "draft", "chapter_one");
@@ -402,6 +578,7 @@ it.each(["codex", "claude-code"] as const)(
     };
     sdk.mockImplementationOnce(async (run) => {
       expect(run.prompt).toContain("Prior edit");
+      if (provider === "pi") expect(run.prompt).toContain(longWorkspace.title);
       expect(run.tools.map((item) => item.name).sort()).toEqual([
         "create",
         "delete",
@@ -542,11 +719,11 @@ it("passes the native Codex roster and member prompts unchanged", async () => {
 
 it("forwards current userPrompt separately from history and surfaces missing Codex delegation receipts cleanly", async () => {
   const { mapping, input } = await prepared();
-  const { CodexTeamDelegationError } = await import("./local-codex");
+  const { LocalTeamDelegationError } = await import("./local-agent-members");
   sdk.mockImplementationOnce(async (run) => {
     expect(run.userPrompt).toBe("请 #掌世者·正文 写第91章");
     expect(run.prompt).toContain("请 #掌世者·正文 写第91章");
-    throw new CodexTeamDelegationError([
+    throw new LocalTeamDelegationError([
       { displayName: "掌世者·正文", nativeName: "entry-4651dd6af6b2" }
     ]);
   });
@@ -779,7 +956,7 @@ it("rejects late callbacks after cancellation and drops partial copy edits", asy
   );
 });
 
-it.each(["codex", "claude-code"] as const)(
+it.each(["codex", "claude-code", "pi"] as const)(
   "maps WeMedia works for %s with read/edit/write/create/delete and protects AGENTS.md from subagents",
   async (provider) => {
     const created = await store.createWeMediaBook({
@@ -821,6 +998,8 @@ it.each(["codex", "claude-code"] as const)(
     };
     sdk.mockImplementationOnce(async (run) => {
       expect(run.cwd).toBe(mapping.cwd);
+      if (provider === "pi")
+        expect(run.prompt).toContain(wemediaWorkspace.title);
       expect(run.tools.map((t) => t.name).sort()).toEqual([
         "create",
         "delete",

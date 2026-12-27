@@ -255,7 +255,10 @@ export function createWriteApprovalWatcher(
         ...proposalItems(options.messages.value, pending, automatic.value),
         ...[...sources]
           .flatMap((source) => source(pending, automatic.value))
-          .map((item) => ({ ...item, automatic: automatic.value }))
+          .map((item) => ({
+            ...item,
+            automatic: item.automatic ?? automatic.value
+          }))
       ];
     });
     watch(

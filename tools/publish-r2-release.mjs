@@ -181,16 +181,27 @@ export async function uploadR2Release(request, release) {
   }
   await forEachReleaseFile(
     release.files.filter((file) => !isUpdateManifest(file)),
-    uploadFile
+    uploadFile,
+    6
   );
-  await forEachReleaseFile(release.files.filter(isUpdateManifest), uploadFile);
+  await forEachReleaseFile(
+    release.files.filter(isUpdateManifest),
+    uploadFile,
+    6
+  );
 }
 
 export async function activateR2Release(request, release) {
-  await forEachReleaseFile(release.files, async (file) => {
-    if (!(await inspectRemote(request, `${release.prefix}/${file.name}`, file)))
-      throw new Error("R2 安装包尚未全部上传，拒绝更新版本指针。");
-  });
+  await forEachReleaseFile(
+    release.files,
+    async (file) => {
+      if (
+        !(await inspectRemote(request, `${release.prefix}/${file.name}`, file))
+      )
+        throw new Error("R2 安装包尚未全部上传，拒绝更新版本指针。");
+    },
+    6
+  );
   const current = await request("GET", "update.json");
   let condition = { "if-none-match": "*" };
   if (current.ok) {
@@ -224,14 +235,23 @@ export async function activateR2Release(request, release) {
   return true;
 }
 
+export async function publishR2Release(request, release) {
+  await uploadR2Release(request, release);
+  return activateR2Release(request, release);
+}
+
 if (
   process.argv[1] &&
   pathToFileURL(resolve(process.argv[1])).href === import.meta.url
 ) {
   const [action, directory, manifestPath] = process.argv.slice(2);
-  if (!["upload", "activate"].includes(action) || !directory || !manifestPath)
+  if (
+    !["upload", "activate", "publish"].includes(action) ||
+    !directory ||
+    !manifestPath
+  )
     throw new Error(
-      "Usage: node tools/publish-r2-release.mjs <upload|activate> <directory> <update.json>"
+      "Usage: node tools/publish-r2-release.mjs <upload|activate|publish> <directory> <update.json>"
     );
   const config = readR2Config(process.env.DEEPWRITE_R2_PUBLISH_CONFIG);
   const release = await loadR2Release(
@@ -242,7 +262,8 @@ if (
   );
   const request = createR2Client(config);
   if (action === "upload") await uploadR2Release(request, release);
-  else await activateR2Release(request, release);
+  else if (action === "activate") await activateR2Release(request, release);
+  else await publishR2Release(request, release);
   console.log(
     `R2_RELEASE_${action.toUpperCase()}_OK files=${release.files.length}`
   );

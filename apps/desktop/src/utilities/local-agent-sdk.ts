@@ -10,6 +10,8 @@ export interface LocalSdkContext {
 }
 
 export interface LocalSdkRun extends LocalSdkContext {
+  piSubagentsPath?: string | undefined;
+  copies?: ReturnType<typeof import("./local-pi-copies").piCopyTools>;
   model: string;
   thoughtLevel?: string | undefined;
   identity: string;
@@ -38,6 +40,9 @@ export interface LocalSdkRun extends LocalSdkContext {
   memberStarted?(id: string, nativeName: string, task: string): void;
   memberTaskUpdated?(id: string, task: string, nativeName?: string): void;
   memberMessage?(id: string, delta: string): void;
+  memberToolStarted?(id: string, callId: string, name: string): void;
+  memberToolCompleted?(id: string, callId: string, failed: boolean): void;
+  memberUsage?(id: string, input: number, output: number): void;
   memberCompleted?(
     id: string,
     summary: string,

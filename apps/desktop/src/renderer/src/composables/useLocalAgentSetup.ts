@@ -9,7 +9,8 @@ import type {
   LocalAgentState
 } from "@deepwrite/contracts/renderer";
 import { deepwriteApi } from "../api/deepwrite";
-import { registerFeatureMessages } from "../i18n";
+import { createScopedTranslator, registerFeatureMessages } from "../i18n";
+import { getErrorCode } from "../i18n/errors";
 import { uiMessage } from "../ui-feedback";
 import type { PopupSelectOption } from "../types/popupSelect";
 import type { AgentConversationController } from "./useAgentConversation";
@@ -116,39 +117,83 @@ export const localAgentT = registerFeatureMessages("localWritingAgent", {
 });
 
 export { isLocalSdk, localNames } from "./localAgentProviders";
+export const piSettingsT = createScopedTranslator("components.settingsPage.pi");
+
+function setupError(cause: unknown) {
+  switch (getErrorCode(cause)) {
+    case "local_agent.cancelled":
+      return;
+    case "local_agent.auth":
+      return piSettingsT("reuseFailed");
+    case "local_agent.login":
+      return piSettingsT("loginFailed");
+    case "local_agent.update":
+      return piSettingsT("updateFailed");
+    case "local_agent.install":
+      return piSettingsT("installFailed");
+    default:
+      return localAgentT("busy");
+  }
+}
+
 function createSetup(provider: LocalAgentProvider) {
   const state = shallowRef<LocalAgentState>();
-  const pending = shallowRef(false);
+  const operation = shallowRef<LocalAgentAction | LocalAgentAccountAction>();
+  const pending = computed(() => Boolean(operation.value));
   async function change(action: LocalAgentAction) {
     const api = deepwriteApi()?.localAgent;
-    if (!api || pending.value) return;
-    pending.value = true;
+    if (!api) return;
+    if (action === "cancel-login") {
+      if (operation.value !== "login-chatgpt") return;
+      operation.value = "cancel-login";
+      try {
+        await api.setup(provider, action);
+      } catch {
+        if (operation.value === "cancel-login")
+          operation.value = "login-chatgpt";
+      }
+      return;
+    }
+    if (pending.value) return;
+    operation.value = action;
     try {
       state.value = await api.setup(provider, action);
-    } catch {
-      if (action !== "state") uiMessage.error(localAgentT("busy"));
+      if (action === "reuse-codex-auth")
+        uiMessage.success(piSettingsT("reused"));
+      if (action === "login-chatgpt")
+        uiMessage.success(piSettingsT("loggedIn"));
+    } catch (cause) {
+      const message =
+        provider === "pi" ? setupError(cause) : localAgentT("busy");
+      if (action !== "state" && message) uiMessage.error(message);
     } finally {
-      pending.value = false;
+      operation.value = undefined;
     }
   }
-  async function manageAccount(action: LocalAgentAccountAction, id?: string) {
+  async function manageAccount(
+    action: LocalAgentAccountAction,
+    id?: string
+  ): Promise<void> {
     const api = deepwriteApi()?.localAgent;
     if (!api || pending.value) return;
-    pending.value = true;
+    operation.value = action;
     try {
       state.value = await api.account(provider, action, id);
+      if (provider === "codex" && setups.pi.state.value?.enabled)
+        void setups.pi.change("state");
     } catch {
       uiMessage.error(localAgentT("busy"));
     } finally {
-      pending.value = false;
+      operation.value = undefined;
     }
   }
-  return { provider, state, pending, change, manageAccount };
+  return { provider, state, pending, operation, change, manageAccount };
 }
 const setups = {
   codex: createSetup("codex"),
-  "claude-code": createSetup("claude-code")
-};
+  "claude-code": createSetup("claude-code"),
+  pi: createSetup("pi")
+} satisfies Record<LocalAgentProvider, ReturnType<typeof createSetup>>;
 export function useLocalAgentSetup(provider: LocalAgentProvider) {
   const setup = setups[provider];
   if (!setup.state.value) void setup.change("state");

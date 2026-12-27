@@ -335,7 +335,8 @@ export function toEventEnvelope(
     event.type === "long.character_file_proposal" ||
     event.type === "long.continuity_file_proposal" ||
     event.type === "long.chapter_write_proposal" ||
-    event.type === "long.ledger_commit_proposal"
+    event.type === "long.ledger_commit_proposal" ||
+    event.type === "long.ledger_commit_delete_proposal"
   )
     return longProposalEventEnvelope(event, correlationId);
 

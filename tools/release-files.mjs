@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { lstat } from "node:fs/promises";
 
-export async function forEachReleaseFile(files, operation) {
+export async function forEachReleaseFile(files, operation, concurrency = 3) {
   const pending = files.values();
   let failure;
   async function worker() {
@@ -16,7 +16,8 @@ export async function forEachReleaseFile(files, operation) {
       }
     }
   }
-  await Promise.all(Array.from({ length: Math.min(3, files.length) }, worker));
+  const limit = Math.max(1, Math.min(concurrency, files.length));
+  await Promise.all(Array.from({ length: limit }, worker));
   if (failure) throw failure.error;
 }
 
