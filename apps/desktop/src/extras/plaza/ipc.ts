@@ -34,6 +34,14 @@ export function registerPlazaIpc(
           return client.delete(input);
         case "like":
           return client.like(input);
+        case "rate":
+          return client.rate(input);
+        case "writingModels":
+          return client.writingModels();
+        case "writingRanking":
+          return client.writingRanking(input);
+        case "publications":
+          return client.publications(input);
         case "installPreset":
           return client.installPreset(input);
         case "countDownload":

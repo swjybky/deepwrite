@@ -70,7 +70,7 @@ function selectionText(preset: DwPreset, mode: DwPresetMode): string {
             v-if="detail.contentType === 'experience'"
             class="member-prompt full-text"
             >{{ detail.content }}</pre>
-          <template v-else>
+          <template v-else-if="detail.contentType === 'dw_preset'">
             <h3>{{ t("persona") }} · {{ detail.preset.persona.name }}</h3>
             <pre v-if="detail.preset.persona.prompt" class="member-prompt">{{
               detail.preset.persona.prompt

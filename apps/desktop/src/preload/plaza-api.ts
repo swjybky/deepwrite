@@ -16,6 +16,10 @@ export const plaza: PlazaApi = {
   setEnabled: (input) => invoke("setEnabled", input),
   delete: (input) => invoke("delete", input),
   like: (input) => invoke("like", input),
+  rate: (input) => invoke("rate", input),
+  writingModels: () => invoke("writingModels", {}),
+  writingRanking: (input) => invoke("writingRanking", input),
+  publications: (input) => invoke("publications", input),
   installPreset: (input) => invoke("installPreset", input),
   countDownload: (input) => invoke("countDownload", input)
 };

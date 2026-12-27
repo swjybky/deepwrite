@@ -1,6 +1,7 @@
 import {
   DwPresetSchema,
   MarketplaceLikeResultSchema,
+  PLAZA_RECORDS_MAX_BYTES,
   PLAZA_TITLE_MAX_LENGTH,
   PlazaInstallResultSchema,
   plazaPresetId,
@@ -12,8 +13,15 @@ import {
   type PlazaInstallResult,
   type PlazaLikeInput,
   type PlazaListInput,
+  type PlazaModelProvider,
+  type PlazaMyPublicationsInput,
+  type PlazaMyPublicationsPage,
   type PlazaPage,
   type PlazaPublication,
+  type PlazaRankingInput,
+  type PlazaRankingPage,
+  type PlazaRateInput,
+  type PlazaRateResult,
   type PlazaSetEnabledInput,
   type PlazaSummary,
   type PlazaTarget,
@@ -26,12 +34,23 @@ import {
 } from "../../main/marketplace-response";
 import type { PlazaPresetLibrary } from "./preset-library";
 import {
+  parseModelProviders,
+  parseMyPublications,
   parsePlazaDetail,
   parsePlazaPage,
   parsePlazaSummary,
+  parseRanking,
+  parseRateResult,
   plazaListQuery,
-  plazaPath
+  plazaPath,
+  publicationsQuery,
+  rankingQuery,
+  recordsToWire,
+  writingToWire
 } from "./wire";
+
+/** An experience can carry about a megabyte of records. */
+const RECORDS_TIMEOUT_MS = 60_000;
 
 /** The skill marketplace account client: its session signs every request. */
 export interface PlazaRequester {
@@ -41,6 +60,9 @@ export interface PlazaRequester {
     options: MarketplaceRequestOptions
   ): Promise<unknown>;
 }
+
+const timeout = (contentType: PlazaTarget["contentType"]) =>
+  contentType === "experience" ? { timeoutMs: RECORDS_TIMEOUT_MS } : {};
 
 /** Inputs are parsed at the IPC boundary. */
 export class PlazaClient implements PlazaApi {
@@ -69,7 +91,8 @@ export class PlazaClient implements PlazaApi {
         "GET",
         plazaPath(contentType, { mine, id }),
         {
-          authenticated: mine ? true : "optional"
+          authenticated: mine ? true : "optional",
+          ...timeout(contentType)
         }
       )
     );
@@ -79,6 +102,7 @@ export class PlazaClient implements PlazaApi {
     return parsePlazaDetail(
       await this.requester.request("POST", plazaPath(publication.contentType), {
         authenticated: true,
+        ...timeout(publication.contentType),
         body: { ...(await this.body(publication)), enabled: true }
       })
     );
@@ -95,6 +119,7 @@ export class PlazaClient implements PlazaApi {
         plazaPath(publication.contentType, { id }),
         {
           authenticated: true,
+          ...timeout(publication.contentType),
           body: { ...(await this.body(publication)), version }
         }
       )
@@ -140,6 +165,53 @@ export class PlazaClient implements PlazaApi {
     });
   }
 
+  async rate({ id, ...scores }: PlazaRateInput): Promise<PlazaRateResult> {
+    return parseRateResult(
+      await this.requester.request(
+        "PUT",
+        plazaPath("writing_sample", { id, action: "rating" }),
+        {
+          authenticated: true,
+          body: {
+            ai_flavor: scores.aiFlavor,
+            fluency: scores.fluency,
+            appeal: scores.appeal
+          }
+        }
+      )
+    );
+  }
+
+  async writingModels(): Promise<PlazaModelProvider[]> {
+    return parseModelProviders(
+      await this.requester.request("GET", "/market/v1/writing-models", {
+        authenticated: "optional"
+      })
+    );
+  }
+
+  async writingRanking(input: PlazaRankingInput): Promise<PlazaRankingPage> {
+    return parseRanking(
+      await this.requester.request(
+        "GET",
+        `/market/v1/writing-models/ranking${rankingQuery(input)}`,
+        { authenticated: "optional" }
+      )
+    );
+  }
+
+  async publications(
+    input: PlazaMyPublicationsInput
+  ): Promise<PlazaMyPublicationsPage> {
+    return parseMyPublications(
+      await this.requester.request(
+        "GET",
+        `/market/v1/me/publications${publicationsQuery(input)}`,
+        { authenticated: true }
+      )
+    );
+  }
+
   async installPreset({ id }: PlazaInstallInput): Promise<PlazaInstallResult> {
     const detail = await this.detail({ contentType: "dw_preset", id });
     if (detail.contentType !== "dw_preset")
@@ -176,16 +248,34 @@ export class PlazaClient implements PlazaApi {
   }
 
   private async body(
-    publication: PlazaPublication
+    publication: PlazaUpdateInput["publication"]
   ): Promise<Record<string, unknown>> {
     const { title, overview } = publication;
-    if (publication.contentType === "experience")
+    if (publication.contentType === "writing_sample")
+      return {
+        title,
+        overview,
+        ...(publication.sample
+          ? { payload: writingToWire(publication.sample) }
+          : {})
+      };
+    if (publication.contentType === "experience") {
+      const records = recordsToWire(publication.records ?? []);
+      if (Buffer.byteLength(JSON.stringify(records)) > PLAZA_RECORDS_MAX_BYTES)
+        throw new MarketplaceClientError(
+          "plaza.records_too_large",
+          "手搓记录太多，请少选几条。"
+        );
       return {
         title,
         overview,
         workspace_type: publication.workspaceType,
-        payload: { content: publication.content }
+        payload: {
+          content: publication.content,
+          ...(records.length ? { records } : {})
+        }
       };
+    }
     // Samples may quote the author's own manuscript.
     const preset = {
       ...(await this.presets.get(publication.presetId)),

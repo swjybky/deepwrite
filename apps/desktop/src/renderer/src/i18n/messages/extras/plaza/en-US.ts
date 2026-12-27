@@ -15,6 +15,7 @@ export default {
   groupCount: "{count} part groups",
   modeCount: "{count} modes",
   characterCount: "{count} characters",
+  recordCount: "{count} records",
   installedAs: "Installed as “{name}”.",
   installFailed: "Could not install the preset.",
   load: "Load",

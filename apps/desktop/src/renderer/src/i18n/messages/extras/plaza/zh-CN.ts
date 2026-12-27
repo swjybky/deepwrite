@@ -15,6 +15,7 @@ export default {
   groupCount: "{count} 组部件",
   modeCount: "{count} 种搭配",
   characterCount: "{count} 字",
+  recordCount: "含 {count} 条记录",
   installedAs: "已安装为「{name}」。",
   installFailed: "安装预设失败。",
   load: "加载",

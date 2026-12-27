@@ -647,9 +647,15 @@ export * from "./dw-preset-member";
 export * from "./dw-preset-member-factory";
 export type * from "./plaza";
 export {
+  PLAZA_CUSTOM_LEVEL_MAX_LENGTH,
+  PLAZA_CUSTOM_MODEL_MAX_LENGTH,
   PLAZA_EXPERIENCE_MAX_CHARACTERS,
+  PLAZA_MY_PUBLICATION_TYPES,
   PLAZA_OVERVIEW_MAX_LENGTH,
+  PLAZA_RECORDS_MAX_BYTES,
   PLAZA_TITLE_MAX_LENGTH,
+  PLAZA_WRITING_MAX_CHARACTERS,
+  PLAZA_WRITING_METRICS,
   plazaCharacterCount,
   plazaPresetId
 } from "./plaza";
