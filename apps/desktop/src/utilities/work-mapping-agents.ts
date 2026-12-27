@@ -58,7 +58,7 @@ const ruleFiles = (name: string, text: string): AgentFile[] =>
   }));
 
 /** Members inherit the run's MCP server. Those without tools work from the delegation alone. */
-export function antigravityAgentFile(member: Member) {
+function antigravityAgentFile(member: Member) {
   const tools =
     member.tools === "none"
       ? "tools: []"

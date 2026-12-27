@@ -22,10 +22,7 @@ import {
   type AgentUserInputRequester,
   type PiAgentRuntimeAdapter
 } from "@deepwrite/pi-runtime-adapter";
-import {
-  createAntigravityEvents,
-  parseAntigravitySubagentRoster
-} from "./antigravity-events";
+import { createAntigravityEvents } from "./antigravity-events";
 import { mcpText } from "./antigravity-mcp";
 import { record } from "./antigravity-permission";
 import { syncWorkToGateway } from "./official-agent-sync";
@@ -283,19 +280,11 @@ async function executeOfficialAgent(
   excluded: string[] = []
 ): Promise<void> {
   const ids = { runId: input.runId, sessionId: input.sessionId };
-  const agentsMd = launch.sources.find(
-    (source) => source.path === "AGENTS.md"
-  )?.content;
-  const subagents = launch.subagents?.length
-    ? launch.subagents
-    : agentsMd
-      ? parseAntigravitySubagentRoster(agentsMd)
-      : [];
   const events = createAntigravityEvents(
     ids,
     runtime,
     emit,
-    subagents.length > 0 ? { subagents } : undefined
+    launch.subagents?.length ? { subagents: launch.subagents } : undefined
   );
   let turnStarted = false;
   const ensureTurnStarted = () => {

@@ -1,10 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { SystemEventEnvelopeSchema } from "@deepwrite/contracts";
 import type { AgentRuntimeEvent } from "@deepwrite/pi-runtime-adapter";
-import {
-  createAntigravityEvents,
-  parseAntigravitySubagentRoster
-} from "./antigravity-events";
+import { createAntigravityEvents } from "./antigravity-events";
 import { toEventEnvelope } from "./agent-event-envelope";
 
 const runtime = {
@@ -528,31 +525,6 @@ describe("Antigravity ACP updates", () => {
         ).error
       ).toBeUndefined();
     }
-  });
-
-  it("parses subagent display names from AGENTS.md roster", () => {
-    const roster = parseAntigravitySubagentRoster(
-      [
-        "Main instructions",
-        "",
-        "Available subagents (use the names after the colon as TypeName):",
-        '- "大纲师": entry-111111111111',
-        '- "Plot Critic": plot-critic-222222222222',
-        ""
-      ].join("\n")
-    );
-    expect(roster).toEqual([
-      {
-        id: "entry-111111111111",
-        name: "大纲师",
-        nativeName: "entry-111111111111"
-      },
-      {
-        id: "plot-critic-222222222222",
-        name: "Plot Critic",
-        nativeName: "plot-critic-222222222222"
-      }
-    ]);
   });
 
   it("attributes requested subagent tier and ground-truth observed execution model instead of copying parent runtime", () => {

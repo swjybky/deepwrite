@@ -74,13 +74,19 @@ describe("Official Agent Core mapping & writeback", () => {
       // Includes fixed files, bound material, bound skill; excludes draft prose
       const kinds = new Set(first.sources.map((s) => s.kind));
       expect(kinds).toEqual(new Set(["fixed", "material", "skill"]));
-      expect(paths).toContain("AGENTS.md");
-      expect(paths).toContain(".agents/rules/deepwrite.md");
-      expect(paths).toContain(".agents/rules/materials.md");
-      expect(paths).toContain("materials/INDEX.md");
-      expect(paths.filter((p) => p.startsWith(".agents/agents/")).length).toBe(
+      expect(paths).toContain(".agent/rules/role.md");
+      expect(paths).toContain(".agent/rules/deepwrite.md");
+      expect(paths).toContain(".agent/rules/materials.md");
+      expect(paths).toContain("素材/INDEX.md");
+      expect(paths.filter((p) => p.startsWith(".agent/agents/")).length).toBe(
         2
       );
+      // Nothing may still name the folders of the older bundle.
+      expect(
+        first.sources.filter(({ path, content }) =>
+          /AGENTS\.md|\.agents\/|materials\//u.test(`${path}\n${content}`)
+        )
+      ).toEqual([]);
       expect(
         first.sources.some((s) => s.content.includes("门外一直在下雨"))
       ).toBe(false);
@@ -96,7 +102,7 @@ describe("Official Agent Core mapping & writeback", () => {
       expect(material.baseRevision).toMatch(/^v1:/u);
 
       const skill = first.sources.find((s) => s.kind === "skill")!;
-      expect(skill.path).toMatch(/^\.agents\/skills\/[^/]+\/SKILL\.md$/u);
+      expect(skill.path).toMatch(/^\.agent\/skills\/[^/]+\/SKILL\.md$/u);
       expect(skill.content).toContain("保持短句和悬念。");
       expect(skill.sha256).toBe(sha256(skill.content));
       expect(skill.size).toBe(Buffer.byteLength(skill.content, "utf8"));
@@ -114,6 +120,18 @@ describe("Official Agent Core mapping & writeback", () => {
         unusedLong
       );
       expect(modified.treeHash).not.toBe(first.treeHash);
+
+      // Antigravity cuts a rule file at about 24 KB without saying so.
+      const long = await buildWorkMappingSources(
+        { ...baseInput, instructions: "长篇设定。\n".repeat(4_000) },
+        store,
+        unusedLong
+      );
+      const roles = long.sources.filter(({ path }) =>
+        path.startsWith(".agent/rules/role")
+      );
+      expect(roles.length).toBeGreaterThan(1);
+      expect(Math.max(...roles.map(({ size }) => size))).toBeLessThan(24_000);
     } finally {
       await rm(root, { recursive: true, force: true });
     }
@@ -141,7 +159,7 @@ describe("Official Agent Core mapping & writeback", () => {
       writeback.recordSources(bundle.workId, bundle.sources);
 
       const material = bundle.sources.find((s) => s.kind === "material")!;
-      const fixedAgents = bundle.sources.find((s) => s.path === "AGENTS.md")!;
+      const fixedRules = bundle.sources.find((s) => s.kind === "fixed")!;
       const edited = "first\nreplace\nthird\nfourth\n";
 
       writeback.recordDirtyFiles(bundle.workId, [
@@ -153,10 +171,10 @@ describe("Official Agent Core mapping & writeback", () => {
         },
         {
           // Fixed files must be ignored by writeback tracking
-          path: fixedAgents.path,
-          baseSha256: fixedAgents.sha256,
-          newSha256: sha256("modified agents"),
-          content: "modified agents"
+          path: fixedRules.path,
+          baseSha256: fixedRules.sha256,
+          newSha256: sha256("modified rules"),
+          content: "modified rules"
         }
       ]);
 

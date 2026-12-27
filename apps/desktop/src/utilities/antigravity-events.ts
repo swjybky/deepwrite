@@ -191,44 +191,6 @@ function unwrapToolDisplay(tool: Record<string, unknown>): {
   };
 }
 
-/**
- * Parses the Antigravity `AGENTS.md` subagent roster section produced by
- * `buildWorkMappingSources`, used as a lightweight lookup for display names
- * when only mapping sources are available (such as cloud Official Agent runs).
- */
-export function parseAntigravitySubagentRoster(
-  agentsMd: string
-): AntigravityMappedSubagent[] {
-  const marker = "Available subagents";
-  const start = agentsMd.indexOf(marker);
-  if (start < 0) return [];
-  const lines = agentsMd.slice(start).split(/\r?\n/u).slice(1);
-  const members: AntigravityMappedSubagent[] = [];
-  for (const line of lines) {
-    const match = /^- ("(?:[^"\\]|\\.)*"):\s*([a-z0-9][a-z0-9-]*)\s*$/u.exec(
-      line.trim()
-    );
-    if (!match) {
-      if (members.length > 0 && line.trim() !== "") break;
-      continue;
-    }
-    try {
-      const parsedName = JSON.parse(match[1]!) as unknown;
-      const nativeName = match[2]!;
-      if (typeof parsedName === "string" && parsedName.trim()) {
-        members.push({
-          id: nativeName.slice(0, MAX_SUBAGENT_ID),
-          name: parsedName.trim().slice(0, MAX_SUBAGENT_NAME),
-          nativeName: nativeName.slice(0, MAX_SUBAGENT_ID)
-        });
-      }
-    } catch {
-      continue;
-    }
-  }
-  return members;
-}
-
 export function createAntigravityEvents(
   ids: { runId: string; sessionId: string },
   runtime: AgentRuntimeRef,

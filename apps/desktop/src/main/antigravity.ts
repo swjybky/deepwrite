@@ -122,9 +122,9 @@ export async function prepareAntigravityLaunch(
 
 const copyRules: Record<PromptLocale, string> = {
   "zh-CN":
-    "- 已关联素材已映射到 `materials/`，具体条目与精确路径见自动加载的素材索引规则及只读索引 `materials/INDEX.md`。没有目录浏览工具，禁止对 `materials` 等目录调用 `read_file`；请直接按索引中的具体文件路径用原生读写工具读取或编辑 `materials/` 和 `.agents/skills/` 下的副本。改完后，DeepWrite 会在对话末尾显示回写卡，由用户确认是否写回来源库；卡片会提示对其他作品的共享影响及版本冲突，冲突时不会覆盖来源。",
+    "- 已关联素材已映射到 `素材/`，具体条目与精确路径见自动加载的素材索引规则及只读索引 `素材/INDEX.md`。没有目录浏览工具，禁止对 `素材` 等目录调用 `read_file`；请直接按索引中的具体文件路径用原生读写工具读取或编辑 `素材/` 和 `.agent/skills/` 下的副本。改完后，DeepWrite 会在对话末尾显示回写卡，由用户确认是否写回来源库；卡片会提示对其他作品的共享影响及版本冲突，冲突时不会覆盖来源。",
   "en-US":
-    "- Bound materials are mapped under `materials/`; exact file paths are listed in the auto-loaded material index rule and the read-only `materials/INDEX.md`. There is no directory-listing tool—never call `read_file` on `materials` or any directory. Use native read and write tools on exact file paths to read or edit copies under `materials/` and `.agents/skills/`. DeepWrite shows a writeback card at the end of the conversation so the user can confirm whether to save back to the source library. The card flags effects on other works and revision conflicts; conflicting changes do not overwrite the source."
+    "- Bound materials are mapped under `素材/`; exact file paths are listed in the auto-loaded material index rule and the read-only `素材/INDEX.md`. There is no directory-listing tool—never call `read_file` on `素材` or any directory. Use native read and write tools on exact file paths to read or edit copies under `素材/` and `.agent/skills/`. DeepWrite shows a writeback card at the end of the conversation so the user can confirm whether to save back to the source library. The card flags effects on other works and revision conflicts; conflicting changes do not overwrite the source."
 };
 
 function documentRules(
@@ -182,13 +182,6 @@ function documentRules(
   ].join("\n");
 }
 
-/** The texts below name the cloud bundle's paths. Books on this computer use these. */
-const localMappingPaths = (text: string) =>
-  text
-    .replaceAll("materials/", "素材/")
-    .replaceAll("`materials`", "`素材`")
-    .replaceAll(".agents/", ".agent/");
-
 const localRestrictionRules: Record<PromptLocale, string> = {
   "zh-CN":
     "- 不运行命令，不访问作品目录之外的路径，不修改 DeepWrite 生成的规则、配置和素材索引（作品本身的「作品说明 / 写作上下文」请走上方的 `agents_md` 工具）。",
@@ -205,9 +198,9 @@ const localCopyRules: Record<PromptLocale, string> = {
 
 const restrictionRules: Record<PromptLocale, string> = {
   "zh-CN":
-    "- 不运行命令，不访问映射目录之外的路径，不用原生文件工具修改映射目录内的宿主规则文件 `AGENTS.md`、`materials/INDEX.md`、`.agents/rules`、`.agents/agents` 或 `.deepwrite`（作品本身的「作品说明 / 写作上下文」请走上方 deepwrite MCP 的 `agents_md` 工具）。",
+    "- 不运行命令，不访问映射目录之外的路径，不用原生文件工具修改映射目录内的宿主规则文件 `AGENTS.md`、`素材/INDEX.md`、`.agent/rules`、`.agent/agents` 或 `.deepwrite`（作品本身的「作品说明 / 写作上下文」请走上方 deepwrite MCP 的 `agents_md` 工具）。",
   "en-US":
-    "- Do not run commands or access paths outside the mapped directory. Do not use native file tools to modify the mapped host files `AGENTS.md`, `materials/INDEX.md`, `.agents/rules`, `.agents/agents`, or `.deepwrite` (use the deepwrite MCP `agents_md` tools above for the work's own instructions/context)."
+    "- Do not run commands or access paths outside the mapped directory. Do not use native file tools to modify the mapped host files `AGENTS.md`, `素材/INDEX.md`, `.agent/rules`, `.agent/agents`, or `.deepwrite` (use the deepwrite MCP `agents_md` tools above for the work's own instructions/context)."
 };
 
 const replyRules: Record<PromptLocale, string> = {
@@ -260,7 +253,7 @@ const teamRules: Record<
     advisor: "以阅读和提建议为主",
     withoutTools: "不用工具，只看派发时交给它的内容",
     memberTools:
-      "你可以用 DeepWrite 工具读取作品并提交提案：用 call_mcp_tool 调用，ServerName 填 deepwrite_work，ToolName 填规则里列出的工具名（如 read、edit）。也可以按具体文件路径读写映射目录里的素材、技能副本（没有目录浏览工具，不要对目录调用 read_file；素材具体路径见自动加载的素材索引规则或用 read_file 读取 materials/INDEX.md）。不运行命令。完成后把结果和已提交的提案交回主智能体。",
+      "你可以用 DeepWrite 工具读取作品并提交提案：用 call_mcp_tool 调用，ServerName 填 deepwrite_work，ToolName 填规则里列出的工具名（如 read、edit）。也可以按具体文件路径读写映射目录里的素材、技能副本（没有目录浏览工具，不要对目录调用 read_file；素材具体路径见自动加载的素材索引规则或用 read_file 读取 素材/INDEX.md）。不运行命令。完成后把结果和已提交的提案交回主智能体。",
     memberAdvisor:
       "你的工作以阅读和提建议为主，一般不直接改作品，把建议交回主智能体。",
     memberNoTools: "依据主智能体交给你的内容完成任务，把结果交回主智能体。"
@@ -290,7 +283,7 @@ const teamRules: Record<
     advisor: "mainly reads and advises",
     withoutTools: "uses no tools and sees only what you pass it",
     memberTools:
-      "You can use the DeepWrite tools to read the work and submit proposals: call them through call_mcp_tool with ServerName deepwrite_work and the tool name from the rules (such as read or edit) as ToolName. You may also read and write material and skill copies in the mapped directory by exact file path (there is no directory-listing tool, so do not call read_file on a directory; check the auto-loaded material index rule or read materials/INDEX.md for exact paths). Do not run commands. When done, return your results and the proposals you submitted to the main agent.",
+      "You can use the DeepWrite tools to read the work and submit proposals: call them through call_mcp_tool with ServerName deepwrite_work and the tool name from the rules (such as read or edit) as ToolName. You may also read and write material and skill copies in the mapped directory by exact file path (there is no directory-listing tool, so do not call read_file on a directory; check the auto-loaded material index rule or read 素材/INDEX.md for exact paths). Do not run commands. When done, return your results and the proposals you submitted to the main agent.",
     memberAdvisor:
       "Your work is mainly reading and advising. You normally leave the work unchanged and return suggestions to the main agent.",
     memberNoTools:
@@ -456,8 +449,6 @@ export function buildExternalAgentMappingPayload(
         : "\n用 deepwrite_member 操作作品，用 deepwrite_files 读写绑定的技能和素材副本。将结果交回主智能体。");
   } else if (local) {
     team.memberTools = `${documents}\n${localCopyRules[promptLocale]}`;
-  } else if (channel === "antigravity") {
-    team.memberTools = localMappingPaths(team.memberTools);
   }
   const presetText = dwPresetRules[promptLocale];
   const worldLabels = dwPresetWorldInputLabels[promptLocale];
@@ -545,14 +536,10 @@ export function buildExternalAgentMappingPayload(
         : "正文只能用 deepwrite_work 工具读取和提交提案。用 read、edit 和 write 按索引路径直接读写已绑定的素材与技能副本，修改前先读取。DeepWrite 按当前审批设置处理来源库回写。"
       : local
         ? localCopyRules[promptLocale]
-        : channel === "antigravity"
-          ? localMappingPaths(copyRules[promptLocale])
-          : copyRules[promptLocale];
+        : copyRules[promptLocale];
   const restrictions = local
     ? localRestrictionRules[promptLocale]
-    : channel === "antigravity"
-      ? localMappingPaths(restrictionRules[promptLocale])
-      : restrictionRules[promptLocale];
+    : restrictionRules[promptLocale];
   const baseRules = `${copies}\n${documents}\n${restrictions}\n${replyRules[promptLocale]}${roster}`;
   const graphSkills = getWorkGraphBuiltinSkillsForWorkspace(work.workType);
   const graphSkillRules = graphSkills.length
