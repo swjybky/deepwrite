@@ -22,7 +22,7 @@ interface FormattedAcademicMatch {
   matchCount: number;
 }
 
-function buildSnippet(
+export function buildSnippet(
   text: string,
   needleLower: string
 ): {

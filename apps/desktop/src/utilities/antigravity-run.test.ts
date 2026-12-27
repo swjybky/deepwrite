@@ -31,7 +31,7 @@ import {
   type AcpConnection
 } from "./antigravity-acp";
 import { openAntigravityMcp } from "./antigravity-mcp";
-import { formatAntigravityReadFileHookCommand } from "./antigravity-read-file";
+import { formatAntigravityHookCommand } from "./antigravity-read-file";
 import { runAntigravity } from "./antigravity-run";
 
 const {
@@ -433,10 +433,25 @@ it("reuses a static tool configuration and gives each writing process its own co
           hooks: [
             {
               type: "command",
-              command: formatAntigravityReadFileHookCommand(
+              command: formatAntigravityHookCommand(
                 launch.bridgeCommand,
-                launch.bridgeEntry
+                launch.bridgeEntry,
+                "--read-file-hook"
               ),
+              timeout: 5
+            }
+          ]
+        }
+      ]
+    },
+    "deepwrite-team": {
+      PreToolUse: [
+        {
+          matcher: expect.stringContaining("define_subagent"),
+          hooks: [
+            {
+              type: "command",
+              command: expect.stringContaining("--team-hook"),
               timeout: 5
             }
           ]

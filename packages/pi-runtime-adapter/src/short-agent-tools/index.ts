@@ -42,7 +42,7 @@ export type {
  * Creates the per-parent-run mutation/revision overlay. Parent and child tools
  * receive this same object, while each tool set keeps its own read evidence.
  */
-function createWritingWorkspaceToolSharedState(
+export function createWritingWorkspaceToolSharedState(
   workspace: WritingWorkspaceSnapshot
 ): ShortWorkspaceToolSharedState {
   const characterStructure = workspace.characterStructure ?? {

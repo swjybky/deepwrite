@@ -114,54 +114,40 @@ export async function runPi(run: LocalSdkRun) {
         ? "The main agent's read, write and edit tools are scoped to bound skill and material copies only. Use deepwrite_work tools for manuscript documents."
         : "",
       roles.length
-        ? "For subagent, use the exact agent name on the right and provide a task. Wait for the foreground result.\n" +
-          roles.join("\n")
-        : "",
-      events.required.length
-        ? "Required subagent receipts before writing or replying: " +
-          events.required.map((member) => member.nativeName).join(", ")
+        ? "Agents for subagent (display name -> agent):\n" + roles.join("\n")
         : ""
     ]
       .filter(Boolean)
       .join("\n\n");
     try {
-      await withPiTools(
-        run,
-        session,
-        rules,
-        events.blockedWrite,
-        async (flags) => {
-          flags.push("--model", run.model);
-          if (run.thoughtLevel) flags.push("--thinking", run.thoughtLevel);
-          await withPiRpc(session, flags, async (rpc) => {
-            const state = await rpc.request("get_state");
-            const { provider, id } = record(state.model);
-            if (
-              provider + "/" + id !== run.model ||
-              (run.thoughtLevel && state.thinkingLevel !== run.thoughtLevel)
-            )
-              throw new Error("Unexpected Pi model.");
-            const { commands } = await rpc.request("get_commands");
-            const names = new Set(
-              Array.isArray(commands)
-                ? commands.map((row) => record(row).name)
-                : []
-            );
-            if (
-              !names.has("deepwrite-policy") ||
-              !names.has("mcp") ||
-              (roles.length && !names.has("subagents"))
-            )
-              throw new Error("Missing Pi extension.");
-            // Untrusted book prose must never execute a Pi slash command.
-            await rpc.prompt(
-              "DeepWrite request\n\n" + run.prompt,
-              events.event
-            );
-            events.finish();
-          });
-        }
-      );
+      await withPiTools(run, session, rules, async (flags) => {
+        flags.push("--model", run.model);
+        if (run.thoughtLevel) flags.push("--thinking", run.thoughtLevel);
+        await withPiRpc({ ...session, cwd: run.cwd }, flags, async (rpc) => {
+          const state = await rpc.request("get_state");
+          const { provider, id } = record(state.model);
+          if (
+            provider + "/" + id !== run.model ||
+            (run.thoughtLevel && state.thinkingLevel !== run.thoughtLevel)
+          )
+            throw new Error("Unexpected Pi model.");
+          const { commands } = await rpc.request("get_commands");
+          const names = new Set(
+            Array.isArray(commands)
+              ? commands.map((row) => record(row).name)
+              : []
+          );
+          if (
+            !names.has("deepwrite-policy") ||
+            !names.has("mcp") ||
+            (roles.length && !names.has("subagents"))
+          )
+            throw new Error("Missing Pi extension.");
+          // Untrusted book prose must never execute a Pi slash command.
+          await rpc.prompt("DeepWrite request\n\n" + run.prompt, events.event);
+          events.finish();
+        });
+      });
     } finally {
       events.dispose();
     }

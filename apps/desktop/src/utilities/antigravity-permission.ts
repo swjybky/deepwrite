@@ -1,9 +1,15 @@
 import { lstat, readdir, realpath } from "node:fs/promises";
 import { isAbsolute, relative, resolve, sep } from "node:path";
 import {
+  canonicalWritingToolName,
   isMainAgentOnlyToolName,
   MAIN_AGENT_ONLY_TOOL_DENIAL
 } from "@deepwrite/contracts";
+import {
+  AGENT_DIRECTORIES,
+  mappedPathAgent,
+  MATERIAL_DIRECTORY
+} from "./work-mapping-layout";
 
 export const DW_MCP_TOOL_PREFIX = "mcp_deepwrite_";
 const DW_MCP_WORK_TOOL_PREFIX = "mcp_deepwrite_work_";
@@ -21,13 +27,18 @@ export function normalizedArguments(raw: unknown): Record<string, unknown> {
   return args;
 }
 
-/** Short/script tools use kind, long tools address the context by id. */
+/**
+ * AGENTS.md and Distilled Experience belong to the main agent. Short, script
+ * and WeMedia tools use kind; long tools address both by id.
+ */
 export function isWritingContextEdit(name: string, raw: unknown) {
-  if (name !== "edit" && name !== "write") return false;
+  if (canonicalWritingToolName(name) !== "edit") return false;
   const { id, kind } = record(raw);
   return (
     kind === "agents_md" ||
-    (typeof id === "string" && /^agents[_.-]md$/iu.test(id.trim()))
+    kind === "manual_revision" ||
+    (typeof id === "string" &&
+      /^(?:agents[_.-]md|manual_revision.*)$/iu.test(id.trim()))
   );
 }
 
@@ -84,14 +95,17 @@ async function checkedPath(root: string, path: unknown, write: boolean) {
     return false;
   const isMaterialIndex =
     process.platform === "win32"
-      ? local.toLowerCase() === `materials${sep}index.md`
-      : local === `materials${sep}INDEX.md`;
+      ? local.toLowerCase() === `${MATERIAL_DIRECTORY}${sep}index.md`
+      : local === `${MATERIAL_DIRECTORY}${sep}INDEX.md`;
+  const agent = mappedPathAgent(local.replaceAll("\\", "/"));
+  // Each agent works from its own folder only.
+  if (agent && agent !== "antigravity") return false;
   if (
     write &&
     (isMaterialIndex ||
       !(
-        local.startsWith(`materials${sep}`) ||
-        local.startsWith(`.agents${sep}skills${sep}`)
+        local.startsWith(`${MATERIAL_DIRECTORY}${sep}`) ||
+        local.startsWith(`${AGENT_DIRECTORIES.antigravity}${sep}skills${sep}`)
       ))
   )
     return false;
@@ -148,11 +162,19 @@ export function deepwriteMcpCall(
   const input = tool.rawInput ?? tool.args;
   if (name.startsWith(DW_MCP_WORK_TOOL_PREFIX))
     return tool.kind === "other"
-      ? { name: name.slice(DW_MCP_WORK_TOOL_PREFIX.length), args: input }
+      ? {
+          name: canonicalWritingToolName(
+            name.slice(DW_MCP_WORK_TOOL_PREFIX.length)
+          ),
+          args: input
+        }
       : undefined;
   if (name.startsWith(DW_MCP_TOOL_PREFIX))
     return tool.kind === "other"
-      ? { name: name.slice(DW_MCP_TOOL_PREFIX.length), args: input }
+      ? {
+          name: canonicalWritingToolName(name.slice(DW_MCP_TOOL_PREFIX.length)),
+          args: input
+        }
       : undefined;
   if (name !== "call_mcp_tool") return undefined;
   const call = record(input);
@@ -169,7 +191,7 @@ export function deepwriteMcpCall(
   return typeof server === "string" &&
     DW_MCP_SERVERS.has(server) &&
     typeof toolName === "string"
-    ? { name: toolName, args }
+    ? { name: canonicalWritingToolName(toolName), args }
     : undefined;
 }
 
@@ -196,7 +218,7 @@ export async function antigravityPermissionReason(
       !tool.toolCallId ||
       tool.toolCallId.includes(":");
     if (call && fromMember && isWritingContextEdit(call.name, call.args))
-      return "Only the main agent can edit AGENTS.md.";
+      return "Only the main agent can edit AGENTS.md or Distilled Experience.";
     if (call && fromMember && isMainAgentOnlyToolName(call.name))
       return MAIN_AGENT_ONLY_TOOL_DENIAL;
     return call && activeMcpTools.has(`${DW_MCP_TOOL_PREFIX}${call.name}`)

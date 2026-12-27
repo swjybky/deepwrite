@@ -9,7 +9,7 @@ import { createExternalAgentWritingTools } from "./external-agent-writing-tools"
 import { screenplayWorkspace, scriptAgentProfile } from "./index.test-support";
 import type { AgentRunInput, AgentRuntimeEvent } from "./runtime-types";
 import type { WorkGraphToolBridge } from "./work-graph-tools";
-import { experienceExecutor } from "./manual-revision.test-support";
+import { experience, experienceExecutor } from "./manual-revision.test-support";
 import { SHORT_WORKSPACE_TOOL_MANIFEST } from "./short-agent-tools";
 import {
   resultText,
@@ -366,6 +366,109 @@ describe("External agent manual revisions", () => {
     );
   });
 
+  function experienceTools(
+    writeApprovalMode: "auto-approve" | "request-approval",
+    readExperience = () => experience
+  ) {
+    const events: AgentRuntimeEvent[] = [];
+    const review = vi.fn(async ({ toolCallId }: { toolCallId: string }) => ({
+      ...ids,
+      requestId: toolCallId,
+      answers: []
+    }));
+    const tools = createExternalAgentWritingTools(
+      {
+        ...ids,
+        prompt: "补充本书经验",
+        agentProfile: shortProfile(),
+        workspaceContext: { shortWorkspace: workspace },
+        writingCommandExecutor: writingReader(workspace, "short"),
+        manualRevisionCommandExecutor: async (command) => ({
+          status: "accepted",
+          requestId: command.id,
+          payload: { ...readExperience(), ...command.payload }
+        }),
+        writeApprovalMode
+      },
+      runtime,
+      review,
+      (event) => events.push(event)
+    );
+    let call = 0;
+    return {
+      tools,
+      review,
+      edit: (args: Record<string, unknown>, name = "edit") =>
+        tools.execute(
+          name,
+          `edit_${++call}`,
+          { kind: "manual_revision", id: "experience", ...args },
+          signal
+        ),
+      proposed: () =>
+        events.flatMap((event) =>
+          event.type === "manual_revisions.experience_proposal"
+            ? [event.payload.proposedContent]
+            : []
+        )
+    };
+  }
+
+  it("edits the experience through the reviewed proposal and keeps records read-only", async () => {
+    const { tools, review, edit, proposed } =
+      experienceTools("request-approval");
+    const schema = JSON.stringify(
+      tools.tools.find(({ name }) => name === "edit")!.inputSchema
+    );
+    expect(schema).toContain("manual_revision");
+    await edit({ append: "\n对白更短。" });
+    await edit({
+      replacements: [{ original_text: "少用副词", new_text: "不用副词" }]
+    });
+    await edit({
+      insert: { anchor: "保留停顿。", position: "before", text: "句子要短，" }
+    });
+    // An older skill may still call the removed alias.
+    await edit(
+      { content: "全新经验。", overwrite_mode: "replace_all" },
+      "write"
+    );
+    expect(proposed()).toEqual([
+      "少用副词，保留停顿。\n对白更短。",
+      "不用副词，保留停顿。",
+      "少用副词，句子要短，保留停顿。",
+      "全新经验。"
+    ]);
+    expect(review).toHaveBeenCalledTimes(4);
+
+    await expect(edit({ id: "mr_0001", append: "改" })).rejects.toThrow("只读");
+    await expect(edit({ content: "覆盖" })).rejects.toThrow("replace_all");
+    await expect(
+      edit({ content: "", overwrite_mode: "replace_all" })
+    ).rejects.toThrow("清空");
+    await expect(edit({ append: "a", content: "b" })).rejects.toThrow(
+      "只能选择一种"
+    );
+    expect(proposed()).toHaveLength(4);
+  });
+
+  it("does not base an auto-approved experience edit on text that is still being replaced", async () => {
+    let saved = experience;
+    const { edit, proposed } = experienceTools("auto-approve", () => saved);
+    await edit({ append: "一" });
+    await expect(edit({ append: "二" })).rejects.toThrow("还没保存完成");
+    saved = {
+      ...experience,
+      content: `${experience.content}一`,
+      updatedAt: "2026-11-18T12:00:01.000Z"
+    };
+    await edit({ append: "二" });
+    expect(proposed()).toEqual([
+      `${experience.content}一`,
+      `${experience.content}一二`
+    ]);
+  });
+
   it("leaves manual revision tools off without a book binding", () => {
     const tools = createExternalAgentWritingTools(
       {
@@ -427,12 +530,7 @@ describe("Antigravity script workspace tools", () => {
       (event) => events.push(event)
     );
     expect(tools.tools.map(({ name }) => name).sort()).toEqual(
-      [
-        ...SHORT_WORKSPACE_TOOL_MANIFEST.unified,
-        "list",
-        "search",
-        "write"
-      ].sort()
+      [...SHORT_WORKSPACE_TOOL_MANIFEST.unified, "list", "search"].sort()
     );
     const signal = new AbortController().signal;
     const listed = await tools.execute("list", "call_list", {}, signal);

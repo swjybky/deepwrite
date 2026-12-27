@@ -6,9 +6,15 @@ import type { AgentRunInput, AgentUserInputRequester } from "../runtime-types";
 import type { ManualRevisionReader } from "../manual-revision-read";
 import { textResult } from "../short-agent-tools/shared";
 import {
+  matchingLines,
+  searchQueryParameter,
+  searchWholeWork
+} from "../whole-work-search";
+import {
   buildWeMediaWorkspaceTools,
   createWeMediaWorkspaceToolSharedState,
   createWeMediaWritingReader,
+  currentWeMediaWorkspace,
   settleWeMediaMutations
 } from "./index";
 
@@ -26,12 +32,13 @@ export function buildAntigravityWeMediaTools(
       "Antigravity requires an authorized WeMedia workspace reader."
     );
   const sharedState = createWeMediaWorkspaceToolSharedState(workspace);
+  const writingReader = createWeMediaWritingReader(input, workspace.id);
   const workspaceTools = buildWeMediaWorkspaceTools({
     workspace,
     profile,
     promptLocale: input.promptLocale,
     writeApprovalMode: input.writeApprovalMode ?? "request-approval",
-    writingReader: createWeMediaWritingReader(input, workspace.id),
+    writingReader,
     manualRevisionReader,
     requestUserInput,
     sharedState,
@@ -57,14 +64,16 @@ export function buildAntigravityWeMediaTools(
   const search: AgentTool = {
     ...read,
     name: "search",
-    label: "Search a document",
+    label: "Search the work",
     description:
-      "Find exact text in a single WeMedia stage or AGENTS.md. First use list for stage identifiers.",
+      "Find text in the WeMedia article. With query alone, search every enabled stage (ignoring case) and get the id of each matching stage. Add kind=stage and id, or kind=agents_md, to list every matching line of one document exactly. Results do not replace a full read before overwriting.",
     parameters: Type.Object(
       {
-        kind: Type.Union([Type.Literal("stage"), Type.Literal("agents_md")]),
+        query: searchQueryParameter,
+        kind: Type.Optional(
+          Type.Union([Type.Literal("stage"), Type.Literal("agents_md")])
+        ),
         id: Type.Optional(Type.String()),
-        query: Type.String({ minLength: 1, maxLength: 500 }),
         offset: Type.Optional(Type.Integer({ minimum: 0 }))
       },
       { additionalProperties: false }
@@ -72,38 +81,38 @@ export function buildAntigravityWeMediaTools(
     execute: async (id, args, signal) => {
       const { query, ...target } = args as {
         query: string;
-        kind: "stage" | "agents_md";
+        kind?: "stage" | "agents_md";
         id?: string;
         offset?: number;
       };
+      if (!Object.keys(target).length) {
+        // A directory read waits for queued changes and refreshes the stages.
+        await read.execute(id, { kind: "workspace" }, signal);
+        return textResult(
+          await searchWholeWork(
+            writingReader,
+            currentWeMediaWorkspace(sharedState).stages.map((stage) => ({
+              documentId: stage.id,
+              kind: "stage",
+              id: stage.id,
+              title: stage.title,
+              pendingContent: stage.content
+            })),
+            query,
+            input.promptLocale,
+            signal
+          )
+        );
+      }
       const readArgs = { ...target, offset: target.offset ?? 0, limit: 50_000 };
       if (!Check(read.parameters, readArgs))
         throw new Error("Invalid WeMedia work document.");
-      const result = await read.execute(id, readArgs, signal);
-      const matches = result.content
-        .flatMap((part) =>
-          part.type === "text"
-            ? part.text
-                .split("\n")
-                .filter((line) => line.includes(query))
-                .map((line) => line.slice(0, 500))
-            : []
-        )
-        .slice(0, 50);
       return textResult(
-        matches.length
-          ? matches.join("\n")
-          : "No matches in this document slice."
+        matchingLines(await read.execute(id, readArgs, signal), query)
       );
     }
   };
-  const write: AgentTool = {
-    ...edit,
-    name: "write",
-    label: "Write document",
-    description: `Submit new or replacement text for an existing WeMedia stage or AGENTS.md via the edit proposal tool. ${edit.description}`
-  };
-  const tools = [list, ...documentTools, search, write];
+  const tools = [list, ...documentTools, search];
   return {
     tools: tools.map(({ name, description, parameters }) => ({
       name,

@@ -1,17 +1,14 @@
-import {
-  memberDisplayName,
-  isReadOnlyLocalTool,
-  resolveExplicitMembers,
-  LocalTeamDelegationError
-} from "./local-agent-members";
+import { isReadOnlyLocalTool } from "./local-agent-members";
 import { randomBytes } from "node:crypto";
 import { unlink } from "node:fs/promises";
+import { canonicalWritingToolName } from "@deepwrite/contracts";
 import type {
   CollabToolCallItem,
   ThreadEvent,
   ThreadItem
 } from "@openai/codex-sdk";
 import { mcpText, openAntigravityMcp } from "./antigravity-mcp";
+import { record } from "./antigravity-permission";
 import type {
   LocalSdkContext,
   LocalSdkRun,
@@ -19,13 +16,8 @@ import type {
 } from "./local-agent-sdk";
 import {
   codexBridgeConfig,
-  codexFlags,
-  codexMemberToolDenial,
   formatCodexMemberMapping,
-  formatCodexRequiredDelegations,
-  removeCodexAgentRoles,
   UNIDENTIFIED_CODEX_MEMBER,
-  writeCodexAgentRoles,
   writeCodexCatalog
 } from "./local-codex-config";
 import {
@@ -36,42 +28,8 @@ import {
 import { CodexProbeError } from "./local-codex-server";
 import { createCodexThreads, type CodexThreads } from "./local-codex-threads";
 
-type CodexRole = LocalSdkRun["members"][number];
-
-/** Tracks which #mentioned members have delivered a completed result. */
-function createCodexDelegationTracker(requiredMembers: readonly CodexRole[]) {
-  const completedRoles = new Set<string>();
-  const missingRequiredMembers = () =>
-    requiredMembers
-      .filter((member) => !completedRoles.has(member.nativeName))
-      .map((member) => ({
-        displayName: memberDisplayName(member),
-        nativeName: member.nativeName
-      }));
-
-  return {
-    memberCompleted(nativeName: string) {
-      completedRoles.add(nativeName);
-    },
-    /** Applies to the main agent only. Members follow their own tool access. */
-    blockedWriteReason(toolName: string): string | undefined {
-      if (isReadOnlyLocalTool(toolName)) return undefined;
-      const missing = missingRequiredMembers();
-      if (!missing.length) return undefined;
-      const list = missing
-        .map(
-          (item) =>
-            `${JSON.stringify(item.displayName)} (agent_type: ${item.nativeName})`
-        )
-        .join(", ");
-      return (
-        `Write blocked: the user explicitly requested team member(s) ${list}. ` +
-        "Do not silently write on their behalf. Delegate to each listed member via multi_agent_v1.spawn_agent with the exact agent_type and wait for their completed result via multi_agent_v1.wait_agent before submitting dependent edits."
-      );
-    },
-    missingRequiredMembers
-  };
-}
+const UNKNOWN_MEMBER_DENIAL =
+  "Write blocked: this subagent is not one of the listed team members. Return your result to the parent agent instead.";
 
 export async function inspectCodex(
   ctx: LocalSdkContext
@@ -96,6 +54,28 @@ interface TrackedCodexChild {
   appliedPromptCallIds: Set<string>;
   lastMessage: string | undefined;
   previousRoundMessage: string | undefined;
+  readTranscript: (() => Record<string, unknown>[]) | undefined;
+}
+type CodexChildren = Map<string, TrackedCodexChild>;
+
+const TRANSCRIPT_POLL_MS = 300;
+
+/** Text and reasoning in one entry of a Codex session file. */
+function transcriptText(entry: Record<string, unknown>) {
+  const payload = record(entry.payload);
+  const join = (parts: unknown) =>
+    (Array.isArray(parts) ? parts : [])
+      .map((part) => record(part).text)
+      .filter((text): text is string => typeof text === "string")
+      .join("\n")
+      .trim();
+  if (entry.type === "event_msg" && payload.type === "item_completed") {
+    const item = record(payload.item);
+    if (item.type === "AgentMessage") return { message: join(item.content) };
+  }
+  if (entry.type === "response_item" && payload.type === "reasoning")
+    return { thinking: join(payload.summary) };
+  return {};
 }
 
 const FOLLOWUP_DISPATCH_TOOLS = new Set<CollabToolCallItem["tool"]>([
@@ -118,13 +98,27 @@ async function consumeCodexEvents(
   threads: CodexThreads,
   server: string,
   events: AsyncIterable<ThreadEvent>,
-  delegation: ReturnType<typeof createCodexDelegationTracker>
+  subagents: CodexChildren
 ) {
   let completed = false;
   const pending = new Set<string>();
   const messages = new Set<string>();
   const promptsByCallId = new Map<string, string>();
-  const subagents = new Map<string, TrackedCodexChild>();
+
+  // `codex exec` leaves out what a member does, but its session file has it.
+  const syncTranscript = (tracked: TrackedCodexChild) => {
+    if (tracked.status !== "running") return;
+    for (const entry of tracked.readTranscript?.() ?? []) {
+      const { message, thinking } = transcriptText(entry);
+      if (thinking) run.memberThinking?.(tracked.runId, thinking);
+      if (!message) continue;
+      tracked.lastMessage = message;
+      run.memberMessage?.(tracked.runId, message);
+    }
+  };
+  const watcher = setInterval(() => {
+    for (const tracked of subagents.values()) syncTranscript(tracked);
+  }, TRANSCRIPT_POLL_MS);
 
   const status = (
     value: string | undefined
@@ -145,9 +139,8 @@ async function consumeCodexEvents(
     finalStatus: "completed" | "error" | "aborted",
     summary: string
   ) => {
+    syncTranscript(tracked);
     tracked.status = finalStatus;
-    if (finalStatus === "completed")
-      delegation.memberCompleted(tracked.nativeName);
     run.memberCompleted?.(tracked.runId, summary, finalStatus);
   };
 
@@ -181,7 +174,8 @@ async function consumeCodexEvents(
           taskPrompt: prompt,
           appliedPromptCallIds: new Set(prompt ? [item.id] : []),
           lastMessage: undefined,
-          previousRoundMessage: undefined
+          previousRoundMessage: undefined,
+          readTranscript: undefined
         };
         subagents.set(childId, tracked);
         startedNow = true;
@@ -214,6 +208,8 @@ async function consumeCodexEvents(
       }
 
       if (tracked.status !== "running") continue;
+      tracked.readTranscript ??= await threads.transcript(childId);
+      syncTranscript(tracked);
 
       let taskUpdated = false;
       if (!startedNow && prompt && !tracked.appliedPromptCallIds.has(item.id)) {
@@ -327,7 +323,9 @@ async function consumeCodexEvents(
             case "mcp_tool_call":
               if (
                 item.server !== server ||
-                !run.tools.some((tool) => tool.name === item.tool)
+                !run.tools.some(
+                  (tool) => tool.name === canonicalWritingToolName(item.tool)
+                )
               )
                 throw new Error("Unexpected Codex tool.");
               // Codex hands a failed result to the model, which can recover.
@@ -356,6 +354,7 @@ async function consumeCodexEvents(
       }
     }
   } finally {
+    clearInterval(watcher);
     const turnFailed = !completed || pending.size > 0;
     for (const tracked of subagents.values()) {
       if (tracked.status !== "running") continue;
@@ -375,7 +374,6 @@ export async function runCodex(run: LocalSdkRun): Promise<void> {
   const controller = new AbortController();
   let bridge: Awaited<ReturnType<typeof openAntigravityMcp>> | undefined;
   let catalog: string | undefined;
-  let rolesDirectory: string | undefined;
   let accepting = false;
   const stop = () => {
     accepting = false;
@@ -396,12 +394,8 @@ export async function runCodex(run: LocalSdkRun): Promise<void> {
       throw new Error("Codex account, model or configuration changed.");
     if (!run.env.CODEX_HOME)
       throw new Error("Codex isolated home is unavailable.");
-    const requiredMembers = resolveExplicitMembers(
-      run.userPrompt ?? run.prompt,
-      run.members
-    );
-    const delegation = createCodexDelegationTracker(requiredMembers);
     const threads = createCodexThreads(run, run.env.CODEX_HOME);
+    const subagents: CodexChildren = new Map();
     const serverName = `deepwrite_${randomBytes(8).toString("hex")}`;
     if (run.tools.length) {
       bridge = await openAntigravityMcp({
@@ -412,21 +406,16 @@ export async function runCodex(run: LocalSdkRun): Promise<void> {
           const caller = await threads.caller(meta);
           if (!accepting || run.signal.aborted)
             throw new Error("Inactive DeepWrite tool.");
-          const blocked =
-            caller === "main"
-              ? delegation.blockedWriteReason(name)
-              : codexMemberToolDenial(caller.member, name);
-          if (blocked) return mcpText(blocked, false);
-          return run.call(
-            name,
-            args,
-            caller === "main" ? caller : { agentId: caller.agentId }
-          );
+          if (caller === "main") return run.call(name, args, caller);
+          // An agent outside the team may only read.
+          if (!caller.member && !isReadOnlyLocalTool(name))
+            return mcpText(UNKNOWN_MEMBER_DENIAL, false);
+          const agentId =
+            subagents.get(caller.agentId)?.runId ?? caller.agentId;
+          return run.call(name, args, { agentId });
         }
       });
     }
-    const roles = await writeCodexAgentRoles(run.tmp, run.members);
-    rolesDirectory = roles.directory;
     catalog = await writeCodexCatalog(run.tmp, model, {
       hasTeamMembers: run.members.length > 0
     });
@@ -434,18 +423,20 @@ export async function runCodex(run: LocalSdkRun): Promise<void> {
     const config = {
       ...base,
       model_catalog_json: catalog,
-      ...roles.overrides,
+      // Codex lists the book's skills for the model to open when it needs them.
+      "skills.include_instructions": run.skills.length > 0,
+      "features.omit_skill_descriptions": false,
       ...(bridge ? codexBridgeConfig(run, serverName, bridge) : {}),
       model: run.model,
       ...(effort ? { model_reasoning_effort: effort } : {})
     };
     const { Codex } = await import("@openai/codex-sdk");
-    await verifyCodexRun(run, config, run.identity);
+    const configOverrides = await verifyCodexRun(run, config, run.identity);
     run.signal.throwIfAborted();
     const sdk = new Codex({
       codexPathOverride: run.executable,
       env: run.env,
-      configOverrides: codexFlags(config)
+      configOverrides
     });
     const thread = sdk.startThread({
       model: run.model,
@@ -458,20 +449,14 @@ export async function runCodex(run: LocalSdkRun): Promise<void> {
     });
     accepting = true;
     const roleMapping = formatCodexMemberMapping(run.members);
-    const requiredMapping = formatCodexRequiredDelegations(requiredMembers);
     const { events } = await thread.runStreamed(
-      [run.rules, roleMapping, requiredMapping, run.prompt]
-        .filter(Boolean)
-        .join("\n\n"),
+      [run.rules, roleMapping, run.prompt].filter(Boolean).join("\n\n"),
       { signal: controller.signal }
     );
-    await consumeCodexEvents(run, threads, serverName, events, delegation);
+    await consumeCodexEvents(run, threads, serverName, events, subagents);
     run.signal.throwIfAborted();
-    const missing = delegation.missingRequiredMembers();
-    if (missing.length) throw new LocalTeamDelegationError(missing);
-  } catch (error) {
+  } catch {
     run.signal.throwIfAborted();
-    if (error instanceof LocalTeamDelegationError) throw error;
     // SDK exceptions can include command output, configuration or model input.
     throw new Error("Could not verify or complete the local Codex turn.");
   } finally {
@@ -480,7 +465,6 @@ export async function runCodex(run: LocalSdkRun): Promise<void> {
     // return. Aborting that disposed child would emit an unhandled AbortError.
     accepting = false;
     await bridge?.close();
-    await removeCodexAgentRoles(rolesDirectory);
     if (catalog) await unlink(catalog).catch(() => undefined);
   }
 }

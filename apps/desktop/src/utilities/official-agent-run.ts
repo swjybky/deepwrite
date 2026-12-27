@@ -1,4 +1,5 @@
 import {
+  canonicalWritingToolName,
   OfficialAgentDirtyFileSchema,
   type AgentPromptCommandPayload,
   type AgentRuntimeRef,
@@ -688,8 +689,9 @@ async function executeOfficialAgent(
         return;
       }
 
-      const name =
-        typeof frame.payload.name === "string" ? frame.payload.name : "";
+      const name = canonicalWritingToolName(
+        typeof frame.payload.name === "string" ? frame.payload.name : ""
+      );
       const toolCallId =
         typeof frame.payload.toolCallId === "string" && frame.payload.toolCallId
           ? frame.payload.toolCallId

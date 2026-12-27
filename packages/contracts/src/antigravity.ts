@@ -207,6 +207,9 @@ const AntigravityLongWorkInputSchema = z.object({ workId: LongBookIdSchema });
 export const AntigravityMappedWorkInputSchema = z.object({
   workId: AntigravityWorkInputSchema.shape.workId.or(LongBookIdSchema)
 });
+const MappedAgentSchema = z.enum(["antigravity", "claude-code", "codex", "pi"]);
+/** The local agent whose folder is refreshed. Defaults to Antigravity. */
+const mappedAgent = MappedAgentSchema.optional();
 /** A team member mapped to a native subagent; `mcp` gives it the DeepWrite tools. */
 const AntigravityTeamMemberSchema = z.object({
   id: z.string(),
@@ -268,7 +271,8 @@ export const AntigravityMappingPathSchema = z
   );
 const WritebackEntrySchema = z.object({
   path: AntigravityMappingPathSchema,
-  action: z.enum(["apply", "discard"])
+  /** `overwrite` saves a copy even though its library entry has changed. */
+  action: z.enum(["apply", "discard", "overwrite"])
 });
 export type AntigravityWritebackEntry = z.infer<typeof WritebackEntrySchema>;
 export const AntigravityWritebackInputSchema =
@@ -284,6 +288,8 @@ export const AntigravityWritebackInputSchema =
 export const AntigravityMappingChangesSchema = z.array(
   z.object({
     path: AntigravityMappingPathSchema,
+    /** The agent that holds this copy. Shared materials have none. */
+    source: MappedAgentSchema.or(z.literal("legacy")).optional(),
     libraryId: z.string(),
     libraryTitle: z.string(),
     entryId: z.string(),
@@ -291,6 +297,8 @@ export const AntigravityMappingChangesSchema = z.array(
     additions: z.int().nonnegative(),
     deletions: z.int().nonnegative(),
     conflict: z.boolean(),
+    /** The library entry is gone, so there is nothing to save back to. */
+    removed: z.boolean().optional(),
     readOnly: z.boolean(),
     sharedWorks: z.array(z.string())
   })
@@ -578,25 +586,29 @@ export const AntigravityCommandSchemas = [
         workType: z.literal("short"),
         instructions: z.string().min(1),
         rules: z.string().min(1),
-        members: z.array(AntigravityTeamMemberSchema)
+        members: z.array(AntigravityTeamMemberSchema),
+        agent: mappedAgent
       }),
       AntigravityWorkInputSchema.extend({
         workType: z.literal("script"),
         instructions: z.string().min(1),
         rules: z.string().min(1),
-        members: z.array(AntigravityTeamMemberSchema)
+        members: z.array(AntigravityTeamMemberSchema),
+        agent: mappedAgent
       }),
       AntigravityWorkInputSchema.extend({
         workType: z.literal("wemedia"),
         instructions: z.string().min(1),
         rules: z.string().min(1),
-        members: z.array(AntigravityTeamMemberSchema)
+        members: z.array(AntigravityTeamMemberSchema),
+        agent: mappedAgent
       }),
       AntigravityLongWorkInputSchema.extend({
         workType: z.literal("long"),
         instructions: z.string().min(1),
         rules: z.string().min(1),
-        members: z.array(AntigravityTeamMemberSchema)
+        members: z.array(AntigravityTeamMemberSchema),
+        agent: mappedAgent
       }).strict()
     ])
   }),

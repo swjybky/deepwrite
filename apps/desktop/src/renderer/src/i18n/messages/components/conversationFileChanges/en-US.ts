@@ -14,6 +14,20 @@ export default {
   delete: "Delete",
   copies: "Material and skill copy changes",
   writeback: "Write back",
+  overwrite: "Overwrite with this copy",
+  overwriteHint:
+    "The library entry has changed since this copy was made. This replaces it with the copy.",
+  unsavedHint:
+    "Only {agent} sees this change. Other agents use it after you write it back.",
+  legacyHint:
+    "This change comes from the old mapping folder and disappears once settled.",
+  sources: {
+    antigravity: "Antigravity",
+    "claude-code": "Claude Code",
+    codex: "Codex",
+    pi: "Pi",
+    legacy: "Old folder"
+  },
   discard: "Discard changes",
   shared: "Also linked to {count} works"
 };
