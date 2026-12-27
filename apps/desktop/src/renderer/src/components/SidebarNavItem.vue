@@ -144,80 +144,81 @@ watch(menuOpen, async (open, _, onCleanup) => {
         <AppIcon name="float-window" :size="13" />
       </span>
     </button>
-    <div class="nav-row-action-area">
-      <button
-        ref="trigger"
-        type="button"
-        class="tree-node-action nav-row-action"
-        :class="{ 'is-active': menuOpen }"
-        aria-haspopup="menu"
-        :aria-expanded="menuOpen"
-        :aria-controls="menuOpen ? menuId : undefined"
-        :aria-label="t('moreActionsFor', { name: label })"
-        @click.stop="menuOpen = !menuOpen"
-        @keydown.down.prevent="menuOpen = true"
-      >
-        <AppIcon name="more" :size="15" />
-      </button>
-    </div>
-    <Teleport to="body">
-      <div
-        v-if="menuOpen"
-        :id="menuId"
-        ref="menu"
-        class="tree-node-action-menu nav-row-action-menu"
-        :class="{ 'opens-upward': opensUpward }"
-        :style="menuStyle"
-        role="menu"
-        :aria-label="t('moreActionsFor', { name: label })"
-        @keydown.up.stop.prevent="focusItem(-1)"
-        @keydown.down.stop.prevent="focusItem(1)"
-        @keydown.esc.stop.prevent="dismiss"
-        @keydown.tab="dismiss"
-        @click.stop="closeMenu"
-      >
+    <template v-if="!isMore">
+      <div class="nav-row-action-area">
         <button
-          v-if="!isMore"
+          ref="trigger"
           type="button"
-          class="tree-node-action-menu-item"
-          role="menuitem"
-          @click="togglePinned"
+          class="tree-node-action nav-row-action"
+          :class="{ 'is-active': menuOpen }"
+          aria-haspopup="menu"
+          :aria-expanded="menuOpen"
+          :aria-controls="menuOpen ? menuId : undefined"
+          :aria-label="t('moreActionsFor', { name: label })"
+          @click.stop="menuOpen = !menuOpen"
+          @keydown.down.prevent="menuOpen = true"
         >
-          <AppIcon name="pin" :size="15" />
-          {{ pinned ? t("unpinEntry") : t("pinEntry") }}
+          <AppIcon name="more" :size="15" />
         </button>
-        <button
-          v-if="windowKey"
-          type="button"
-          class="tree-node-action-menu-item"
-          role="menuitem"
-          @click="windows.openDetached(windowKey)"
+      </div>
+      <Teleport to="body">
+        <div
+          v-if="menuOpen"
+          :id="menuId"
+          ref="menu"
+          class="tree-node-action-menu nav-row-action-menu"
+          :class="{ 'opens-upward': opensUpward }"
+          :style="menuStyle"
+          role="menu"
+          :aria-label="t('moreActionsFor', { name: label })"
+          @keydown.up.stop.prevent="focusItem(-1)"
+          @keydown.down.stop.prevent="focusItem(1)"
+          @keydown.esc.stop.prevent="dismiss"
+          @keydown.tab="dismiss"
+          @click.stop="closeMenu"
         >
-          <AppIcon name="float-window" :size="15" />
-          {{ detached ? t("focusDetachedWindow") : t("openInNewWindow") }}
-        </button>
-        <template v-if="windowKey && detached">
           <button
             type="button"
             class="tree-node-action-menu-item"
             role="menuitem"
-            @click="windows.returnToMain(windowKey)"
+            @click="togglePinned"
           >
-            <AppIcon name="panel-left" :size="15" />
-            {{ t("returnToMainWindow") }}
+            <AppIcon name="pin" :size="15" />
+            {{ pinned ? t("unpinEntry") : t("pinEntry") }}
           </button>
-          <div role="separator" class="tree-node-action-menu-divider" />
-        </template>
-        <button
-          type="button"
-          class="tree-node-action-menu-item"
-          role="menuitem"
-          @click="hide"
-        >
-          <AppIcon name="eye-off" :size="15" />
-          {{ t("hideEntry") }}
-        </button>
-      </div>
-    </Teleport>
+          <button
+            v-if="windowKey"
+            type="button"
+            class="tree-node-action-menu-item"
+            role="menuitem"
+            @click="windows.openDetached(windowKey)"
+          >
+            <AppIcon name="float-window" :size="15" />
+            {{ detached ? t("focusDetachedWindow") : t("openInNewWindow") }}
+          </button>
+          <template v-if="windowKey && detached">
+            <button
+              type="button"
+              class="tree-node-action-menu-item"
+              role="menuitem"
+              @click="windows.returnToMain(windowKey)"
+            >
+              <AppIcon name="panel-left" :size="15" />
+              {{ t("returnToMainWindow") }}
+            </button>
+            <div role="separator" class="tree-node-action-menu-divider" />
+          </template>
+          <button
+            type="button"
+            class="tree-node-action-menu-item"
+            role="menuitem"
+            @click="hide"
+          >
+            <AppIcon name="eye-off" :size="15" />
+            {{ t("hideEntry") }}
+          </button>
+        </div>
+      </Teleport>
+    </template>
   </div>
 </template>

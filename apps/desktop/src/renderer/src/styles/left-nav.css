@@ -182,7 +182,7 @@ html[data-platform="darwin"] .sidebar-brand-row {
   min-width: 0;
 }
 
-.nav-row-item > :is(.nav-row, .more-feature-row) {
+.nav-row-item > :is(.nav-row, .more-feature-row):not(.more-toggle) {
   padding-right: 31px;
 }
 
