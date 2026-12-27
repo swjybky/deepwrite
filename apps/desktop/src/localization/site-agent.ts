@@ -8,7 +8,7 @@ export const siteAgentMessages = {
     model_not_found: "此密钥无法使用该模型，请刷新模型目录。",
     model_not_agent_host: "模型通道已变更，请刷新模型目录。",
     model_pricing_unavailable: "该模型暂无生效价格，请稍后再试。",
-    no_available_agent_host: "暂无可用的智能体节点，请稍后再试。",
+    no_available_agent_host: "该模型暂无可用节点，请稍后重试。",
     session_token_failed: "官方小站模型会话票据无效，请重试。"
   },
   "en-US": {
@@ -21,7 +21,8 @@ export const siteAgentMessages = {
     model_not_agent_host: "The model route changed. Refresh the model list.",
     model_pricing_unavailable:
       "Pricing is currently unavailable for this model. Try again later.",
-    no_available_agent_host: "No agent node is available. Try again later.",
+    no_available_agent_host:
+      "No node is available for this model. Try again later.",
     session_token_failed:
       "The Official Site session ticket is invalid. Try again."
   }

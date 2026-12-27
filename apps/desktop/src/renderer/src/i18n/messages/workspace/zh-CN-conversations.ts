@@ -87,8 +87,7 @@ export default {
   },
   conversationModelOptions: {
     officialSite: "官方小站",
-    siteAgent: "智能体",
-    siteAgentWorkOnly: "智能体 · 仅限作品",
+    siteAgentWorkOnly: "仅限作品",
     priceUnit: "每百万 Token",
     priceInput: "输入",
     priceOutput: "输出",

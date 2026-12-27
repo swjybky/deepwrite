@@ -499,11 +499,7 @@ function quotaSummary(): string {
             <div class="site-model-title-row">
               <span class="site-model-name">
                 <strong :title="model.label">{{ model.label }}</strong>
-                <span class="site-model-available">{{
-                  model.executionMode === "official_agent"
-                    ? t("agentTab")
-                    : t("available")
-                }}</span>
+                <span class="site-model-available">{{ t("available") }}</span>
               </span>
               <ModelTokenPrices
                 :prices="{ cny: model }"

@@ -988,7 +988,7 @@ onBeforeUnmount(() => {
                   :size="14"
                 />
                 <span
-                  v-if="option.prices || option.siteAgent"
+                  v-if="option.prices || (option.siteAgent && option.disabled)"
                   class="model-picker-priced-option"
                 >
                   <span class="model-picker-priced-name">
@@ -996,13 +996,9 @@ onBeforeUnmount(() => {
                       option.label
                     }}</span>
                     <span
-                      v-if="option.siteAgent"
+                      v-if="option.siteAgent && option.disabled"
                       class="model-picker-native-label"
-                      >{{
-                        modelT(
-                          option.disabled ? "siteAgentWorkOnly" : "siteAgent"
-                        )
-                      }}</span
+                      >{{ modelT("siteAgentWorkOnly") }}</span
                     >
                   </span>
                   <ModelTokenPrices

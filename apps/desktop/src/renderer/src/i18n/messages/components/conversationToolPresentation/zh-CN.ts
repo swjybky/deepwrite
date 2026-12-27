@@ -6,7 +6,7 @@ export default {
     "中转网关超时（HTTP 524），{arg0}s 后重试{arg1}",
   processed: "已处理",
   connectingToAntigravityWaitedValueS: "正在连接 Antigravity · 已等待 {arg0}s",
-  connectingToSiteAgent: "正在连接智能体 · 已等待 {arg0}s",
+  connectingToSiteAgent: "正在连接模型 · 已等待 {arg0}s",
   connectingToCloudAntigravityWaitedValueS:
     "正在连接云端 Antigravity · 已等待 {arg0}s",
   modelQueuedWaitedValueS: "模型排队中 · 已等待 {arg0}s",
