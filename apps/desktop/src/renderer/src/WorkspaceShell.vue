@@ -3153,7 +3153,7 @@ onBeforeUnmount(() => {
       @refresh-catalog="loadCatalogSnapshot"
       @open-identity-book="openIdentityBook"
       @open-image-settings="
-        featureHost.openSettings({ category: 'image-models' })
+        featureHost.openSettings({ category: 'custom-models', tab: 'image' })
       "
       @open-body-text-settings="
         featureHost.openSettings({ category: 'body-text' })

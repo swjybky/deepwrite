@@ -241,7 +241,7 @@ export default {
     microphoneAccessIsDisabledAllowDeepwriteToUseThe:
       "Microphone access is disabled. Allow DeepWrite to use the microphone in system settings.",
     theSelectedMicrophoneWasNotFoundSelectAnotherIn:
-      "The selected microphone was not found. Select another in voice model settings.",
+      "The selected microphone was not found. Select another in Custom models → Speech recognition.",
     theMicrophoneIsUnavailableCheckWhetherItIsDisconnected:
       "The microphone is unavailable. Check whether it is disconnected or in use by another app.",
     speechRecognitionFailedPleaseTryAgain:
@@ -250,7 +250,7 @@ export default {
       "Voice input is only available in the desktop app.",
     missingSiteKey: "Save a key in Settings → Official site first.",
     saveTheSelectedProviderSApiKeyInSettings:
-      "Save the selected provider’s API key in Settings → Voice model settings first.",
+      "Save the selected provider’s API key in Settings → Custom models → Speech recognition first.",
     theMicrophoneDisconnectedThisRecordingWasCanceled:
       "The microphone disconnected. This recording was canceled.",
     theSpeechRecognitionResponseDoesNotMatchPleaseTry:

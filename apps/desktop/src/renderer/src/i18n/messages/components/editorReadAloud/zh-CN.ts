@@ -10,7 +10,7 @@ export default {
   changeSpeed: "切换朗读语速",
   readAloudProgress: "朗读进度 {current}/{total}",
   configureTtsFirst:
-    "请先在 设置 → 语音朗读 中配置朗读模型，或安装本地离线语音。",
+    "请先在 设置 → 自定义模型 → 语音朗读 中配置朗读模型，或安装本地离线语音。",
   emptyText: "当前正文为空，暂无可朗读内容。",
   readAloudUnavailable: "朗读功能仅支持桌面客户端。",
   readAloudFailed: "朗读失败：{message}",

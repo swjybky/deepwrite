@@ -26,6 +26,7 @@ import {
 import AppIcon from "./AppIcon.vue";
 import GeneralSettingsPanel from "./GeneralSettingsPanel.vue";
 import {
+  customModelTabs,
   externalProviderTabs,
   searchSettingsTarget,
   settingsSections as sections,
@@ -73,6 +74,9 @@ const ImageModelSettingsPanel = defineAsyncComponent(
 );
 const VoiceSettingsPanel = defineAsyncComponent(
   () => import("./VoiceSettingsPanel.vue")
+);
+const VoiceTtsSettingsSection = defineAsyncComponent(
+  () => import("./VoiceTtsSettingsSection.vue")
 );
 const WebSearchSettingsPanel = defineAsyncComponent(
   () => import("./WebSearchSettingsPanel.vue")
@@ -207,17 +211,24 @@ const activeLabel = computed(() => {
   return t("general");
 });
 
-const initialVoiceTab = ref<"asr" | "tts">("asr");
+const hasModelTabs = computed(
+  () =>
+    activeCategory.value === "custom-models" ||
+    activeCategory.value === "external-providers"
+);
 function openToolSettings(service: SiteToolService) {
-  if (service !== "web") initialVoiceTab.value = service;
-  activeCategory.value = service === "web" ? "web-search" : "voice";
+  selectCategory(
+    service === "web"
+      ? { category: "web-search" }
+      : { category: "custom-models", tab: service }
+  );
 }
 
 function selectCategory(target: SettingsTarget) {
-  if (target.category === "voice") initialVoiceTab.value = "asr";
   if (target.category === "external-providers" && target.tab)
     layout.externalProviderTab = target.tab;
-  if (target.category === "custom-models") emit("loadModels");
+  if (target.category === "custom-models" && target.tab)
+    layout.customModelTab = target.tab;
   if (target.category === "site-official-models") {
     initialOfficialSiteTab.value = target.tab ?? "models";
     emit("loadSiteOfficialModels");
@@ -228,6 +239,14 @@ function openOfficialModels() {
   selectCategory({ category: "site-official-models" });
 }
 watch(() => props.initialTarget, selectCategory, { immediate: true });
+// Reloading on KeepAlive reactivation would replace an open model draft.
+watch(
+  activeCategory,
+  (category) => {
+    if (category === "custom-models") emit("loadModels");
+  },
+  { immediate: true }
+);
 </script>
 
 <template>
@@ -278,20 +297,13 @@ watch(() => props.initialTarget, selectCategory, { immediate: true });
         <h1
           v-if="activeCategory !== 'virtual-directory'"
           class="settings-title"
-          :class="{
-            'model-settings-title':
-              activeCategory === 'external-providers' ||
-              activeCategory === 'custom-models'
-          }"
+          :class="{ 'model-settings-title': hasModelTabs }"
         >
           {{ activeLabel }}
         </h1>
 
         <ModelAnnouncementNotice
-          v-if="
-            activeCategory === 'external-providers' ||
-            activeCategory === 'custom-models'
-          "
+          v-if="hasModelTabs"
           class="custom-models-notice"
           :messages="modelAlertMessages"
           @open-official-models="openOfficialModels"
@@ -365,24 +377,45 @@ watch(() => props.initialTarget, selectCategory, { immediate: true });
           "
         />
 
-        <ModelSettingsFeature
+        <ModelSettingsTabs
           v-else-if="activeCategory === 'custom-models'"
-          model-scope="custom"
-          embedded
-          active
-          :model-settings="modelSettings"
-          :model-loading="modelLoading"
-          :model-saving="modelSaving"
-          :model-error="modelError"
-          :model-test-message="modelTestMessage"
-          :testing-model-id="testingModelId"
-          :model-test-states="modelTestStates ?? {}"
-          :model-alert-messages="modelAlertMessages"
-          @open-official-models="openOfficialModels"
-          @save-models="emit('saveModels', $event)"
-          @test-model="emit('testModel', $event)"
-          @cancel-test-model="emit('cancelTestModel', $event)"
-        />
+          v-model="layout.customModelTab"
+          :label="activeLabel"
+          :tabs="customModelTabs"
+        >
+          <KeepAlive>
+            <ModelSettingsFeature
+              v-if="layout.customModelTab === 'llm'"
+              model-scope="custom"
+              embedded
+              active
+              :model-settings="modelSettings"
+              :model-loading="modelLoading"
+              :model-saving="modelSaving"
+              :model-error="modelError"
+              :model-test-message="modelTestMessage"
+              :testing-model-id="testingModelId"
+              :model-test-states="modelTestStates ?? {}"
+              :model-alert-messages="modelAlertMessages"
+              @open-official-models="openOfficialModels"
+              @save-models="emit('saveModels', $event)"
+              @test-model="emit('testModel', $event)"
+              @cancel-test-model="emit('cancelTestModel', $event)"
+            />
+            <VoiceSettingsPanel
+              v-else-if="layout.customModelTab === 'asr'"
+              :runtime-available="runtimeAvailable"
+            />
+            <VoiceTtsSettingsSection
+              v-else-if="layout.customModelTab === 'tts'"
+              :runtime-available="runtimeAvailable"
+            />
+            <ImageModelSettingsPanel
+              v-else
+              :runtime-available="runtimeAvailable"
+            />
+          </KeepAlive>
+        </ModelSettingsTabs>
 
         <SiteOfficialModelsPanel
           v-else-if="activeCategory === 'site-official-models'"
@@ -458,17 +491,6 @@ watch(() => props.initialTarget, selectCategory, { immediate: true });
 
         <ArchivedConversationsPanel
           v-else-if="activeCategory === 'archived-conversations'"
-        />
-
-        <ImageModelSettingsPanel
-          v-else-if="activeCategory === 'image-models'"
-          :runtime-available="runtimeAvailable"
-        />
-
-        <VoiceSettingsPanel
-          v-else-if="activeCategory === 'voice'"
-          :initial-tab="initialVoiceTab"
-          :runtime-available="runtimeAvailable"
         />
 
         <WebSearchSettingsPanel v-else-if="activeCategory === 'web-search'" />

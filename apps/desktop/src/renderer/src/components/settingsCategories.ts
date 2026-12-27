@@ -2,19 +2,20 @@ import type { LocalAgentProvider } from "@deepwrite/contracts/renderer";
 import { localNames } from "../composables/localAgentProviders";
 import { createScopedTranslator } from "../i18n";
 
-const imageT = createScopedTranslator("components.imageModelSettings");
 const webSearchT = createScopedTranslator("components.webSearchSettings");
 const externalControlT = createScopedTranslator("extras.externalControl");
 const t = createScopedTranslator("components.settingsPage");
 
+export type CustomModelTab = "llm" | "asr" | "tts" | "image";
 export type ExternalProviderTab = "antigravity" | LocalAgentProvider;
 export type SettingsTarget =
+  | { category: "custom-models"; tab?: CustomModelTab }
   | { category: "external-providers"; tab?: ExternalProviderTab }
   | { category: "site-official-models"; tab?: "models" | "agent" }
   | {
       category: Exclude<
         CategoryId,
-        "external-providers" | "site-official-models"
+        "custom-models" | "external-providers" | "site-official-models"
       >;
     };
 
@@ -23,6 +24,43 @@ export interface SettingsTab<T extends string> {
   label: string;
   keywords: string;
 }
+
+export const customModelTabs: SettingsTab<CustomModelTab>[] = [
+  {
+    id: "llm",
+    get label() {
+      return t("llmTab");
+    },
+    keywords: "LLM JEV DeepSeek OpenAI"
+  },
+  {
+    id: "asr",
+    get label() {
+      return t("asrTab");
+    },
+    get keywords() {
+      return t("asrKeywords");
+    }
+  },
+  {
+    id: "tts",
+    get label() {
+      return t("ttsTab");
+    },
+    get keywords() {
+      return t("ttsKeywords");
+    }
+  },
+  {
+    id: "image",
+    get label() {
+      return t("imageTab");
+    },
+    get keywords() {
+      return t("imageKeywords");
+    }
+  }
+];
 
 export const externalProviderTabs: SettingsTab<ExternalProviderTab>[] = [
   {
@@ -57,7 +95,6 @@ export interface SettingsCategory {
     | "settings"
     | "wand"
     | "archive"
-    | "image"
     | "terminal";
 }
 
@@ -180,20 +217,6 @@ export const settingsSections = [
           return t("officialSiteKeywords");
         },
         icon: "model"
-      },
-      {
-        id: "voice",
-        get label() {
-          return t("voiceSettings");
-        },
-        icon: "brain"
-      },
-      {
-        id: "image-models",
-        get label() {
-          return imageT("title");
-        },
-        icon: "image"
       }
     ]
   },
@@ -281,6 +304,10 @@ export function searchSettingsTarget(
   const matches = (item: { label: string; keywords?: string }) =>
     `${item.label} ${item.keywords ?? ""}`.toLocaleLowerCase().includes(query);
   const { id } = category;
+  if (query && id === "custom-models") {
+    const tab = customModelTabs.find(matches);
+    if (tab) return { category: id, tab: tab.id };
+  }
   if (query && id === "external-providers") {
     const tab = externalProviderTabs.find(matches);
     if (tab) return { category: id, tab: tab.id };

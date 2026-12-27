@@ -5,8 +5,6 @@ export default {
   siteTest: "Tests are billed at the official site rate.",
   deepSeekRecordingLimit:
     "Allow microphone access before recording. Each recording can last up to 120 seconds.",
-  tabSpeechRecognition: "Speech recognition",
-  tabReadAloud: "Read aloud",
   enterAnAPIKeyForTheCurrentVoiceConfiguration:
     "Enter an API key for the current voice model configuration first.",
   speechRecognition: "Speech recognition",

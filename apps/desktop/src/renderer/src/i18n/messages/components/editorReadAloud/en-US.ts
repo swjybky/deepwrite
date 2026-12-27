@@ -10,7 +10,7 @@ export default {
   changeSpeed: "Change reading speed",
   readAloudProgress: "Read-aloud progress {current}/{total}",
   configureTtsFirst:
-    "Configure a read-aloud model in Settings → Read aloud, or install the local offline voice first.",
+    "Configure a read-aloud model in Settings → Custom models → Read aloud, or install the local offline voice first.",
   emptyText: "The current text is empty. There is nothing to read aloud.",
   readAloudUnavailable: "Read aloud is only available in the desktop app.",
   readAloudFailed: "Read aloud failed: {message}",

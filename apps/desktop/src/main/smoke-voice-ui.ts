@@ -88,7 +88,8 @@ async function voiceUiStep(step: VoiceUiStep) {
         '#account-menu button[role="menuitem"]:not(.account-sign-in-button)'
       );
     }
-    await buttonText(".settings-nav", "语音模型");
+    await buttonText(".settings-nav", "自定义模型");
+    await buttonText(".settings-content [role=tablist]", "语音识别");
     await until(() => {
       return [
         ...document.querySelectorAll<HTMLButtonElement>(

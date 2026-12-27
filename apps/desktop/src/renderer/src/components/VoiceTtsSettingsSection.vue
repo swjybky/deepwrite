@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from "vue";
+import { computed, onBeforeUnmount, onDeactivated, onMounted, ref } from "vue";
 import type { VoiceTtsProfileId } from "@deepwrite/contracts";
 import { registerFeatureMessages } from "../i18n";
 import voiceTtsSettingsZh from "../i18n/messages/components/voiceTtsSettings/zh-CN";
@@ -173,9 +173,8 @@ onMounted(() => {
   void ttsState.reload();
 });
 
-onBeforeUnmount(() => {
-  configuration.dispose();
-});
+onDeactivated(stopTest);
+onBeforeUnmount(configuration.dispose);
 
 function updateVoice(value: string): void {
   void setLocalVoice(value);
@@ -186,7 +185,7 @@ function updateMirror(value: string): void {
 </script>
 
 <template>
-  <section class="settings-group tts-settings-group">
+  <section class="tts-settings-group">
     <h2 class="settings-group-title">
       {{ t("ttsModelConfiguration") }}
     </h2>

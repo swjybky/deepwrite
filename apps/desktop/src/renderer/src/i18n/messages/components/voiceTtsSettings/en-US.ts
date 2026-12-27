@@ -146,7 +146,7 @@ export default {
   enterAnHttpsMirrorWithoutCredentials:
     "Enter an HTTPS mirror URL without credentials, query parameters, or fragments.",
   editorButtonEnabledAutomatically:
-    "The manuscript read-aloud button was enabled automatically. You can turn it off anytime in Settings → Read aloud.",
+    "The manuscript read-aloud button was enabled automatically. You can turn it off anytime in Settings → Custom models → Read aloud.",
   localInstallCompleted:
     "Local streaming voice is installed and ready for offline reading.",
   localInstallFailed:

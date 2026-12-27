@@ -31,7 +31,7 @@ onMounted(() => {
 });
 </script>
 <template>
-  <section class="settings-group">
+  <section>
     <h2 class="settings-group-title">{{ t("current") }}</h2>
     <div v-if="!draft" class="settings-card">
       <div class="settings-item image-current-model">

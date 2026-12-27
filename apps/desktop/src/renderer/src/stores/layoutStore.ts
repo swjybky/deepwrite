@@ -8,6 +8,7 @@ import {
 } from "vue";
 import { defineStore } from "pinia";
 import type {
+  CustomModelTab,
   ExternalProviderTab,
   SettingsTarget
 } from "../components/settingsCategories";
@@ -75,6 +76,7 @@ export const useLayoutStore = defineStore("layout", () => {
 
   const currentView = ref<AppView>("workspace");
   const settingsTarget = ref<SettingsTarget>({ category: "general" });
+  const customModelTab = ref<CustomModelTab>("llm");
   const externalProviderTab = ref<ExternalProviderTab>("antigravity");
   const workspaceMainView = ref<WorkspaceMainView>("conversation");
   const leftCollapsed = ref(false);
@@ -341,6 +343,7 @@ export const useLayoutStore = defineStore("layout", () => {
   return {
     currentView,
     settingsTarget,
+    customModelTab,
     externalProviderTab,
     workspaceMainView,
     activePrimaryFeature,

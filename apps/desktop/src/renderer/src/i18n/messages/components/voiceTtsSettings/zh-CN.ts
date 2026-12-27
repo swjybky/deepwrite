@@ -136,7 +136,7 @@ export default {
   enterAnHttpsMirrorWithoutCredentials:
     "请输入不含账号密码、查询参数和片段的 HTTPS 镜像地址。",
   editorButtonEnabledAutomatically:
-    "已自动开启正文朗读按钮，可在 设置 → 语音朗读 中随时关闭。",
+    "已自动开启正文朗读按钮，可在 设置 → 自定义模型 → 语音朗读 中随时关闭。",
   localInstallCompleted: "本地流式语音已安装，可以离线朗读了。",
   localInstallFailed: "本地流式语音安装失败，请重试。",
   localUninstalled: "本地流式语音已清理。",
