@@ -6,6 +6,7 @@ import type {
   AgentContextCompactionReason,
   AgentEvaluationSnapshot,
   AgentRuntimeRef,
+  AgentToolProviderCall,
   ConversationCheckpoint,
   ConversationSyncRemote,
   AgentUsage,
@@ -257,6 +258,8 @@ export interface AgentToolTrace {
   args: unknown;
   argumentsText?: string;
   argumentsComplete?: boolean;
+  /** Some providers reuse a tool call id across model turns. */
+  providerCalls?: AgentToolProviderCall[];
   status: "preparing" | "running" | "completed" | "error";
   requestedAt: string;
   completedAt?: string;

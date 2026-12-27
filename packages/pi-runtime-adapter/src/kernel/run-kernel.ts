@@ -6,7 +6,8 @@ import {
 } from "@earendil-works/pi-ai";
 import type {
   AgentProviderRuntimeConfig,
-  AgentRuntimeRef
+  AgentRuntimeRef,
+  AgentToolProviderCall
 } from "@deepwrite/contracts";
 import {
   runAgentWithTurnRetries,
@@ -43,6 +44,8 @@ import {
 import type { ConversationAgentCache } from "./run-agent";
 import { assertAttachmentsSupported, resolveRunModel } from "./run-model";
 import type { AgentRunPlan } from "./run-plan";
+import { ProviderToolCalls } from "./provider-tool-calls";
+import { createToolArgumentGuard } from "./tool-argument-guard";
 import { ToolDeltaStream } from "./tool-delta-stream";
 import { createRequiredOutputGuard } from "./required-output-guard";
 import { createRunSteering, type RunSteeringRegistry } from "./run-steering";
@@ -196,10 +199,17 @@ export class AgentRunKernel {
     const outputGuard = plan.requiredOutputTool
       ? createRequiredOutputGuard(agent, plan.requiredOutputTool)
       : undefined;
-    if (outputGuard) {
-      agent.finishTurn = () =>
-        outputGuard.failed ? { action: "end" } : undefined;
-    } else delete agent.finishTurn;
+    const checkArguments = createToolArgumentGuard(target.promptLocale);
+    let argumentError: string | undefined;
+    agent.finishTurn = ({ toolResults }) => {
+      argumentError = checkArguments(toolResults);
+      return outputGuard?.failed || argumentError
+        ? { action: "end" }
+        : undefined;
+    };
+    let providerStream: ProviderToolCalls | undefined;
+    let providerCalls: Map<string, AgentToolProviderCall> | undefined;
+    agent.onProviderStreamEvent = (event) => providerStream?.observe(event);
 
     let settled = false;
     let terminalEmitted = false;
@@ -270,6 +280,8 @@ export class AgentRunKernel {
       unregisterSteering();
       lifecycle.clearIdleTimer();
       toolDeltas.reset();
+      delete agent.onProviderStreamEvent;
+      delete agent.finishTurn;
       lifecycle.dispose();
       userInputBroker.cancelRun(target.runId);
       retryWaitController.abort();
@@ -434,6 +446,10 @@ export class AgentRunKernel {
             : undefined;
         },
         onTurnStarted: (attempt) => {
+          providerStream = target.runtimeConfig
+            ? new ProviderToolCalls()
+            : undefined;
+          providerCalls = undefined;
           retryWaiting = false;
           modelRequestInFlight = true;
           idleModelRequestTimedOut = false;
@@ -473,6 +489,8 @@ export class AgentRunKernel {
           });
         },
         onAssistantMessageEnded: (message, attempt) => {
+          providerCalls = providerStream?.finish(message, attempt.turnId);
+          providerStream = undefined;
           const usageEvent = toUsageObservedRuntimeEvent(
             message,
             eventSource,
@@ -508,6 +526,10 @@ export class AgentRunKernel {
             runtime,
             messageId
           )) {
+            if (runtimeEvent.type === "agent.tool_requested") {
+              const call = providerCalls?.get(runtimeEvent.payload.toolCallId);
+              if (call) runtimeEvent.payload.providerCall = call;
+            }
             if (event.type !== "tool_execution_update") {
               writeApprovalGate?.observe(runtimeEvent);
             }
@@ -528,6 +550,10 @@ export class AgentRunKernel {
       // Steers accepted after the loop's last drain never reach the model;
       // the Renderer resends them as the next turn.
       steering.close();
+      if (argumentError && !settled) {
+        emitError("pi_agent.repeated_invalid_arguments", argumentError);
+        return;
+      }
       if (completedEvent && !settled) {
         await contextManager?.afterRun();
         if (!settled) emit(completedEvent);

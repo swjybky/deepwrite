@@ -186,6 +186,7 @@ export {
 export type * from "./preload-api";
 export type * from "./renderer-state";
 export type * from "./session";
+export { AgentToolProviderCallSchema } from "./session/agent-events";
 export type * from "./skill-markdown";
 export type * from "./script-workspace";
 export type * from "./script-agent-settings";

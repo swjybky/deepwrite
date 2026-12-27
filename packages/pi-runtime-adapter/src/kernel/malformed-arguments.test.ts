@@ -39,7 +39,7 @@ function sse(delta: object, finishReason: string, more: object[] = []) {
   );
 }
 const say = (content: string) => sse({ content }, "stop");
-const call = (args: string, extra: object = {}) =>
+const call = (args: string, extra: object = {}, finishReason = "tool_calls") =>
   sse(
     {
       ...extra,
@@ -53,7 +53,7 @@ const call = (args: string, extra: object = {}) =>
         }
       ]
     },
-    "tool_calls"
+    finishReason
   );
 
 /** One cached main conversation against an endpoint that replays `replies`. */
@@ -278,6 +278,25 @@ describe("main conversation calls with malformed arguments", () => {
     ]);
     expect(JSON.stringify(tools)).not.toContain("not part of the tool");
     expect(JSON.stringify(chat.requests)).not.toContain("argumentDeltas");
+  });
+
+  it("distinguishes a real length stop from invalid arguments and keeps the unfinished text", async () => {
+    const partial = '{"text":"unfinished';
+    const chat = conversation([
+      call("{}"),
+      call("{}"),
+      call(partial, {}, "length"),
+      call("{}"),
+      say("done")
+    ]);
+    expect(await chat.send("run_1", "save")).toMatchObject({ content: "done" });
+    expect(chat.saved).toHaveLength(0);
+    const tools = chat.events.filter((e) => e.type === "agent.tool_requested");
+    expect(tools[2]?.payload.providerCall).toMatchObject({
+      stopReason: "length",
+      rawStopReason: "length",
+      argumentDeltas: [partial]
+    });
   });
 
   it("keeps a call that was really empty", async () => {
