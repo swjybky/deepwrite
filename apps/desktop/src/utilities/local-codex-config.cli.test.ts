@@ -4,13 +4,7 @@
  * cannot notice when Codex drops a role or ignores a tool restriction.
  */
 import { existsSync } from "node:fs";
-import {
-  mkdir,
-  mkdtemp,
-  realpath,
-  rm,
-  writeFile
-} from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import {
   createServer,
   type IncomingMessage,

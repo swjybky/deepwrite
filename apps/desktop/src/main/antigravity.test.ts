@@ -190,6 +190,16 @@ async function saveShortPrompt(systemPrompt: string) {
   });
 }
 
+async function readRules(cwd: string) {
+  const directory = join(cwd, ".agent", "rules");
+  const files = (await readdir(directory)).sort();
+  return (
+    await Promise.all(
+      files.map((name) => readFile(join(directory, name), "utf8"))
+    )
+  ).join("\n");
+}
+
 it("prepares the first model selection with the saved short profile and no workspace snapshot", async () => {
   setNativeLanguage("zh-CN", "en-US");
   await saveShortPrompt("初次准备的自定义短篇提示词");
@@ -310,14 +320,14 @@ it("refreshes the mapping with the current profile and prompt locale before each
     expect(rules).toMatch(/按单智能体模式工作|Work as a single agent/u);
     expect(rules).toMatch(/尽量不出现文件路径|avoid file paths/u);
     for (const term of [
-      "materials/",
-      "materials/INDEX.md",
-      ".agents/skills/",
+      "素材/",
+      "素材/INDEX.md",
+      ".agent/skills/",
       writeback,
       "deepwrite MCP",
       "AGENTS.md",
-      ".agents/rules",
-      ".agents/agents",
+      ".agent/rules",
+      ".agent/agents",
       ".deepwrite"
     ])
       expect(rules).toContain(term);
@@ -742,18 +752,18 @@ it.each([
     locale: "zh-CN",
     delegation: "委派时把所需正文或设定附在委派说明里",
     withTools:
-      "你可以用 DeepWrite 工具读取作品并提交提案：用 call_mcp_tool 调用，ServerName 填 deepwrite_work，ToolName 填规则里列出的工具名（如 read、edit）。也可以按具体文件路径读写映射目录里的素材、技能副本（无目录浏览工具，禁止对目录调用 read_file；素材具体路径见自动加载的素材索引规则或用 read_file 读取 materials/INDEX.md）。不运行命令。完成后把结果和已提交的提案交回主智能体。",
+      "你可以用 DeepWrite 工具读取作品并提交提案：用 call_mcp_tool 调用，ServerName 填 deepwrite_work，ToolName 填规则里列出的工具名（如 read、edit）。也可以按具体文件路径读写映射目录里的素材、技能副本（无目录浏览工具，禁止对目录调用 read_file；素材具体路径见自动加载的素材索引规则或用 read_file 读取 素材/INDEX.md）。不运行命令。完成后把结果和已提交的提案交回主智能体。",
     withoutTools:
-      "你不能访问作品文档；所需正文或设定由主智能体在委派时附上。你只能用 read_file 按具体文件路径读取映射目录里的素材、技能副本（无目录浏览工具，禁止对目录调用 read_file；素材具体路径见自动加载的素材索引规则或用 read_file 读取 materials/INDEX.md），只依据委派内容工作，把结果交回主智能体。"
+      "你不能访问作品文档；所需正文或设定由主智能体在委派时附上。你只能用 read_file 按具体文件路径读取映射目录里的素材、技能副本（无目录浏览工具，禁止对目录调用 read_file；素材具体路径见自动加载的素材索引规则或用 read_file 读取 素材/INDEX.md），只依据委派内容工作，把结果交回主智能体。"
   },
   {
     locale: "en-US",
     delegation:
       "include the needed manuscript or story notes in the delegation prompt",
     withTools:
-      "You can use the DeepWrite tools to read the work and submit proposals: call them through call_mcp_tool with ServerName deepwrite_work and the tool name from the rules (such as read or edit) as ToolName. You may also read and write material and skill copies in the mapped directory by exact file path (there is no directory-listing tool—never call read_file on a directory; check the auto-loaded material index rule or read materials/INDEX.md for exact paths). Do not run commands. When done, return your results and the proposals you submitted to the main agent.",
+      "You can use the DeepWrite tools to read the work and submit proposals: call them through call_mcp_tool with ServerName deepwrite_work and the tool name from the rules (such as read or edit) as ToolName. You may also read and write material and skill copies in the mapped directory by exact file path (there is no directory-listing tool—never call read_file on a directory; check the auto-loaded material index rule or read 素材/INDEX.md for exact paths). Do not run commands. When done, return your results and the proposals you submitted to the main agent.",
     withoutTools:
-      "You cannot access work documents; the main agent will include the needed manuscript or story notes when delegating. You may only read material and skill copies in the mapped directory with read_file by exact file path (there is no directory-listing tool—never call read_file on a directory; check the auto-loaded material index rule or read materials/INDEX.md for exact paths). Work from the delegation and return your results to the main agent."
+      "You cannot access work documents; the main agent will include the needed manuscript or story notes when delegating. You may only read material and skill copies in the mapped directory with read_file by exact file path (there is no directory-listing tool—never call read_file on a directory; check the auto-loaded material index rule or read 素材/INDEX.md for exact paths). Work from the delegation and return your results to the main agent."
   }
 ] as const)(
   "writes localized team instructions and member files ($locale)",
@@ -804,7 +814,7 @@ it.each([
       locale,
       [member, pure]
     );
-    const agentsDir = join(cwd, ".agents", "agents");
+    const agentsDir = join(cwd, ".agent", "agents");
     const agents = await readdir(agentsDir);
     expect(agents).toHaveLength(2);
     const files = await Promise.all(
@@ -828,18 +838,10 @@ it.each([
     for (const file of files)
       expect(file).not.toMatch(/mcp_deepwrite|run_command/u);
 
-    const readInstructions = () =>
-      Promise.all([
-        readFile(join(cwd, "AGENTS.md"), "utf8"),
-        readFile(join(cwd, ".agents", "rules", "deepwrite.md"), "utf8")
-      ]);
-    const [instructions, rules] = await readInstructions();
-    for (const text of [instructions, rules]) {
-      expect(text).toContain("kind=draft_section");
-      expect(text).toContain("items");
-      expect(text).toContain("delete");
-    }
-    expect(instructions).toContain(delegation);
+    const rules = await readRules(cwd);
+    expect(rules).toContain("kind=draft_section");
+    expect(rules).toContain("items");
+    expect(rules).toContain("delete");
     expect(rules).toContain(delegation);
     expect(rules).toContain(`  - ${pure.name}: `);
     expect(rules).toMatch(/不定义新的子智能体|do not define new subagents/u);
@@ -851,14 +853,10 @@ it.each([
       locale,
       []
     );
-    expect(await readdir(agentsDir)).toEqual([]);
-    expect(
-      (await readInstructions()).every(
-        (file) =>
-          !file.includes(delegation) &&
-          /按单智能体模式工作|Work as a single agent/u.test(file)
-      )
-    ).toBe(true);
+    await expect(readdir(agentsDir)).rejects.toMatchObject({ code: "ENOENT" });
+    const single = await readRules(cwd);
+    expect(single).not.toContain(delegation);
+    expect(single).toMatch(/按单智能体模式工作|Work as a single agent/u);
   }
 );
 
@@ -1107,7 +1105,7 @@ it.each([
       locale,
       [presetMember]
     );
-    const agentsDir = join(cwd, ".agents", "agents");
+    const agentsDir = join(cwd, ".agent", "agents");
     const agents = await readdir(agentsDir);
     expect(agents).toHaveLength(1);
     const memberFile = await readFile(join(agentsDir, agents[0]!), "utf8");
@@ -1126,18 +1124,12 @@ it.each([
     expect(memberFile).toContain("<推演>");
     expect(memberFile).toContain("<交付>");
 
-    const instructions = await readFile(join(cwd, "AGENTS.md"), "utf8");
-    const rules = await readFile(
-      join(cwd, ".agents", "rules", "deepwrite.md"),
-      "utf8"
-    );
-    for (const file of [instructions, rules]) {
-      expect(file).toContain(rosterFragment);
-      expect(file).toContain(delegationFragment);
-      expect(file).toContain("〈世界〉");
-      expect(file).toContain(worldHeading);
-      expect(file).toContain("〈需求〉");
-    }
+    const rules = await readRules(cwd);
+    expect(rules).toContain(rosterFragment);
+    expect(rules).toContain(delegationFragment);
+    expect(rules).toContain("〈世界〉");
+    expect(rules).toContain(worldHeading);
+    expect(rules).toContain("〈需求〉");
   }
 );
 

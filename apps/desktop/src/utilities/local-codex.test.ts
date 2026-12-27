@@ -15,12 +15,9 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { mcpText } from "./antigravity-mcp";
+import { codexRoleFile } from "./local-codex-role";
 import { inspectCodex, runCodex } from "./local-codex";
-import {
-  codexMemberToolDenial,
-  removeCodexAgentRoles,
-  writeCodexAgentRoles
-} from "./local-codex-config";
+import { codexMemberToolDenial } from "./local-codex-config";
 import { matchUniqueMemberFromPrompt } from "./local-codex-threads";
 import type { LocalSdkContext, LocalSdkRun } from "./local-agent-sdk";
 
@@ -66,6 +63,7 @@ async function run(scenario = ""): Promise<LocalSdkRun> {
     model: "model-1",
     thoughtLevel: "high",
     rules: "private rules",
+    skills: [],
     prompt: "private story",
     members: [],
     bridgeCommand: process.execPath,
@@ -81,33 +79,27 @@ async function run(scenario = ""): Promise<LocalSdkRun> {
   };
 }
 
-it("writes isolated per-run native Codex role overlays and cleans them up", async () => {
-  const roles = await writeCodexAgentRoles(ctx.tmp, [
-    {
-      nativeName: "story_design",
-      description: '剧情"设计"专家',
-      prompt: "读取相关阶段。\n返回完整方案。",
-      tools: "full"
-    }
-  ]);
-  expect(roles.directory).toBeTruthy();
-  const rolePath = roles.overrides["agents.story_design.config_file"];
-  expect(typeof rolePath).toBe("string");
-  expect(roles.overrides["agents.story_design.description"]).toBe(
-    '剧情"设计"专家'
-  );
-  const role = await readFile(String(rolePath), "utf8");
+it("writes a native Codex subagent file", () => {
+  const role = codexRoleFile({
+    nativeName: "story_design",
+    description: '剧情"设计"专家',
+    prompt: "读取相关阶段。\n返回完整方案。",
+    tools: "full"
+  });
+  expect(role).toContain('name = "story_design"\n');
+  expect(role).toContain('description = "剧情\\"设计\\"专家"\n');
   expect(role).toContain(
     'developer_instructions = "You are a DeepWrite team member.'
   );
-  expect(await readdir(codexHome)).toEqual([]);
-  await removeCodexAgentRoles(roles.directory);
-  expect(await readdir(ctx.tmp)).not.toContain(
-    roles.directory!.split(/[\\/]/u).at(-1)
-  );
-  const empty = await writeCodexAgentRoles(ctx.tmp, []);
-  expect(empty).toEqual({ overrides: {} });
+  expect(role).toContain("读取相关阶段。\\n返回完整方案。");
 });
+
+it.each(["rules-missing", "project-extra"])(
+  "does not start when the book's folder is not what DeepWrite wrote (%s)",
+  async (scenario) => {
+    await expect(runCodex(await run(scenario))).rejects.toThrow();
+  }
+);
 
 it("limits each member's DeepWrite tools by tier and gives unidentified callers read access only", () => {
   const member = (tools: LocalSdkRun["members"][number]["tools"]) => ({
@@ -428,7 +420,7 @@ it("does not accept the reply a member gave before a follow-up as its delivery",
   ]);
 });
 
-it("isolates per-run Codex role configs across concurrent works without touching CODEX_HOME/agents", async () => {
+it("runs two works at once and leaves CODEX_HOME/agents and the temp folders alone", async () => {
   const { mkdir } = await import("node:fs/promises");
   const userAgentsDir = join(codexHome, "agents");
   await mkdir(userAgentsDir, { recursive: true });
@@ -448,8 +440,8 @@ it("isolates per-run Codex role configs across concurrent works without touching
     mkdir(tmpB, { recursive: true })
   ]);
 
-  const baseA = await run("concurrent-roles");
-  const baseB = await run("concurrent-roles");
+  const baseA = await run();
+  const baseB = await run();
   const runA: LocalSdkRun = {
     ...baseA,
     cwd: workA,
@@ -479,16 +471,6 @@ it("isolates per-run Codex role configs across concurrent works without touching
 
   await Promise.all([runCodex(runA), runCodex(runB)]);
 
-  const observedA = JSON.parse(
-    await readFile(join(workA, "observed-roles.json"), "utf8")
-  );
-  const observedB = JSON.parse(
-    await readFile(join(workB, "observed-roles.json"), "utf8")
-  );
-  expect(observedA.observed.role_work_a).toContain("仅属于作品A的提示词");
-  expect(observedA.observed.role_work_b).toBeUndefined();
-  expect(observedB.observed.role_work_b).toContain("仅属于作品B的提示词");
-  expect(observedB.observed.role_work_a).toBeUndefined();
   expect(await readdir(userAgentsDir)).toEqual(["user_custom.toml"]);
   expect(await readdir(tmpA)).toEqual([]);
   expect(await readdir(tmpB)).toEqual([]);
@@ -522,16 +504,6 @@ it("matches unambiguous Chinese #mention without colliding with shorter role nam
   expect(
     matchUniqueMemberFromPrompt("#正文 和 #掌世者·正文 一起写", members)
   ).toBeUndefined();
-  await expect(
-    writeCodexAgentRoles(ctx.tmp, [
-      {
-        nativeName: "enabled",
-        description: "Reserved",
-        prompt: "bad",
-        tools: "none"
-      }
-    ])
-  ).rejects.toThrow("Invalid Codex agent role name.");
 });
 
 it("refreshes a changed account, pages visible models and returns only masked metadata", async () => {

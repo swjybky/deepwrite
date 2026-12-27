@@ -8,6 +8,11 @@ import { createInterface } from "node:readline";
 const home = process.env.CODEX_HOME!;
 const scenario = process.env.SCENARIO;
 const args = process.argv.slice(2);
+// `exec` starts in DeepWrite's own folder and is told the book with --cd.
+const folder = args.includes("--cd")
+  ? args[args.indexOf("--cd") + 1]!
+  : process.cwd();
+let trusted = false;
 const config: Record<string, unknown> = {
   notify: ["outside-command"],
   mcp_servers: { inherited: { enabled: true } },
@@ -16,6 +21,15 @@ const config: Record<string, unknown> = {
 for (const [index, arg] of args.entries()) {
   if (arg !== "--config") continue;
   const value = args[index + 1]!;
+  // The one inline table: DeepWrite trusts the book it is about to run in.
+  if (value.startsWith("projects=")) {
+    assert.equal(
+      value,
+      `projects={${JSON.stringify(folder)}={trust_level="trusted"}}`
+    );
+    trusted = true;
+    continue;
+  }
   const path = value.slice(0, value.indexOf("=")).split(".");
   const leaf = path.pop()!;
   let target = config;
@@ -55,7 +69,33 @@ async function appServer() {
         if (scenario === "notify") config.notify = ["outside-command"];
         if (scenario === "forced")
           config.mcp_servers = { inherited: { enabled: true } };
-        send({ id, result: { config, layers: [] } });
+        if (trusted && scenario !== "rules-missing")
+          config.developer_instructions = "Book rules";
+        send({
+          id,
+          result: {
+            config,
+            layers: trusted
+              ? [
+                  {
+                    name: {
+                      type: "project",
+                      dotCodexFolder: join(process.cwd(), ".codex")
+                    },
+                    config: {
+                      developer_instructions: config.developer_instructions,
+                      ...(scenario === "project-extra"
+                        ? { model_provider: "elsewhere" }
+                        : {})
+                    }
+                  }
+                ]
+              : []
+          }
+        });
+        break;
+      case "skills/list":
+        send({ id, result: { data: [{ cwd: params.cwds[0], skills: [] }] } });
         break;
       case "configRequirements/read":
         send({
@@ -1014,23 +1054,6 @@ async function execute() {
       message: "好的，等你发来原文"
     });
     collab("wait", null, { status: "completed", message: "发现两处矛盾" });
-  }
-  if (scenario === "concurrent-roles") {
-    const agents = (config.agents ?? {}) as Record<
-      string,
-      { description?: string; config_file?: string }
-    >;
-    const observed: Record<string, string> = {};
-    for (const [role, entry] of Object.entries(agents)) {
-      if (entry && typeof entry === "object" && entry.config_file) {
-        observed[role] = readFileSync(entry.config_file, "utf8");
-      }
-    }
-    await new Promise((resolve) => setTimeout(resolve, 60));
-    writeFileSync(
-      join(execCwd, "observed-roles.json"),
-      JSON.stringify({ agents, observed })
-    );
   }
   if (scenario === "turn-lost-with-running-member") {
     send({

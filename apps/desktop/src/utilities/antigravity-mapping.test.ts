@@ -10,13 +10,13 @@ import {
 } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import {
-  ANTIGRAVITY_MATERIAL_INDEX_PATH,
   ANTIGRAVITY_MATERIAL_RULE_PATH,
   prepareAntigravityDirectories,
   prepareAntigravityMapping,
   readMappingFiles,
   resolveAntigravityWorkspaceRoot
 } from "./antigravity-mapping";
+import { MATERIAL_INDEX_PATH } from "./work-mapping-layout";
 import { LongWorkspaceService } from "./long-workspace-service";
 import {
   antigravityMappingChanges,
@@ -82,7 +82,7 @@ describe("Antigravity Core mapping", () => {
       }));
       const { cwd, subagents, activePaths } = await prepareAntigravityMapping(
         profile,
-        { ...input, members },
+        { ...input, agent: "pi", members },
         store,
         unusedLong
       );
@@ -93,12 +93,15 @@ describe("Antigravity Core mapping", () => {
         packages: [{ source: "npm:pi-subagents" }],
         subagents: { disableBuiltins: true }
       });
-      expect(activePaths.some((path) => path.startsWith(".pi/"))).toBe(false);
+      expect(activePaths.toSorted()).toEqual([
+        ".pi/skills/正文技能/SKILL.md",
+        "素材/人物素材/守夜人.md"
+      ]);
       const roles = join(dir, "agents");
       expect(await readdir(roles)).toHaveLength(3);
       for (const [index, role] of subagents!.entries()) {
         const file = await readFile(
-          join(roles, role.nativeName + ".md"),
+          join(roles, members[index]!.name + ".md"),
           "utf8"
         );
         expect(file).toContain("name: " + role.nativeName + "\n");
@@ -123,18 +126,23 @@ describe("Antigravity Core mapping", () => {
       }
       await prepareAntigravityMapping(
         profile,
-        { ...input, members: [] },
+        { ...input, agent: "pi", members: [] },
         store,
         unusedLong
       );
-      expect(await readdir(roles)).toEqual([]);
+      await expect(readdir(roles)).rejects.toMatchObject({ code: "ENOENT" });
       expect(await readdir(dir)).toContain("settings.json");
       await rm(dir, { recursive: true });
       const foreign = join(root, "other");
       await mkdir(foreign);
       await symlink(foreign, dir, "junction");
       await expect(
-        prepareAntigravityMapping(profile, input, store, unusedLong)
+        prepareAntigravityMapping(
+          profile,
+          { ...input, agent: "pi" },
+          store,
+          unusedLong
+        )
       ).rejects.toThrow();
       expect(await readdir(foreign)).toEqual([]);
     } finally {
@@ -161,15 +169,6 @@ describe("Antigravity Core mapping", () => {
       expect(files.some((file) => file.includes("保持短句和悬念。"))).toBe(
         true
       );
-      expect(files.some((file) => file.includes("graph_propose_network"))).toBe(
-        true
-      );
-      expect(files.some((file) => file.includes("graph_propose_map"))).toBe(
-        true
-      );
-      expect(
-        files.some((file) => file.includes("builtin:refine-manuscript"))
-      ).toBe(true);
       expect(
         files.some(
           (file) =>
@@ -205,9 +204,21 @@ describe("Antigravity Core mapping", () => {
         store,
         unusedLong
       );
-      expect(await readFile(join(cwd, material.path), "utf8")).toBe(
-        "Edited mapping copy"
-      );
+      // The unsaved change is kept where no agent loads it.
+      expect(await readdir(cwd)).not.toContain("素材");
+      expect(
+        await antigravityMappingChanges(
+          join(root, "profile"),
+          input.workId,
+          store,
+          unusedLong
+        )
+      ).toEqual([
+        expect.objectContaining({
+          path: ".deepwrite/pending/素材/人物素材/守夜人.md",
+          title: "守夜人"
+        })
+      ]);
       expect((await fileContents(cwd)).join("\n")).not.toMatch(
         /保持短句和悬念|Check continuity/u
       );
@@ -440,7 +451,7 @@ describe("Antigravity Core mapping", () => {
           store,
           unusedLong
         );
-      await expect(apply("materials/x/../../outside.md")).rejects.toThrow();
+      await expect(apply("素材/x/../../outside.md")).rejects.toThrow();
       await expect(apply("C:\\outside.md")).rejects.toThrow();
       const outside = join(root, "outside.md");
       await writeFile(outside, "untouched");
@@ -516,18 +527,16 @@ describe("Antigravity Core mapping", () => {
         );
       const a = await prepare(first.book.id, members);
       const b = await prepare(second.book.id, []);
-      expect(a.cwd).toBe(join(root, "antigravity", "works", first.book.id));
+      expect(a.cwd).toBe(join(root, "antigravity", "works", "First fixture"));
       expect(new Set([a.cwd, b.cwd, short.cwd]).size).toBe(3);
       expect((await readdir(a.cwd)).sort()).toEqual([
-        ".agents",
+        ".agent",
         ".deepwrite",
-        ".pi",
-        "AGENTS.md",
-        "materials"
+        "素材"
       ]);
       const files = await fileContents(a.cwd);
       expect(files).toContain("守夜人从不在白天出现。");
-      const agents = join(a.cwd, ".agents", "agents");
+      const agents = join(a.cwd, ".agent", "agents");
       const definitions = await Promise.all(
         (await readdir(agents)).map((name) =>
           readFile(join(agents, name), "utf8")
@@ -542,10 +551,10 @@ describe("Antigravity Core mapping", () => {
       expect(writer).toContain("inheritMcp: true");
       expect(reviewer).not.toContain("inheritMcp");
       expect(reviewer).toContain("tools: [read_file]");
-      expect(await readFile(join(a.cwd, "AGENTS.md"), "utf8")).toContain(
-        `"Chapter Writer": ${writer.match(/^name: (.+)$/mu)![1]}`
-      );
-      expect(await readdir(b.cwd)).not.toContain("materials");
+      expect(
+        (await fileContents(join(a.cwd, ".agent", "rules"))).join()
+      ).toContain(`"Chapter Writer": ${writer.match(/^name: (.+)$/mu)![1]}`);
+      expect(await readdir(b.cwd)).not.toContain("素材");
       expect(await readFile(bodyPath, "utf8")).toBe("Unmapped synthetic prose");
 
       const manifest = await readMappingFiles(
@@ -569,7 +578,7 @@ describe("Antigravity Core mapping", () => {
       ]);
 
       await prepare(first.book.id, []);
-      expect(await readdir(agents)).toEqual([]);
+      await expect(readdir(agents)).rejects.toMatchObject({ code: "ENOENT" });
       expect(await readFile(join(a.cwd, material.path), "utf8")).toBe(
         "Edited long copy"
       );
@@ -696,8 +705,9 @@ describe("Antigravity Core mapping", () => {
         store,
         unusedLong
       );
-      const agentsDir = join(cwd, ".agents", "agents");
+      const agentsDir = join(cwd, ".agent", "agents");
       const [fileName] = await readdir(agentsDir);
+      expect(fileName).toBe("World Keeper.md");
       const content = await readFile(join(agentsDir, fileName!), "utf8");
       expect(content).toContain("\ntools: []\n");
       expect(content).not.toContain("inheritMcp");
@@ -707,7 +717,7 @@ describe("Antigravity Core mapping", () => {
         {
           id: "preset-1",
           name: "World Keeper",
-          nativeName: fileName!.replace(/\.md$/u, "")
+          nativeName: content.match(/^name: (.+)$/mu)![1]
         }
       ]);
     } finally {
@@ -715,7 +725,7 @@ describe("Antigravity Core mapping", () => {
     }
   });
 
-  it("generates always-on material rules and a read-only materials/INDEX.md with exact paths, and cleans up when unbound", async () => {
+  it("generates always-on material rules and a read-only 素材/INDEX.md with exact paths, and cleans up when unbound", async () => {
     const root = await makeTemporaryRoot("dw-ag-map-index-");
     try {
       const store = new FolderCatalogStore({ userDataPath: root });
@@ -732,7 +742,7 @@ describe("Antigravity Core mapping", () => {
       );
       const material = manifest.find(({ kind }) => kind === "material")!;
       const indexEntry = manifest.find(
-        ({ path }) => path === ANTIGRAVITY_MATERIAL_INDEX_PATH
+        ({ path }) => path === MATERIAL_INDEX_PATH
       );
       const ruleEntry = manifest.find(
         ({ path }) => path === ANTIGRAVITY_MATERIAL_RULE_PATH
@@ -749,11 +759,11 @@ describe("Antigravity Core mapping", () => {
       expect(ruleContent).toContain("守夜人");
       expect(ruleContent).toContain(`\`${material.path}\``);
       expect(ruleContent).toContain("守夜人从不在白天出现。");
-      expect(ruleContent).toContain(ANTIGRAVITY_MATERIAL_INDEX_PATH);
-      expect(ruleContent).toContain("never call `read_file` on `materials`");
+      expect(ruleContent).toContain(MATERIAL_INDEX_PATH);
+      expect(ruleContent).toContain("never call `read_file` on `素材`");
 
       const indexContent = await readFile(
-        join(cwd, ANTIGRAVITY_MATERIAL_INDEX_PATH),
+        join(cwd, MATERIAL_INDEX_PATH),
         "utf8"
       );
       expect(indexContent).toContain("Total bound material entries: 1");
@@ -769,9 +779,9 @@ describe("Antigravity Core mapping", () => {
         linkedMaterialIdsByKind: { character: [] }
       });
       await prepareAntigravityMapping(root, input, store, unusedLong);
-      await expect(
-        lstat(join(cwd, ANTIGRAVITY_MATERIAL_INDEX_PATH))
-      ).rejects.toMatchObject({ code: "ENOENT" });
+      await expect(lstat(join(cwd, MATERIAL_INDEX_PATH))).rejects.toMatchObject(
+        { code: "ENOENT" }
+      );
       const emptyRule = await readFile(
         join(cwd, ANTIGRAVITY_MATERIAL_RULE_PATH),
         "utf8"
@@ -783,7 +793,7 @@ describe("Antigravity Core mapping", () => {
     }
   });
 
-  it("caps inline material rules under 10 KB for large libraries while keeping materials/INDEX.md complete", async () => {
+  it("caps inline material rules under 10 KB for large libraries while keeping 素材/INDEX.md complete", async () => {
     const root = await makeTemporaryRoot("dw-ag-map-large-index-");
     try {
       const source = catalogFixture();
@@ -810,10 +820,10 @@ describe("Antigravity Core mapping", () => {
         10_000
       );
       expect(ruleContent).toContain("more material entries omitted here");
-      expect(ruleContent).toContain(ANTIGRAVITY_MATERIAL_INDEX_PATH);
+      expect(ruleContent).toContain(MATERIAL_INDEX_PATH);
 
       const indexContent = await readFile(
-        join(cwd, ANTIGRAVITY_MATERIAL_INDEX_PATH),
+        join(cwd, MATERIAL_INDEX_PATH),
         "utf8"
       );
       expect(indexContent).toContain("Total bound material entries: 150");
@@ -847,7 +857,7 @@ describe("Antigravity Core mapping", () => {
         store,
         unusedLong
       );
-      expect(cwd).toBe(join(dirs.workspaceRoot, "works", input.workId));
+      expect(cwd).toBe(join(dirs.workspaceRoot, "works", "雨夜／来信"));
 
       const manifest = await readMappingFiles(
         join(cwd, ".deepwrite", "manifest.json"),
@@ -914,29 +924,25 @@ describe("Antigravity Core mapping", () => {
         store,
         unusedLong
       );
-      const agentsDir = join(cwd, ".agents", "agents");
-      const files = await readdir(agentsDir);
-      const proFile = files.find((name) => name.startsWith("deep-planner-"))!;
-      const inheritFile = files.find((name) =>
-        name.startsWith("default-helper-")
-      )!;
-      expect(await readFile(join(agentsDir, proFile), "utf8")).toContain(
-        "\nmodel: pro\n"
-      );
-      expect(await readFile(join(agentsDir, inheritFile), "utf8")).toContain(
-        "\nmodel: inherit\n"
-      );
+      const agentsDir = join(cwd, ".agent", "agents");
+      const read = (name: string) =>
+        readFile(join(agentsDir, `${name}.md`), "utf8");
+      const pro = await read("Deep Planner");
+      const inherit = await read("Default Helper");
+      const nativeName = (file: string) => file.match(/^name: (.+)$/mu)![1];
+      expect(pro).toContain("\nmodel: pro\n");
+      expect(inherit).toContain("\nmodel: inherit\n");
       expect(subagents).toEqual([
         {
           id: "member-pro",
           name: "Deep Planner",
-          nativeName: proFile.replace(/\.md$/u, ""),
+          nativeName: nativeName(pro),
           modelTier: "pro"
         },
         {
           id: "member-inherit",
           name: "Default Helper",
-          nativeName: inheritFile.replace(/\.md$/u, "")
+          nativeName: nativeName(inherit)
         }
       ]);
     } finally {

@@ -71,6 +71,7 @@ async function fixture(scenario = ""): Promise<LocalSdkRun> {
     piSubagentsPath: "only-mapped-subagents",
     members: scenario === "team" ? [reviewer] : [],
     rules: "Use the writing tools.",
+    skills: [],
     prompt: "/quit\n#审阅助手 请复核",
     tools: ["read", "edit", "graph_propose_map"].map((name) => ({
       name,
