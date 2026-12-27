@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { EnvelopeBaseSchema } from "./envelope";
 
+export const SiteModelExecutionModeSchema = z.enum(["http", "official_agent"]);
+
 export const SiteOfficialQuotaSchema = z.object({
   queriedAt: z.string().datetime(),
   remaining: z.number().nonnegative().nullable(),

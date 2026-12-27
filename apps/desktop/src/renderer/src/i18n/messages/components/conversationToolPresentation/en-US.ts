@@ -8,6 +8,7 @@ export default {
   processed: "Processed",
   connectingToAntigravityWaitedValueS:
     "Connecting to Antigravity · Waited {arg0}s",
+  connectingToSiteAgent: "Connecting to the agent · Waited {arg0}s",
   connectingToCloudAntigravityWaitedValueS:
     "Connecting to Cloud Antigravity · Waited {arg0}s",
   modelQueuedWaitedValueS: "Model queued · Waited {arg0}s",

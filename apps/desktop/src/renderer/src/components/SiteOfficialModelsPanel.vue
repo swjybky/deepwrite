@@ -436,7 +436,11 @@ function quotaSummary(): string {
           <div class="site-model-details">
             <div class="site-model-title-row">
               <strong :title="model.label">{{ model.label }}</strong>
-              <span class="site-model-available">{{ t("available") }}</span>
+              <span class="site-model-available">{{
+                model.executionMode === "official_agent"
+                  ? t("agentTab")
+                  : t("available")
+              }}</span>
               <span
                 v-if="model.description?.trim()"
                 class="site-model-description"
@@ -446,9 +450,27 @@ function quotaSummary(): string {
               </span>
             </div>
             <small>
-              {{ model.provider }} · {{ model.modelId }} · {{ model.api }}
+              {{ model.provider }} · {{ model.modelId
+              }}{{
+                model.executionMode === "official_agent"
+                  ? ""
+                  : ` · ${model.api}`
+              }}
             </small>
-            <small>
+            <small
+              v-if="model.executionMode === 'official_agent'"
+              class="site-agent-rates"
+            >
+              {{
+                t("agentRates", {
+                  input: formatPrice(model.input),
+                  output: formatPrice(model.output),
+                  read: formatPrice(model.cache),
+                  write: formatPrice(model.cacheWrite)
+                })
+              }}
+            </small>
+            <small v-else>
               {{
                 t("inputOutputCachePerMillionTokensMessage", {
                   arg0: formatPrice(model.input) ?? "",
@@ -458,12 +480,14 @@ function quotaSummary(): string {
               }}
             </small>
             <ModelTestStatusNote
+              v-if="model.executionMode !== 'official_agent'"
               :entry="modelTestEntry(model.id)"
               :current-signature="modelTestConfigSignature(model)"
             />
           </div>
           <div class="site-model-actions">
             <button
+              v-if="model.executionMode !== 'official_agent'"
               class="site-model-test"
               type="button"
               :disabled="
@@ -477,7 +501,10 @@ function quotaSummary(): string {
               }}
             </button>
             <button
-              v-if="isModelTesting(model.id)"
+              v-if="
+                model.executionMode !== 'official_agent' &&
+                isModelTesting(model.id)
+              "
               class="site-model-test"
               type="button"
               :disabled="controlsBusy || isModelCancelling(model.id)"

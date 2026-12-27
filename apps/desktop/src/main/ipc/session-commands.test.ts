@@ -283,6 +283,34 @@ function teamFixture(
   return { ...fixture, prompt, resolveWebSearch };
 }
 
+describe("site agent admission", () => {
+  it.each([
+    {},
+    {
+      workspaceContext: { shortWorkspace: shortWorkspace() },
+      virtualDirectoryBookId: shortWorkspace().id
+    }
+  ])(
+    "rejects unsupported workspaces before requesting any ticket",
+    async (payload) => {
+      const { ctx, prompt, resolveModel } = promptFixture();
+      const model = {
+        ...(await resolveModel()),
+        executionMode: "official_agent",
+        apiKey: ""
+      };
+      resolveModel.mockResolvedValue(model);
+      await expect(
+        handleSessionCommands(ctx, prompt(payload))
+      ).resolves.toMatchObject({
+        status: "rejected",
+        error: { code: "official_agent.work_required" }
+      });
+      expect(ctx.supervisor.requestCommand).not.toHaveBeenCalled();
+    }
+  );
+});
+
 describe("virtual directory writing turns", () => {
   it("retains writing and material access without shared management privileges", async () => {
     const workspace = shortWorkspace();
@@ -572,7 +600,7 @@ it.each(["wemedia", "academic"] as const)(
           prompt({ agentTeamMode: "normal", workspaceContext, ...session })
         )
       ).resolves.toMatchObject({ status: "accepted" });
-      expect(resolveModel).toHaveBeenCalledWith(session.modelId);
+      expect(resolveModel).toHaveBeenCalledWith(session.modelId, "session");
       expect(internalPayload()).toMatchObject({
         thinkingLevel: session.thinkingLevel ?? "off"
       });

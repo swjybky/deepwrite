@@ -120,6 +120,10 @@
   white-space: nowrap;
 }
 
+.site-model-details .site-agent-rates {
+  white-space: normal;
+}
+
 .site-model-logo {
   display: grid;
   place-items: center;

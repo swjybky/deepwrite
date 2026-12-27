@@ -158,9 +158,6 @@ const officialAgentErrorActionLabel = computed(() => {
   if (officialAgentErrorAction.value === "transfer") {
     return officialAgentT("openQuotaTransfer");
   }
-  if (officialAgentErrorAction.value === "projects") {
-    return officialAgentT("openProjectsCleanup");
-  }
   if (officialAgentErrorAction.value === "agent_settings") {
     return officialAgentT("goToOfficialSiteAgent");
   }

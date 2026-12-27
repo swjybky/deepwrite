@@ -50,6 +50,8 @@ export default {
   valueModels: "{arg0} 个模型",
   awaitingConfiguration: "暂无模型",
   available: "可用",
+  agentRates:
+    "输入 {input} / 输出 {output} / 缓存读取 {read} / 写入 {write}（每百万 Token）",
   input: "输入",
   output: "/ 输出",
   cache: "/ 缓存",

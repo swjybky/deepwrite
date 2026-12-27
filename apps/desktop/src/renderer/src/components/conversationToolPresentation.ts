@@ -343,6 +343,11 @@ export function processingLabel(
     message.connecting &&
     !hasFirstModelOutput(message)
   ) {
+    if (
+      message.runtime?.provider === "official-agent" &&
+      message.runtime.configId
+    )
+      return t("connectingToSiteAgent", { arg0: seconds });
     return t(
       message.runtime?.provider === "official-agent"
         ? "connectingToCloudAntigravityWaitedValueS"

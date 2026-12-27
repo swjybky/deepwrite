@@ -430,12 +430,17 @@ export function handleEvent(
     return;
   }
   if (
+    event.payload.details?.billingMode === "site_cny" ||
+    event.payload.code === "official_agent.site_insufficient_balance" ||
+    event.payload.code === "official_agent.all_projects_busy" ||
+    event.payload.code === "official_agent.project_limit_exceeded"
+  ) {
+    ctx.officialAgentErrorAction.value = null;
+  } else if (
     event.payload.code === "official_agent.insufficient_balance" ||
     event.payload.code === "official_agent.quota_exceeded"
   ) {
     ctx.officialAgentErrorAction.value = "transfer";
-  } else if (event.payload.code === "official_agent.project_limit_exceeded") {
-    ctx.officialAgentErrorAction.value = "projects";
   } else if (event.payload.code.startsWith("official_agent.")) {
     ctx.officialAgentErrorAction.value = "agent_settings";
   } else {

@@ -50,6 +50,8 @@ export default {
   valueModels: "{arg0} models",
   awaitingConfiguration: "No models",
   available: "Available",
+  agentRates:
+    "Input {input} / Output {output} / Cache read {read} / Write {write} (per million tokens)",
   input: "Input",
   output: "/ Output",
   cache: "/ Cache",

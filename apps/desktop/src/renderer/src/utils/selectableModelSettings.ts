@@ -37,6 +37,7 @@ export function extrasModelChoices(
   const available = models.filter(
     (model) =>
       model.enabled !== false &&
+      model.executionMode !== "official_agent" &&
       isTextGenerationModel(model) &&
       isNonChatExtrasModelAllowed(model)
   );

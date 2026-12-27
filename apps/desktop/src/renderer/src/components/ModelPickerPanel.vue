@@ -30,6 +30,9 @@ import { scrollSelectedIntoView } from "../utils/scrollSelectedIntoView";
 import AppIcon from "./AppIcon.vue";
 import ModelProviderIcon from "./ModelProviderIcon.vue";
 import { modelPickerT as t } from "./modelPickerLabels";
+import { createScopedTranslator } from "../i18n";
+
+const modelT = createScopedTranslator("workspace.conversationModelOptions");
 
 const CATEGORY_FAVORITES = "__favorites__";
 const CATEGORY_ALL = "__all__";
@@ -40,6 +43,7 @@ interface NormalizedModelOption {
   label: string;
   provider?: string;
   modelId?: string;
+  siteAgentPrice?: string;
   disabled?: boolean;
   group: { key: string; label: string };
 }
@@ -125,6 +129,9 @@ const normalizedOptions = computed<NormalizedModelOption[]>(() =>
       label: option.label,
       ...(provider ? { provider } : {}),
       ...(modelId ? { modelId } : {}),
+      ...("siteAgentPrice" in option && option.siteAgentPrice
+        ? { siteAgentPrice: option.siteAgentPrice }
+        : {}),
       ...(option.disabled ? { disabled: true } : {}),
       group: option.group ?? { key: "default", label: t("model") }
     };
@@ -957,7 +964,11 @@ onBeforeUnmount(() => {
                 :data-model-value="option.value"
                 :aria-selected="option.value === selectedModelId"
                 :disabled="option.disabled"
-                :title="option.label"
+                :title="
+                  option.siteAgentPrice && option.disabled
+                    ? modelT('workRequired')
+                    : option.label
+                "
                 @click="selectModelOption(option)"
                 @mouseenter="highlightedId = option.value"
               >
@@ -979,7 +990,25 @@ onBeforeUnmount(() => {
                   :label="option.label"
                   :size="14"
                 />
-                <span class="model-picker-option-label">{{
+                <span
+                  v-if="option.siteAgentPrice"
+                  class="model-picker-site-agent"
+                >
+                  <span class="model-picker-site-agent-name">
+                    <span class="model-picker-option-label">{{
+                      option.label
+                    }}</span>
+                    <span class="model-picker-native-label">{{
+                      modelT("siteAgent")
+                    }}</span>
+                  </span>
+                  <small>{{
+                    option.disabled
+                      ? modelT("workRequired")
+                      : option.siteAgentPrice
+                  }}</small>
+                </span>
+                <span v-else class="model-picker-option-label">{{
                   option.label
                 }}</span>
                 <AppIcon

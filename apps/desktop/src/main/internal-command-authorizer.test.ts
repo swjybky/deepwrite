@@ -99,6 +99,45 @@ function acceptedRun(
 }
 
 describe("Main internal command authorizer", () => {
+  it("binds site model routing to the accepted prompt, work, public model, session and account", () => {
+    const siteAgent = {
+      workId: BOOK_ID,
+      publicModelId: "site-writer",
+      scope: { credentialGeneration: "gen", tenantId: "fixture" }
+    };
+    const runs = acceptedRun({ siteAgent });
+    const authorize = (
+      changes: object = {},
+      parentRequestId = PROMPT_REQUEST_ID
+    ) =>
+      authorizeMainInternalCommand(
+        authorizationContext(
+          CommandEnvelopeSchema.parse(
+            createEnvelope(
+              "officialAgent.issueSiteModelSession",
+              {
+                ...siteAgent,
+                dwSessionId: SESSION_ID,
+                excludeHostIds: ["a"],
+                ...changes
+              },
+              { id: "issue", context: { runId: RUN_ID } }
+            )
+          ),
+          { parentRequestId }
+        ),
+        runs
+      );
+    expect(authorize()).toEqual({ authorized: true });
+    for (const change of [
+      { workId: "short:other" },
+      { dwSessionId: "other" },
+      { publicModelId: "other" },
+      { scope: { ...siteAgent.scope, credentialGeneration: "other" } }
+    ])
+      expect(authorize(change)).toMatchObject({ authorized: false });
+    expect(authorize({}, "other")).toMatchObject({ authorized: false });
+  });
   it("allows fresh proxy resolution only over the Agent-to-Main internal bridge", () => {
     const command = CommandEnvelopeSchema.parse(
       createEnvelope(

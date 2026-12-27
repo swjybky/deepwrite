@@ -211,9 +211,10 @@ export class ModelConfigStore {
   }
 
   async resolve(
-    modelId?: string
+    modelId?: string,
+    purpose?: "session"
   ): Promise<AgentProviderRuntimeConfig | undefined> {
-    return resolveSavedModel(await this.readSnapshot(), modelId);
+    return resolveSavedModel(await this.readSnapshot(), modelId, purpose);
   }
 
   async resolveDraft(

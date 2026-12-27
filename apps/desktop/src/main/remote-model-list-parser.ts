@@ -26,6 +26,7 @@ function remoteCandidate(record: Record<string, unknown>, id: string) {
     description: record.description,
     provider: record.provider,
     api: record.api,
+    executionMode: recordValue(record, "execution_mode", "executionMode"),
     requestModelId: recordValue(record, "requestModelId", "request_model_id"),
     supportsDeveloperRole: recordValue(
       record,
@@ -71,7 +72,8 @@ function remoteCandidate(record: Record<string, unknown>, id: string) {
     discount: record.discount,
     input: record.input,
     output: record.output,
-    cache: record.cache
+    cache: record.cache,
+    cacheWrite: recordValue(record, "cacheWrite", "cache_write")
   };
 }
 

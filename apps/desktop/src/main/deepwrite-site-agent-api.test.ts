@@ -6,6 +6,7 @@ import {
   deleteSiteAgentHostProject,
   fetchSiteAgentOverview,
   issueSiteAgentSessionToken,
+  issueSiteModelSession,
   listSiteAgentHostProjects,
   listSiteAgentTransfers,
   setSiteAgentPreferredHost,
@@ -31,6 +32,91 @@ describe("deepwrite-site-agent-api", () => {
     expect(deepWriteSiteAgentBaseUrl("https://api.deepwrite.test/v1/")).toBe(
       "https://api.deepwrite.test/v1/site/agent"
     );
+  });
+
+  it("issues uncached, model-bound CNY tickets with affinity and cumulative host exclusions", async () => {
+    const input = {
+      publicModelId: "site:writer/4",
+      workId: "short:abc",
+      dwSessionId: "sess-1",
+      excludeHostIds: ["a", "b"]
+    };
+    const data = {
+      host_id: "c",
+      host_name: "C",
+      ws_url: "wss://relay.example.test/v1/site/agent/hosts/c/ws",
+      token: "dwgt_v1.fixture.signature",
+      expires_at: new Date(Date.now() + 900000).toISOString(),
+      public_model_id: input.publicModelId,
+      upstream_model_id: "locked-4",
+      has_fallback_hosts: false,
+      routing_reason: "affinity_work",
+      max_tenant_concurrent_runs: 2,
+      queue_timeout_seconds: 300
+    };
+    const fetcher = vi.fn<SiteAgentFetcher>(async (url, init) => {
+      expect(url).toBe(
+        `${BASE_URL}/v1/site/models/site%3Awriter%2F4/agent-session`
+      );
+      expect(init?.method).toBe("POST");
+      expect(new Headers(init?.headers).get("authorization")).toBe(
+        "Bearer fixture-key"
+      );
+      expect(JSON.parse(String(init?.body))).toEqual({
+        work_id: input.workId,
+        dw_session_id: input.dwSessionId,
+        exclude_host_ids: ["a", "b"]
+      });
+      return jsonResponse({ data });
+    });
+    const issue = () =>
+      issueSiteModelSession("fixture-key", input, {
+        baseUrl: BASE_URL,
+        fetcher
+      });
+    await expect(issue()).resolves.toMatchObject({
+      hostId: "c",
+      wsUrl: data.ws_url,
+      publicModelId: input.publicModelId,
+      upstreamModelId: "locked-4",
+      hasFallbackHosts: false,
+      queueTimeoutSeconds: 300
+    });
+    for (const change of [
+      { public_model_id: "wrong" },
+      { host_id: "a" },
+      { upstream_model_id: "" },
+      { ws_url: "ws://untrusted.test/request" },
+      { ws_url: "not a url" }
+    ]) {
+      fetcher.mockResolvedValueOnce(
+        jsonResponse({ data: { ...data, ...change } })
+      );
+      await expect(issue()).rejects.toMatchObject({
+        code: "session_token_failed"
+      });
+    }
+    fetcher.mockResolvedValueOnce(
+      jsonResponse(
+        {
+          error: { code: "site_insufficient_balance", message: "Transfer USD" }
+        },
+        402
+      )
+    );
+    await expect(issue()).rejects.toMatchObject({
+      code: "site_insufficient_balance",
+      message: expect.stringContaining("人民币")
+    });
+    fetcher.mockClear();
+    await expect(
+      issueSiteModelSession(
+        "fixture-key",
+        { ...input, workId: "../../work" },
+        { baseUrl: BASE_URL, fetcher }
+      )
+    ).rejects.toThrow();
+    expect(fetcher).not.toHaveBeenCalled();
   });
 
   it("keeps the ticket deadline active while reading response data", async () => {

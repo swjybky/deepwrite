@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { SiteModelExecutionModeSchema } from "./site-official-models";
 
 export const BUILT_IN_REASONING_LEVELS = [
   "minimal",
@@ -133,6 +134,7 @@ const ModelIdentitySchema = z
     /** Optional override for provider-facing tool schema complexity. */
     toolSchemaProfile: ToolSchemaProfileSchema.optional(),
     api: ModelApiSchema,
+    executionMode: SiteModelExecutionModeSchema.optional(),
     baseUrl: z.union([z.literal(""), z.url().max(2_000)]),
     reasoning: z.boolean(),
     defaultThinkingLevel: ThinkingLevelSchema,
@@ -159,7 +161,8 @@ const ModelIdentitySchema = z
     /** Official output price in CNY per million tokens. */
     output: z.number().finite().nonnegative().optional(),
     /** Official cache price in CNY per million tokens. */
-    cache: z.number().finite().nonnegative().optional()
+    cache: z.number().finite().nonnegative().optional(),
+    cacheWrite: z.number().finite().nonnegative().optional()
   })
   .superRefine((value, context) => {
     if (!value.reasoning && value.defaultThinkingLevel !== "off") {

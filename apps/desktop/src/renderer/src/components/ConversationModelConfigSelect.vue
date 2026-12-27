@@ -180,6 +180,13 @@ const selectedOption = computed(() =>
     (option) => String(option.value) === displayedModelId.value
   )
 );
+const selectedSiteAgent = computed(() =>
+  Boolean(
+    selectedOption.value &&
+    "siteAgentPrice" in selectedOption.value &&
+    selectedOption.value.siteAgentPrice
+  )
+);
 const selectedProvider = computed(() => {
   const option = selectedOption.value;
   return option && "provider" in option && typeof option.provider === "string"
@@ -583,7 +590,9 @@ defineExpose({ openMenu, closeMenu, trigger, open });
             :web-search-enabled="webSearchEnabled"
             :web-search-available="webSearchAvailable"
             :web-search-disabled-reason="webSearchDisabledReason"
-            :hides-web-search="activeExternal || hidesWebSearch"
+            :hides-web-search="
+              activeExternal || selectedSiteAgent || hidesWebSearch
+            "
             :responding="responding"
             :placeholder="placeholder"
             @select-model="handleSelectModel"

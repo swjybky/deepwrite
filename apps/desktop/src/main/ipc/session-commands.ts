@@ -30,6 +30,7 @@ import { resolveModelRunSettings } from "../model-run-settings";
 import { createUsageRunContext } from "../usage-observation";
 import { usageModuleForPrompt } from "../usage-module";
 import { nativeLocale } from "../native-i18n";
+import { siteAgentMessages } from "../../localization/site-agent";
 import { safeErrorDetails } from "./errors";
 import type { IpcCommandContext } from "./command-types";
 import { handleSessionRunControlCommands } from "./session-run-control-commands";
@@ -62,13 +63,13 @@ export async function handleSessionCommands(
 
   if (command.type === "session.prompt") {
     const {
-      externalAgent,
+      externalAgent: requestedAgent,
       virtualDirectoryBookId,
       workspaceContext: workspace
     } = command.payload;
     if (
       virtualDirectoryBookId &&
-      (externalAgent ||
+      (requestedAgent ||
         resolveWorkspaceManagementScope(workspace)?.bookId !==
           virtualDirectoryBookId)
     )
@@ -77,9 +78,9 @@ export async function handleSessionCommands(
         "agent.invalid_workspace",
         "Gemini APP 书籍同步只能启动映射书籍的内置写作智能体。"
       );
-    const host =
-      externalAgent &&
-      externalAgentHosts[externalAgent.provider](ctx, externalAgent);
+    let host =
+      requestedAgent &&
+      externalAgentHosts[requestedAgent.provider](ctx, requestedAgent);
     if (host) {
       try {
         host.requireEnabled();
@@ -88,7 +89,7 @@ export async function handleSessionCommands(
       }
     }
     const mappedWorkId =
-      externalAgent && externalAgent.provider !== "official-agent"
+      requestedAgent && requestedAgent.provider !== "official-agent"
         ? (workspace?.shortWorkspace?.id ??
           workspace?.scriptWorkspace?.id ??
           workspace?.wemediaWorkspace?.id ??
@@ -119,6 +120,43 @@ export async function handleSessionCommands(
     let keepOwnership = false;
     let endExternalAgentStart: (() => void) | undefined;
     try {
+      const configured = requestedAgent
+        ? undefined
+        : await ctx
+            .requireModelConfigStore()
+            .resolve(command.payload.modelId, "session");
+      const siteAgent = configured?.executionMode === "official_agent";
+      const runtimeConfig = siteAgent ? undefined : configured;
+      let externalAgent = requestedAgent;
+      if (siteAgent) {
+        if (
+          virtualDirectoryBookId ||
+          !(
+            workspace?.longWorkspace ||
+            workspace?.shortWorkspace ||
+            workspace?.scriptWorkspace ||
+            workspace?.wemediaWorkspace
+          )
+        ) {
+          return rejectedResult(
+            command.id,
+            "official_agent.work_required",
+            siteAgentMessages[nativeLocale()].work_required
+          );
+        }
+        const { thinkingLevel } = resolveModelRunSettings(
+          configured,
+          command.payload
+        );
+        externalAgent = {
+          provider: "official-agent",
+          model: configured.modelId,
+          ...(thinkingLevel && thinkingLevel !== "off"
+            ? { thoughtLevel: thinkingLevel }
+            : {})
+        };
+        host = externalAgentHosts["official-agent"](ctx, externalAgent, true);
+      }
       const starting = await host?.beginRun();
       endExternalAgentStart = starting?.release;
       const promptLocale = nativeLocale();
@@ -159,9 +197,6 @@ export async function handleSessionCommands(
         mysteryWorkspace && requireMysteryStore
           ? await requireMysteryStore().resolve(mysteryWorkspace.activeAgentId)
           : undefined;
-      const runtimeConfig = externalAgent
-        ? undefined
-        : await ctx.requireModelConfigStore().resolve(command.payload.modelId);
       const {
         subagentDefinitions,
         subagentRuntimeConfigs,
@@ -338,8 +373,11 @@ export async function handleSessionCommands(
           "agent.prompt",
           {
             ...promptPayload,
+            ...(siteAgent ? { modelId: configured.id } : {}),
             promptLocale,
-            ...(externalAgentRuntime ? { externalAgentRuntime } : {}),
+            ...(externalAgentRuntime
+              ? { externalAgent, externalAgentRuntime }
+              : {}),
             ...(libraryManagement ? { libraryManagement } : {}),
             ...(teamManagement ? { teamManagement } : {}),
             ...(presetManagement ? { presetManagement } : {}),
@@ -455,6 +493,16 @@ export async function handleSessionCommands(
                     }
                   : {}),
             promptRequestId: internalCommand.id,
+            ...(externalAgentRuntime?.provider === "official-agent" &&
+            externalAgentRuntime.siteModel
+              ? {
+                  siteAgent: {
+                    workId: externalAgentRuntime.workId,
+                    publicModelId: externalAgentRuntime.siteModel.publicModelId,
+                    scope: externalAgentRuntime.scope
+                  }
+                }
+              : {}),
             ...(externalAgentRuntime?.provider === "codex" ||
             externalAgentRuntime?.provider === "claude-code" ||
             externalAgentRuntime?.provider === "pi"

@@ -14,6 +14,7 @@ export interface ListRemoteModelsInput {
   apiKey: string;
   provider: string;
   allowUnauthenticated?: boolean;
+  includeAgentModels?: boolean;
 }
 
 type RemoteModelsFetcher = (
@@ -75,12 +76,15 @@ export function resolveRemoteModelsUrl(input: ListRemoteModelsInput): string {
       ? `${normalized}/models`
       : `${normalized}/v1/models`;
   }
-  return `${normalized}/models`;
+  return `${normalized}/models${input.includeAgentModels ? "?include_agent_models=1" : ""}`;
 }
 
 function buildHeaders(input: ListRemoteModelsInput): Headers {
   const headers = new Headers({
     Accept: "application/json",
+    ...(input.includeAgentModels
+      ? { "X-DeepWrite-Capabilities": "official-agent-models" }
+      : {}),
     ...createOpenCodeRequestHeaders(input)()
   });
   const apiKey = input.apiKey.trim();

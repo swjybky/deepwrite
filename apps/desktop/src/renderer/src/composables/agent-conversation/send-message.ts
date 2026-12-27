@@ -46,6 +46,7 @@ import {
 } from "./pending-review";
 
 const t = createScopedTranslator("workspace.sendMessage");
+const modelT = createScopedTranslator("workspace.conversationModelOptions");
 
 type SendMessageContext = Pick<
   AgentConversationContext,
@@ -265,6 +266,12 @@ export async function sendMessage(
   if (!resolvedContext) return;
   const { contextSnapshot } = resolvedContext;
   const externalAgent = ctx.externalAgent.value;
+  const selectedModelId = ctx.selectedModelId.value;
+  const selectedModel = ctx.configuredModels.value.find(
+    (model) => model.id === selectedModelId
+  );
+  const siteAgent =
+    !externalAgent && selectedModel?.executionMode === "official_agent";
   const supportsExternalAgent = Boolean(
     !requestChatTask &&
     (contextSnapshot?.shortWorkspace ||
@@ -272,6 +279,10 @@ export async function sendMessage(
       contextSnapshot?.wemediaWorkspace ||
       contextSnapshot?.longWorkspace)
   );
+  if (siteAgent && (!supportsExternalAgent || virtualDirectoryBookId)) {
+    ctx.conversationError.value = modelT("workRequired");
+    return;
+  }
   if (externalAgent && !supportsExternalAgent) {
     ctx.conversationError.value = antigravityT(
       externalAgent.provider === "official-agent"
@@ -307,13 +318,20 @@ export async function sendMessage(
       : {}),
     status: "completed"
   };
-  const pendingRuntime = externalAgent
+  const pendingRuntime = siteAgent
     ? {
-        provider: externalAgent.provider,
-        model: externalAgent.model,
-        mode: "provider" as const
+        provider: "official-agent",
+        model: selectedModel.modelId,
+        mode: "provider" as const,
+        configId: selectedModel.id
       }
-    : undefined;
+    : externalAgent
+      ? {
+          provider: externalAgent.provider,
+          model: externalAgent.model,
+          mode: "provider" as const
+        }
+      : undefined;
   let pendingAssistantId: string | undefined;
   if (preparedRewrite) {
     ctx.runPersistenceBatch(() => {
@@ -366,12 +384,10 @@ export async function sendMessage(
       }
     }
     ctx.unconfirmedUserMessageId = undefined;
-    const selectedModel = ctx.configuredModels.value.find(
-      (model) => model.id === ctx.selectedModelId.value
-    );
-    const compaction = externalAgent
-      ? undefined
-      : pendingContextCompaction(sendSessionId);
+    const compaction =
+      externalAgent || siteAgent
+        ? undefined
+        : pendingContextCompaction(sendSessionId);
     const turn = {
       sessionId: sendSessionId,
       message: content,
@@ -385,13 +401,11 @@ export async function sendMessage(
       model: externalAgent
         ? {}
         : {
-            ...(ctx.selectedModelId.value
-              ? { modelId: ctx.selectedModelId.value }
-              : {}),
+            ...(selectedModelId ? { modelId: selectedModelId } : {}),
             ...(ctx.thinkingLevel.value === "off"
               ? {
                   thinkingLevel: "off" as const,
-                  ...(selectedModel
+                  ...(selectedModel && !siteAgent
                     ? { temperature: ctx.temperature.value }
                     : {})
                 }
@@ -417,7 +431,9 @@ export async function sendMessage(
                 : {}),
               ...(externalAgent
                 ? { externalAgent: { ...externalAgent } }
-                : workspaceWebSearchPromptFields(ctx.webSearchEnabled.value)),
+                : siteAgent
+                  ? {}
+                  : workspaceWebSearchPromptFields(ctx.webSearchEnabled.value)),
               ...(contextSnapshot ? { workspaceContext: contextSnapshot } : {})
             }
           }
@@ -511,7 +527,7 @@ export async function sendMessage(
       !ctx.draft.value &&
       (ctx.unconfirmedUserMessageId === userMessage.id ||
         (!preparedRewrite &&
-          externalAgent &&
+          (externalAgent || siteAgent) &&
           (rejectionCode?.startsWith("local_agent.") ||
             rejectionCode === "agent.work_busy" ||
             rejectionCode === "antigravity.disabled" ||
@@ -520,7 +536,8 @@ export async function sendMessage(
       ctx.unconfirmedUserMessageId = userMessage.id;
       ctx.draft.value = content;
     }
-    if (rejectionCode?.startsWith("official_agent.")) {
+    const officialRejection = rejectionCode?.startsWith("official_agent.");
+    if (externalAgent?.provider === "official-agent" && officialRejection) {
       ctx.officialAgentErrorAction.value = "agent_settings";
     }
     const failureHeadline = t(
@@ -534,11 +551,14 @@ export async function sendMessage(
       rejectionCode === "ipc.agent_command_failed"
         ? getErrorDetail(error)
         : undefined;
-    const messageText = rejectionCode?.startsWith("antigravity.")
-      ? antigravityErrorText(error)
-      : rejectionDetail
-        ? `${failureHeadline} ${rejectionDetail}`
-        : formatError(error, failureHeadline);
+    const messageText =
+      !externalAgent && officialRejection
+        ? (getErrorDetail(error) ?? failureHeadline)
+        : rejectionCode?.startsWith("antigravity.")
+          ? antigravityErrorText(error)
+          : rejectionDetail
+            ? `${failureHeadline} ${rejectionDetail}`
+            : formatError(error, failureHeadline);
     const observedRunId = ctx.observedRunByAttempt.get(attemptId);
     if (observedRunId) {
       ctx.markRunError(

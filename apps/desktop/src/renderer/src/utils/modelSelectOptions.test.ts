@@ -2,6 +2,23 @@ import { describe, expect, it } from "vitest";
 import { buildModelSelectOptions } from "./modelSelectOptions";
 
 describe("buildModelSelectOptions", () => {
+  it("keeps site agents in the CNY group and restricts them to work sessions", () => {
+    const model = {
+      id: "deepwrite-site-official-writer",
+      modelId: "writer",
+      provider: "deepwrite-site",
+      label: "Writer",
+      executionMode: "official_agent" as const,
+      input: 0,
+      output: 3.25
+    };
+    expect(buildModelSelectOptions([model])[0]?.disabled).toBe(true);
+    expect(buildModelSelectOptions([model], true)[0]).toMatchObject({
+      group: { key: "official" },
+      disabled: false,
+      siteAgentPrice: expect.stringMatching(/¥0 .*¥3\.25/)
+    });
+  });
   it("groups official, custom providers, and free models while forwarding provider and modelId", () => {
     const options = buildModelSelectOptions([
       {

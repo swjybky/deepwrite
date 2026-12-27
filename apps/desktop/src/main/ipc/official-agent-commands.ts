@@ -13,6 +13,7 @@ import {
   OFFICIAL_AGENT_HANDSHAKE_BUDGET_MS,
   OFFICIAL_AGENT_TEST_TIMEOUT_MS,
   OfficialAgentSyncWorkResultSchema,
+  SiteModelRouteSchema,
   SystemEventEnvelopeSchema,
   createEnvelope,
   scriptScreenplayFormatRequirements,
@@ -24,6 +25,8 @@ import {
   type OfficialAgentCredentialScope,
   type OfficialAgentMappingBundle,
   type OfficialAgentSessionToken,
+  type SiteModelSessionInput,
+  type SiteModelSessionToken,
   type OfficialAgentSyncWorkResult,
   type PresetManagementRuntimeContext,
   type PromptLocale,
@@ -47,6 +50,7 @@ import {
   OfficialAgentSessionTokenCache,
   deleteSiteAgentHostProject,
   fetchSiteAgentOverview,
+  issueSiteModelSession,
   listSiteAgentHostProjects,
   listSiteAgentTransfers,
   setSiteAgentPreferredHost,
@@ -55,6 +59,7 @@ import {
 } from "../deepwrite-site-agent-api";
 import type { LongAgentConfigStore } from "../long-agent-config-store";
 import { nativeLocale } from "../native-i18n";
+import { siteAgentMessages } from "../../localization/site-agent";
 import {
   OfficialAgentConfigError,
   type OfficialAgentStore
@@ -141,12 +146,16 @@ export function rejectedOfficialAgentCommand(
 
 export async function disconnectOfficialAgent(
   request: AntigravityUtilityRequest,
-  warn?: (message: string, error?: unknown) => void
+  warn?: (message: string, error?: unknown) => void,
+  walletOnly = false
 ): Promise<void> {
   try {
     await request(
       "agent",
-      officialAgentInternalCommand("agent.official_agent_disconnect", {}),
+      officialAgentInternalCommand(
+        "agent.official_agent_disconnect",
+        walletOnly ? { walletOnly } : {}
+      ),
       10_000
     );
   } catch (error) {
@@ -202,6 +211,83 @@ export function assertOfficialAgentScope(
     (selectedHostId && selectedHostId !== state.selectedHostId)
   )
     throw accountChanged();
+}
+
+// Check that ticket metadata matches the route, even without a wallet overview.
+// These claims are only hints: the gateway authenticates them before CAS.
+function ticketTenant(ticket: SiteModelSessionToken): string {
+  try {
+    const [prefix, payload, signature, extra] = ticket.token.split(".");
+    if (prefix === "dwgt_v1" && payload && signature && extra === undefined) {
+      const claims = JSON.parse(
+        Buffer.from(payload, "base64url").toString()
+      ) as Record<string, unknown>;
+      if (
+        typeof claims.tenant_id === "string" &&
+        claims.tenant_id.trim() &&
+        claims.billing_mode === "site_cny" &&
+        claims.host_id === ticket.hostId &&
+        claims.public_model_id === ticket.publicModelId &&
+        claims.upstream_model_id === ticket.upstreamModelId &&
+        typeof claims.site_model_id === "string" &&
+        claims.site_model_id.trim() &&
+        typeof claims.source_id === "string" &&
+        claims.source_id.trim()
+      )
+        return claims.tenant_id;
+    }
+  } catch {
+    /* Do not expose credentials in a parser error. */
+  }
+  throw new OfficialAgentConfigError(
+    "session_token_failed",
+    siteAgentMessages[nativeLocale()].session_token_failed
+  );
+}
+
+export async function resolveSiteModelSession(
+  ctx: Pick<
+    OfficialAgentCommandContext,
+    "store" | "tokenCache" | "resolveSiteApiKey" | "fetch" | "siteApiBaseUrl"
+  >,
+  input: SiteModelSessionInput,
+  expected?: OfficialAgentCredentialScope,
+  bindWork = true
+): Promise<SiteModelSessionToken & { scope: OfficialAgentCredentialScope }> {
+  const generation =
+    expected?.credentialGeneration ?? ctx.tokenCache.credentialGeneration;
+  const key = await requireSiteApiKey(ctx);
+  if (
+    generation !== ctx.tokenCache.credentialGeneration ||
+    generation !== ctx.tokenCache.bindCredential(key)
+  )
+    throw accountChanged();
+  const ticket = await issueSiteModelSession(key, input, {
+    fetcher: ctx.fetch,
+    baseUrl: ctx.siteApiBaseUrl
+  });
+  const tenantId = ticketTenant(ticket);
+  const assertCurrent = () => {
+    const state = ctx.store.getStateSync();
+    if (
+      !state.hasSiteApiKey ||
+      generation !== ctx.tokenCache.credentialGeneration ||
+      (expected && tenantId !== expected.tenantId) ||
+      (state.tenantId && state.tenantId !== tenantId)
+    )
+      throw accountChanged();
+  };
+  assertCurrent();
+  if (bindWork) {
+    await ctx.store.recordWorkHostBinding(
+      input.workId,
+      ticket.hostId,
+      assertCurrent,
+      { publicModelId: ticket.publicModelId, dwSessionId: input.dwSessionId }
+    );
+    assertCurrent();
+  }
+  return { ...ticket, scope: { credentialGeneration: generation, tenantId } };
 }
 
 export async function resolveOfficialAgentSessionTicket(
@@ -694,8 +780,8 @@ export async function handleOfficialAgentCommands(
         });
         if (current.selectedHostId && current.selectedHostId !== hostId) {
           ctx.debouncedSync?.cancel();
-          ctx.tokenCache.invalidate();
-          await disconnectOfficialAgent(ctx.request, ctx.warn);
+          ctx.tokenCache.clearHostTickets();
+          await disconnectOfficialAgent(ctx.request, ctx.warn, true);
         }
         const nextState = await ctx.store.selectHost(hostId);
         return accepted(nextState);
@@ -894,20 +980,31 @@ export async function handleOfficialAgentCommands(
         );
         if (parsed.ackEntries.length > 0 || parsed.discardPaths.length > 0) {
           const state = await ctx.store.getState();
+          const binding = state.workHostBindings[command.payload.workId];
           const boundHostId =
-            state.workHostBindings[command.payload.workId]?.hostId ??
-            state.selectedHostId ??
-            undefined;
+            binding?.hostId ?? state.selectedHostId ?? undefined;
           if (boundHostId) {
             try {
-              const ticket = await resolveOfficialAgentSessionTicket(ctx, {
-                hostId: boundHostId
-              });
+              const ticket = binding?.siteModel
+                ? await resolveSiteModelSession(
+                    ctx,
+                    { ...binding.siteModel, workId: command.payload.workId },
+                    undefined,
+                    false
+                  )
+                : await resolveOfficialAgentSessionTicket(ctx, {
+                    hostId: boundHostId
+                  });
+              // A newly routed host cannot acknowledge another node's dirty files.
+              if (ticket.hostId !== boundHostId) throw accountChanged();
               const ackResult = await ctx.request(
                 "agent",
                 officialAgentInternalCommand(
                   "agent.official_agent_writeback_ack",
                   {
+                    ...("publicModelId" in ticket
+                      ? { siteModel: SiteModelRouteSchema.parse(ticket) }
+                      : {}),
                     scope: ticket.scope,
                     hostId: ticket.hostId,
                     wsUrl: ticket.wsUrl,
@@ -953,6 +1050,13 @@ export async function handleOfficialAgentCommands(
         return accepted(parsed.results);
       }
 
+      case "officialAgent.issueSiteModelSession":
+        // Only the internal bridge may issue a ticket for an accepted Agent run.
+        return rejectedResult(
+          command.id,
+          "official_agent.untrusted_frame",
+          "Internal agent command only."
+        );
       case "officialAgent.refreshSessionToken": {
         const ticket = await resolveOfficialAgentSessionTicket(ctx, {
           hostId: command.payload.hostId,

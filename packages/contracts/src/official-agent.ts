@@ -248,7 +248,55 @@ export type OfficialAgentSessionToken = z.infer<
   typeof OfficialAgentSessionTokenSchema
 >;
 
+const SiteModelIdSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(240)
+  .refine((id) => id !== "." && id !== "..");
+const SiteModelAffinitySchema = z.object({
+  publicModelId: SiteModelIdSchema,
+  dwSessionId: z.string().trim().min(1).max(200).optional()
+});
+export const SiteModelSessionInputSchema = SiteModelAffinitySchema.extend({
+  workId: z
+    .string()
+    .regex(/^[a-zA-Z0-9._:@-]{1,180}$/)
+    .refine((id) => id !== "." && !id.includes("..")),
+  excludeHostIds: z.array(z.string().trim().min(1).max(120)).max(2).optional()
+});
+export type SiteModelSessionInput = z.infer<typeof SiteModelSessionInputSchema>;
+
+export const SiteModelRouteSchema = z.object({
+  publicModelId: SiteModelIdSchema,
+  upstreamModelId: z.string().trim().min(1).max(240),
+  hasFallbackHosts: z.boolean()
+});
+export const SiteModelSessionTokenSchema = OfficialAgentSessionTokenSchema.omit(
+  {
+    maxProjectsPerUser: true
+  }
+).extend({
+  ...SiteModelRouteSchema.shape,
+  routingReason: z.string().min(1),
+  expiresAt: z.string().datetime({ offset: true }),
+  wsUrl: z.url().refine((value) => {
+    if (!URL.canParse(value)) return false;
+    const url = new URL(value);
+    return (
+      !url.username &&
+      !url.password &&
+      !url.hash &&
+      (url.protocol === "wss:" ||
+        (url.protocol === "ws:" &&
+          ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)))
+    );
+  })
+});
+export type SiteModelSessionToken = z.infer<typeof SiteModelSessionTokenSchema>;
+
 export const OfficialAgentWorkHostBindingSchema = z.object({
+  siteModel: SiteModelAffinitySchema.optional(),
   hostId: z.string().min(1),
   boundAt: z.string().min(1)
 });
@@ -346,6 +394,7 @@ export type OfficialAgentCredentialScope = z.infer<
 export const OfficialAgentRuntimeSchema =
   AntigravityMappedWorkInputSchema.extend({
     provider: z.literal("official-agent"),
+    siteModel: SiteModelRouteSchema.optional(),
     scope: OfficialAgentCredentialScopeSchema,
     hostId: z.string().min(1),
     hostName: z.string().min(1),
@@ -505,6 +554,13 @@ export const OfficialAgentCommandSchemas = [
     payload: AntigravityWritebackInputSchema
   }),
   EnvelopeBaseSchema.extend({
+    type: z.literal("officialAgent.issueSiteModelSession"),
+    payload: SiteModelSessionInputSchema.extend({
+      renewal: z.boolean().optional(),
+      scope: OfficialAgentCredentialScopeSchema
+    })
+  }),
+  EnvelopeBaseSchema.extend({
     type: z.literal("officialAgent.refreshSessionToken"),
     payload: OfficialAgentRefreshSessionTokenInputSchema
   }),
@@ -571,6 +627,7 @@ export const OfficialAgentCommandSchemas = [
   EnvelopeBaseSchema.extend({
     type: z.literal("agent.official_agent_writeback_ack"),
     payload: z.object({
+      siteModel: SiteModelRouteSchema.optional(),
       scope: OfficialAgentCredentialScopeSchema,
       hostId: z.string().min(1),
       wsUrl: z.string().min(1),
@@ -607,7 +664,7 @@ export const OfficialAgentCommandSchemas = [
   }),
   EnvelopeBaseSchema.extend({
     type: z.literal("agent.official_agent_disconnect"),
-    payload: EmptyPayload
+    payload: z.strictObject({ walletOnly: z.boolean().optional() })
   })
 ] as const;
 

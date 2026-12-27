@@ -30,6 +30,12 @@ export type OfficialAgentErrorCode =
   | "host_disabled"
   | "host_maintenance"
   | "host_offline"
+  | "model_not_found"
+  | "model_not_agent_host"
+  | "model_pricing_unavailable"
+  | "site_insufficient_balance"
+  | "no_available_agent_host"
+  | "all_projects_busy"
   | "model_disabled"
   | "work_busy"
   | "work_required"
@@ -554,7 +560,8 @@ export class OfficialAgentStore {
   async recordWorkHostBinding(
     workId: string,
     hostId: string,
-    assertCurrent?: () => void
+    assertCurrent?: () => void,
+    siteModel?: OfficialAgentWorkHostBinding["siteModel"]
   ): Promise<OfficialAgentConfigState> {
     const trimmedWork = workId.trim();
     const trimmedHost = hostId.trim();
@@ -565,7 +572,11 @@ export class OfficialAgentStore {
       this.ensureLoadedSync();
       assertCurrent?.();
       const existing = this.disk.workHostBindings[trimmedWork];
-      if (existing?.hostId === trimmedHost) {
+      if (
+        existing?.hostId === trimmedHost &&
+        existing.siteModel?.publicModelId === siteModel?.publicModelId &&
+        existing.siteModel?.dwSessionId === siteModel?.dwSessionId
+      ) {
         return this.buildState();
       }
       const nextDisk: OfficialAgentDiskRecordV2 = {
@@ -575,6 +586,7 @@ export class OfficialAgentStore {
           ...this.disk.workHostBindings,
           [trimmedWork]: {
             hostId: trimmedHost,
+            ...(siteModel ? { siteModel } : {}),
             boundAt: nowIso()
           }
         }

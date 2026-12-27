@@ -57,8 +57,13 @@ describe("public official-site catalog through Main, preload and storage", () =>
     const store = new ModelConfigStore(root, options);
     const resolveKey = vi.spyOn(store, "resolveDraftApiKey");
     const fetcher = vi.fn(async (url: string, init?: RequestInit) => {
-      expect(url).toBe("https://gateway.example.test/api/v1/public/models");
+      expect(url).toBe(
+        "https://gateway.example.test/api/v1/public/models?include_agent_models=1"
+      );
       const headers = new Headers(init?.headers);
+      expect(headers.get("X-DeepWrite-Capabilities")).toBe(
+        "official-agent-models"
+      );
       expect(headers.has("Authorization")).toBe(false);
       expect(headers.has("x-goog-api-key")).toBe(false);
       return Response.json({
@@ -66,6 +71,8 @@ describe("public official-site catalog through Main, preload and storage", () =>
         data: [
           {
             id: "writer",
+            execution_mode: "official_agent",
+            cacheWrite: 1.35,
             sort: 0,
             api: "openai-responses",
             description: "写作模型",
@@ -108,6 +115,8 @@ describe("public official-site catalog through Main, preload and storage", () =>
     const writer = settings.models.find((model) => model.modelId === "writer")!;
     const native = settings.models.find((model) => model.modelId === "native")!;
     expect(writer).toMatchObject({
+      executionMode: "official_agent",
+      cacheWrite: 1.35,
       api: "openai-responses",
       description: "写作模型",
       input: 1.25,
@@ -181,7 +190,9 @@ describe("public official-site catalog through Main, preload and storage", () =>
     const fetcher = vi
       .fn<(input: string, init?: RequestInit) => Promise<Response>>()
       .mockImplementationOnce(async (url, init) => {
-        expect(url).toBe("https://gateway.example.test/api/v1/public/models");
+        expect(url).toBe(
+          "https://gateway.example.test/api/v1/public/models?include_agent_models=1"
+        );
         expect(init?.cache).toBe("no-store");
         expect(new Headers(init?.headers).has("Authorization")).toBe(false);
         return Response.json({

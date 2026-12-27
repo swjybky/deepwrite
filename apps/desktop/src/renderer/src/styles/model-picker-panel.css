@@ -433,6 +433,26 @@
   white-space: nowrap;
 }
 
+.model-picker-site-agent {
+  min-width: 0;
+  padding-block: 2px;
+}
+
+.model-picker-site-agent-name {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.model-picker-site-agent small {
+  display: block;
+  margin-top: 2px;
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+  font-weight: 400;
+  white-space: normal;
+}
+
 .model-picker-check {
   flex: 0 0 auto;
   color: var(--accent);

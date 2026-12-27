@@ -53,6 +53,7 @@ export interface ModelSelectOption extends PopupSelectOption {
   value: string;
   provider?: string;
   modelId?: string;
+  siteAgentPrice?: string;
   group: { key: string; label: string };
 }
 
@@ -60,8 +61,15 @@ export interface ModelSelectOption extends PopupSelectOption {
 export function buildModelSelectOptions(
   models: readonly (Pick<
     ModelConfig,
-    "id" | "label" | "provider" | "managedBy"
-  > & { modelId?: string })[]
+    | "id"
+    | "label"
+    | "provider"
+    | "managedBy"
+    | "executionMode"
+    | "input"
+    | "output"
+  > & { modelId?: string })[],
+  allowSiteAgent = false
 ): ModelSelectOption[] {
   const official: ModelSelectOption[] = [];
   const custom = new Map<string, ModelSelectOption[]>();
@@ -76,6 +84,15 @@ export function buildModelSelectOptions(
         value: model.id,
         label: model.label,
         ...metadata,
+        ...(model.executionMode === "official_agent"
+          ? {
+              siteAgentPrice: t("siteAgentPrice", {
+                input: model.input === undefined ? "--" : `¥${model.input}`,
+                output: model.output === undefined ? "--" : `¥${model.output}`
+              }),
+              disabled: !allowSiteAgent
+            }
+          : {}),
         group: { key: "official", label: t("officialSite") }
       });
     } else if (model.managedBy === "deepwrite-free") {

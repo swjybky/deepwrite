@@ -66,6 +66,7 @@ import {
   refreshOfficialAgentOverview,
   rejectedOfficialAgentCommand,
   resolveOfficialAgentSessionTicket,
+  resolveSiteModelSession,
   syncOfficialAgentWork
 } from "./ipc/official-agent-commands";
 import { handleBookTemplateCommands } from "./ipc/book-template-commands";
@@ -1476,22 +1477,32 @@ const supervisor: UtilitySupervisor = new UtilitySupervisor({
         );
       }
     }
-    if (context.message.command.type === "officialAgent.refreshSessionToken") {
+    const { command } = context.message;
+    if (
+      command.type === "officialAgent.refreshSessionToken" ||
+      command.type === "officialAgent.issueSiteModelSession"
+    ) {
       try {
-        const ticket = await resolveOfficialAgentSessionTicket(
-          {
-            store: requireOfficialAgentStore(),
-            tokenCache: officialAgentTokenCache,
-            resolveSiteApiKey: resolveSiteOfficialApiKey,
-            fetch: electronRemoteFetch,
-            siteApiBaseUrl: resolveOfficialAgentSiteApiBaseUrl()
-          },
-          {
-            hostId: context.message.command.payload.hostId,
-            scope: context.message.command.payload.scope,
-            forceRefresh: context.message.command.payload.forceRefresh ?? true
-          }
-        );
+        const ticketContext = {
+          store: requireOfficialAgentStore(),
+          tokenCache: officialAgentTokenCache,
+          resolveSiteApiKey: resolveSiteOfficialApiKey,
+          fetch: electronRemoteFetch,
+          siteApiBaseUrl: resolveOfficialAgentSiteApiBaseUrl()
+        };
+        const ticket =
+          command.type === "officialAgent.issueSiteModelSession"
+            ? await resolveSiteModelSession(
+                ticketContext,
+                command.payload,
+                command.payload.scope,
+                !command.payload.renewal
+              )
+            : await resolveOfficialAgentSessionTicket(ticketContext, {
+                hostId: command.payload.hostId,
+                scope: command.payload.scope,
+                forceRefresh: command.payload.forceRefresh ?? true
+              });
         return {
           status: "accepted",
           requestId: context.message.command.id,
@@ -3952,7 +3963,9 @@ function registerIpc(): void {
           officialAgentFetch: electronRemoteFetch,
           officialAgentSiteApiBaseUrl: resolveOfficialAgentSiteApiBaseUrl(),
           onOfficialAgentWorkPrepared: (work) =>
-            officialAgentDebouncedSync.remember(work),
+            work
+              ? officialAgentDebouncedSync.remember(work)
+              : officialAgentDebouncedSync.cancel(),
           activeRuns,
           supervisor,
           pendingUsageContexts,

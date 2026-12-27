@@ -74,13 +74,13 @@ export function useOfficialAgentPicker(
   let syncGeneration = 0;
   let lastSyncedKey: string | undefined;
 
-  async function syncWorkInBackground(force = false): Promise<void> {
+  async function syncWorkInBackground(): Promise<void> {
     const work = workId();
     const syncTarget = target();
     const hostId = state.value?.selectedHostId;
     if (!enabled.value || !work || !hostId || !api) return;
     const syncKey = JSON.stringify([work, syncTarget ?? null, hostId]);
-    if (!force && lastSyncedKey === syncKey) return;
+    if (lastSyncedKey === syncKey) return;
     const generationAtStart = ++syncGeneration;
     preparing.value = true;
     try {
@@ -107,13 +107,13 @@ export function useOfficialAgentPicker(
       () => Boolean(selection.value)
     ],
     ([isEnabled, work]) => {
-      if (!isEnabled || !work) {
+      if (!isEnabled || !work || !selection.value) {
         lastSyncedKey = undefined;
         syncGeneration += 1;
         preparing.value = false;
         return;
       }
-      void syncWorkInBackground(false);
+      void syncWorkInBackground();
     },
     { immediate: true }
   );
@@ -197,7 +197,6 @@ export function useOfficialAgentPicker(
         ? { thoughtLevel: level }
         : {})
     });
-    void syncWorkInBackground(true);
   }
 
   function selectThought(value: string): void {

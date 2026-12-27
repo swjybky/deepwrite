@@ -3,6 +3,7 @@ import type { BookIdentityRunRegistration } from "../extras/book-identity/run-re
 import type {
   CommandEnvelope,
   LibraryAgentDomain,
+  OfficialAgentCredentialScope,
   MaterialReadScope,
   LibraryManagementScope,
   UtilityInternalCommandRequestMessage
@@ -55,6 +56,7 @@ export const AGENT_CORE_QUERY_COMMANDS = [
   "longBookDecomposition.submitUnit",
   "longBookDecomposition.planTopic",
   "bookIdentity.submitRound",
+  "officialAgent.issueSiteModelSession",
   "officialAgent.refreshSessionToken",
   "agent.official_agent_resolve_proxy"
 ] as const;
@@ -68,6 +70,11 @@ const MYSTERY_QUERY_COMMAND_TYPES = new Set<string>(
 
 export interface MainInternalCommandActiveRun {
   sessionId: string;
+  siteAgent?: {
+    workId: string;
+    publicModelId: string;
+    scope: OfficialAgentCredentialScope;
+  };
   localCopies?: { workId: string; paths: readonly string[] };
   /** Resources held by a creation/library run, for external write isolation. */
   externalResourceIds?: string[];
@@ -161,6 +168,30 @@ export function authorizeMainInternalCommand(
       "main.invalid_bridge_route",
       "Only Agent-to-Core internal commands are authorized."
     );
+  }
+  if (message.command.type === "officialAgent.issueSiteModelSession") {
+    const { command } = message;
+    const run = command.context.runId
+      ? activeRuns.get(command.context.runId)
+      : undefined;
+    const { scope, workId, publicModelId, dwSessionId } = command.payload;
+    if (
+      !run?.accepted ||
+      !run.siteAgent ||
+      !run.promptRequestId ||
+      run.promptRequestId !== message.parentRequestId ||
+      run.sessionId !== dwSessionId ||
+      run.siteAgent.publicModelId !== publicModelId ||
+      run.siteAgent.workId !== workId ||
+      run.siteAgent.scope.credentialGeneration !== scope.credentialGeneration ||
+      run.siteAgent.scope.tenantId !== scope.tenantId
+    ) {
+      return denied(
+        "main.site_agent_not_authorized",
+        "Site ticket is not bound to this run."
+      );
+    }
+    return { authorized: true };
   }
   if (
     message.command.type === "officialAgent.refreshSessionToken" ||

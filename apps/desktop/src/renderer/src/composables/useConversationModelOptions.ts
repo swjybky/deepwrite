@@ -18,6 +18,8 @@ const t = createScopedTranslator("workspace.conversationModelOptions");
 
 export function useConversationModelOptions(options: {
   models: ModelConfig[];
+  agentBookId?: string | undefined;
+  agentWorkspaceType?: string | undefined;
   selectedModelId: string;
   thinkingLevel: ThinkingLevel;
   approvalMode: AgentApprovalMode;
@@ -60,9 +62,22 @@ export function useConversationModelOptions(options: {
         }))
       : fallbackThinkingOptions
   );
-  const modelOptions = computed(() => buildModelSelectOptions(options.models));
+  const modelOptions = computed(() =>
+    buildModelSelectOptions(
+      options.models,
+      Boolean(
+        options.agentBookId &&
+        ["short", "script", "wemedia", "long"].includes(
+          options.agentWorkspaceType ?? ""
+        )
+      )
+    )
+  );
   const showsTemperature = computed(
-    () => Boolean(selectedModel.value) && options.thinkingLevel === "off"
+    () =>
+      Boolean(selectedModel.value) &&
+      selectedModel.value?.executionMode !== "official_agent" &&
+      options.thinkingLevel === "off"
   );
   const temperatureOptions = computed(
     () => selectedModel.value?.temperatureOptions ?? []

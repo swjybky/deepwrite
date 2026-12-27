@@ -57,7 +57,15 @@ describe("DeepWrite site official model storage", () => {
         initial,
         plaintextKey,
         {
-          models: [{ id: "deepseek-v4-flash" }, { id: "gemini-3.7-flash" }],
+          models: [
+            { id: "deepseek-v4-flash" },
+            { id: "gemini-3.7-flash" },
+            {
+              id: "site-writer",
+              api: "openai-completions",
+              executionMode: "official_agent"
+            }
+          ],
           googleModels: [{ id: "gemini-3.7-flash" }]
         },
         "https://gateway.example.test"
@@ -75,7 +83,15 @@ describe("DeepWrite site official model storage", () => {
         })
       ])
     );
-    expect(saved.models).toHaveLength(2);
+    expect(saved.models).toHaveLength(3);
+    const site = saved.models[2]!;
+    await expect(store.resolve(site.id, "session")).resolves.toMatchObject({
+      executionMode: "official_agent",
+      apiKey: "",
+      modelId: "site-writer"
+    });
+    await expect(store.resolve(site.id)).rejects.toThrow("作品工作区");
+    await expect(store.resolveDraft(site)).rejects.toThrow("作品工作区");
     expect(saved.models[0]).not.toHaveProperty("apiKey");
     expect(saved.models[1]).not.toHaveProperty("apiKey");
     await expect(
@@ -105,7 +121,8 @@ describe("DeepWrite site official model storage", () => {
     const cleared = await store.save(
       clearDeepWriteSiteOfficialModelInput(saved)
     );
-    expect(cleared.models).toHaveLength(2);
+    expect(cleared.models).toHaveLength(3);
+    await expect(store.resolve(site.id, "session")).rejects.toThrow();
     expect(
       cleared.models.every(
         (model) => !model.hasApiKey && model.enabled === false
