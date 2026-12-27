@@ -65,7 +65,15 @@ async function load(): Promise<void> {
   }
 }
 // Signing in brings the reader's own like and rating.
-watch(() => props.session?.user?.id, load, { immediate: true });
+watch(
+  () => props.session?.user?.id,
+  (_, previous) => {
+    // Scores set before signing in stay; another account's do not.
+    if (previous) for (const { key } of WRITING_METRICS) delete draft[key];
+    void load();
+  },
+  { immediate: true }
+);
 
 function change(next: Partial<PlazaWritingSummary>): void {
   if (detail.value) detail.value = { ...detail.value, ...next };
