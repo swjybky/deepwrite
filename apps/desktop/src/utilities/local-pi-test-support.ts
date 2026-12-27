@@ -170,7 +170,15 @@ async function prompt(message: string) {
     assert(!config.includes("deepwrite_member"));
     assert(!argv.includes("only-mapped-subagents"));
   }
-  await main.call("edit", { id: "intro" });
+  // Pi's model edits only after Pi has the member's result. DeepWrite learns of
+  // it over stdout, which can arrive after this socket call on Windows.
+  const deadline = Date.now() + 5000;
+  while (
+    (await main.call("edit", { id: "intro" })).isError &&
+    scenario === "team" &&
+    Date.now() < deadline
+  )
+    await new Promise((resolve) => setTimeout(resolve, 20));
   main.close();
   const delta = "雾港\u2028来信\u2029";
   send({

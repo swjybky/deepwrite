@@ -1,5 +1,6 @@
 import {
   chmod,
+  copyFile,
   mkdir,
   mkdtemp,
   readFile,
@@ -691,7 +692,9 @@ describe("Pi CLI", () => {
       expect(await findLocalProgram("pi", root, root, [], pi)).toBe("missing");
       await rm(pi);
       // A native executable reaches the version probe, where Node's own banner is rejected.
-      await symlink(process.execPath, pi);
+      // Copied because CI images can ship a world-writable Node, which is refused.
+      await copyFile(process.execPath, pi);
+      await chmod(pi, 0o755);
       expect(await findLocalProgram("pi", root, root, [], pi)).toBe(
         "incompatible"
       );
