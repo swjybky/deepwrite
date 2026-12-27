@@ -161,6 +161,8 @@ class SyncRun {
   private announced = 0;
   private outages = 0;
   private outage: SyncTransportError | null = null;
+  /** Something could not be downloaded, so the packs kept so far are still needed. */
+  private incomplete = false;
 
   constructor(
     private readonly options: SyncServiceOptions,
@@ -215,6 +217,12 @@ class SyncRun {
         if (command.kind !== "pull") await this.dropGoneReferences(null);
       }
       await this.publish();
+      // Only a run over everything knows that no other work still waits for its packs.
+      if (
+        (command.kind === "sync" || command.kind === "pull") &&
+        !this.incomplete
+      )
+        await this.options.local.downloads.clear();
     } catch (error) {
       // What arrived before the run stopped is known; only its upload is left. Written once, not per work: the
       // sync state holds a copy of every work.
@@ -649,7 +657,8 @@ class SyncRun {
     const shared = sharedAgentItem(initial, baseline);
     const sharedBaseline = baseline && sharedAgentBaseline(baseline);
     // Content at hand would hide that the cloud copy is damaged.
-    if (!mode.repair && sharedBaseline)
+    if (mode.repair) await this.options.local.downloads.clear();
+    else if (sharedBaseline)
       await this.remote.reuseItems([sharedBaseline.item]);
     this.progress("readingChanges", key, this.titleOf(key));
     const loaded = await readSyncCandidates(
@@ -661,6 +670,8 @@ class SyncRun {
     );
     this.noteOutage(loaded.outage);
     if (loaded.issues.length) {
+      if (loaded.issues.some((issue) => !issue.remoteFault))
+        this.incomplete = true;
       if (
         mode.repair &&
         initial &&

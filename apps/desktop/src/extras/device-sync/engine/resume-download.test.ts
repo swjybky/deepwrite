@@ -127,3 +127,32 @@ test("moving to another space drops what the last one left unfinished", async ()
   await connect(phone);
   expect(downloads(phone)).toEqual([]);
 });
+
+test("overwriting the cloud notices damage behind a pack this device kept", async () => {
+  const dav = new MemoryDav();
+  const pc = device("pc", dav, [longWork()]);
+  const phone = device("phone", dav);
+  const space = await connect(pc);
+  await connect(phone, space);
+  await pc.service.run({ kind: "sync" });
+  await phone.service.run({ kind: "sync" });
+  const edited = longWork();
+  for (const path of Object.keys(edited.files))
+    if (path.endsWith("body.md")) edited.files[path] += "改";
+  pc.workspace.set(KEY, edited);
+  await pc.service.run({ kind: "sync" });
+  // Chapters both devices wrote alike are published by pointing at the packs the cloud has.
+  const own = { ...edited, files: { ...edited.files } };
+  own.files["long/chapters/chapter_7/body.md"] = "只在手机上改";
+  phone.workspace.set(KEY, own);
+  const watch = watchPacks(dav);
+  watch.limit = 5;
+  await phone.service.run({ kind: "sync" });
+  watch.limit = Infinity;
+  for (const path of watch.read) dav.files.set(path, "{}");
+  await phone.service.run({ kind: "overwrite", side: "cloud" });
+  const third = device("third", dav);
+  await connect(third, space);
+  expect((await third.service.run({ kind: "sync" })).problems).toEqual([]);
+  expect(third.workspace.get(KEY)?.files).toEqual(own.files);
+});

@@ -62,7 +62,9 @@ export function createDesktopSyncLocalStore(
     {
       read: (name) => readOptional(join(root, name)),
       write: (name, content) => writeTextFileDurable(join(root, name), content),
-      remove: (name) => rm(join(root, name), { force: true })
+      remove: (name) => rm(join(root, name), { force: true }),
+      removeFolder: (name) =>
+        rm(join(root, name), { recursive: true, force: true })
     },
     secretSealer,
     hash

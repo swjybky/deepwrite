@@ -24,6 +24,8 @@ const LOCAL_STATE = "device-sync-local.json";
 const VERSION_INDEX = "device-sync-history/index.json";
 const versionFile = (id: string) => `device-sync-history/${id}.json`;
 const spaceFile = (id: string) => `device-sync-spaces/${id}.json`;
+const DOWNLOADS = "device-sync-downloads";
+const downloadFile = (pack: string) => `${DOWNLOADS}/${pack}.json`;
 
 /** Replaced versions kept per item. */
 export const SYNC_VERSIONS_PER_ITEM = 5;
@@ -32,6 +34,14 @@ export interface SyncLocalFiles {
   read(name: string): Promise<string | null>;
   write(name: string, content: string): Promise<void>;
   remove(name: string): Promise<void>;
+  removeFolder(name: string): Promise<void>;
+}
+
+/** Packs an unfinished download already brought, by content hash. Best effort: a missing one is fetched again. */
+export interface SyncKeptDownloads {
+  read(pack: string): Promise<string | null>;
+  keep(pack: string, text: string): Promise<void>;
+  clear(): Promise<void>;
 }
 
 const parkedSpaceSchema = z
@@ -91,6 +101,12 @@ export class SyncLocalStore {
   private stateCache: SyncLocalState | null = null;
   private versionCache: SyncVersion[] | null = null;
   private queue: Promise<unknown> = Promise.resolve();
+  readonly downloads: SyncKeptDownloads = {
+    read: (pack) => this.files.read(downloadFile(pack)).catch(() => null),
+    keep: (pack, text) =>
+      this.files.write(downloadFile(pack), text).catch(() => undefined),
+    clear: () => this.files.removeFolder(DOWNLOADS).catch(() => undefined)
+  };
 
   constructor(
     private readonly files: SyncLocalFiles,

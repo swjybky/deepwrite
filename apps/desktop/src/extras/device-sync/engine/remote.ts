@@ -12,6 +12,7 @@ import {
   type SyncCommit,
   type SyncFileRef,
   type SyncItem,
+  type SyncKeptDownloads,
   type SyncRemotePort,
   type SyncRevision,
   type SyncRuntime,
@@ -35,9 +36,10 @@ export class SyncRemote implements SyncRemotePort {
   constructor(
     private readonly transport: SyncTransport,
     private readonly runtime: SyncRuntime,
-    private readonly signal?: AbortSignal
+    private readonly signal?: AbortSignal,
+    downloads?: SyncKeptDownloads
   ) {
-    this.contents = new SyncContentStore(transport, runtime, signal);
+    this.contents = new SyncContentStore(transport, runtime, signal, downloads);
   }
 
   async spaces(): Promise<SyncSpace[]> {
@@ -236,7 +238,11 @@ export class SyncRemote implements SyncRemotePort {
     this.fileProgress?.(0, entries.length);
     for (const [path, ref] of entries) {
       await syncWorkCheckpoint(completed + 1, this.signal);
-      files[path] = await this.readContent(spaceId, ref);
+      files[path] = await this.contents.read(
+        spaceId,
+        ref,
+        revision.kind !== "model-config"
+      );
       completed++;
       this.fileProgress?.(completed, entries.length);
     }

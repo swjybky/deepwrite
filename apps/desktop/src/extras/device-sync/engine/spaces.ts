@@ -42,6 +42,7 @@ export async function moveToSpace(
     await options.metadata.write(next);
     return next;
   }
+  await local.downloads.clear();
   if (metadata.config?.spaceId)
     await local.park(metadata, options.runtime.now());
   const parked = config.spaceId ? await local.parkedSpace(id) : null;

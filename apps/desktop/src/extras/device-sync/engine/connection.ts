@@ -110,7 +110,8 @@ export async function connectedSyncRemote(
   return new SyncRemote(
     options.transport(config, credential, { patient: extra?.patient }),
     options.runtime,
-    signal
+    signal,
+    options.local.downloads
   );
 }
 export async function connectSync(

@@ -4,6 +4,7 @@ import {
   syncPackSchema,
   type SyncFileRef,
   type SyncItem,
+  type SyncKeptDownloads,
   type SyncRevision,
   type SyncRuntime,
   type SyncTransport
@@ -32,7 +33,8 @@ export class SyncContentStore {
   constructor(
     private readonly transport: SyncTransport,
     private readonly runtime: SyncRuntime,
-    private readonly signal?: AbortSignal
+    private readonly signal?: AbortSignal,
+    private readonly downloads?: SyncKeptDownloads
   ) {}
 
   async reuse(items: (SyncItem | null)[]): Promise<void> {
@@ -44,11 +46,12 @@ export class SyncContentStore {
       }
   }
 
-  async read(spaceId: string, ref: SyncFileRef): Promise<string> {
+  /** `keep` lets a later run continue from here; never for content that holds an API key. */
+  async read(spaceId: string, ref: SyncFileRef, keep = false): Promise<string> {
     if (this.signal?.aborted) throw new Error("同步已取消。");
     const cached = this.contents.get(ref.hash);
     if (cached !== undefined) return cached;
-    const pack = await this.pack(spaceId, ref.pack);
+    const pack = await this.pack(spaceId, ref.pack, keep);
     const content = pack[ref.hash];
     if (content === undefined || this.runtime.hash(content) !== ref.hash)
       throw new SyncContentIntegrityError("同步文件校验失败。");
@@ -74,16 +77,22 @@ export class SyncContentStore {
 
   private async pack(
     spaceId: string,
-    id: string
+    id: string,
+    keep = false
   ): Promise<Record<string, string>> {
     let pack = this.packs.get(id);
     if (!pack) {
-      const text = await this.transport.get(
-        `spaces/${spaceId}/objects/${id.slice(0, 2)}/${id}.json`,
-        this.signal
-      );
-      if (!text || this.runtime.hash(text) !== id)
+      const kept = keep ? await this.downloads?.read(id) : null;
+      const usable = kept && this.runtime.hash(kept) === id;
+      const text = usable
+        ? kept
+        : await this.transport.get(
+            `spaces/${spaceId}/objects/${id.slice(0, 2)}/${id}.json`,
+            this.signal
+          );
+      if (!text || (!usable && this.runtime.hash(text) !== id))
         throw new SyncContentIntegrityError("同步内容不完整或校验失败。");
+      if (keep && !usable) await this.downloads?.keep(id, text);
       try {
         pack = syncPackSchema.parse(JSON.parse(text)).files;
       } catch (cause) {
