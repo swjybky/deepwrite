@@ -29,6 +29,8 @@ export default {
   entryCount: "{count} 条技能",
   memberCount: "{count} 项内容",
   signIn: "登录",
+  signInRequired: "请先登录账号",
+  signInDescription: "登录后即可浏览、安装和发布资源广场的内容。",
   account: "账号 {name}",
   signOut: "退出登录",
   signedOut: "已退出登录",

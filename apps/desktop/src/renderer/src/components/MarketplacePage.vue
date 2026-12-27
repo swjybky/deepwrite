@@ -36,7 +36,11 @@ const account = usePlazaAccount({
   onSessionChange: (session) => emit("sessionChange", session)
 });
 watch(() => props.initialSession, account.follow);
-onMounted(account.restore);
+const restoring = ref(true);
+onMounted(async () => {
+  await account.restore();
+  restoring.value = false;
+});
 
 const dwPresetEnabled = useDwPresetEnabled();
 const kinds = computed(() =>
@@ -46,6 +50,10 @@ const kinds = computed(() =>
 const zone = ref<Zone>("plaza");
 /** Kept mounted once opened, so a draft survives a look at the plaza. */
 const publishOpened = ref(false);
+/** Every zone needs an account. A draft stays mounted if the sign-in expires. */
+const shownZone = computed<Zone>(() =>
+  account.signedIn ? zone.value : "plaza"
+);
 const publishZone = ref<InstanceType<typeof PublishZone>>();
 function openZone(next: Zone, kind?: PlazaKind): void {
   if (next === "plaza") {
@@ -73,7 +81,7 @@ function moveZone(event: KeyboardEvent): void {
   if (!next) return;
   event.preventDefault();
   openZone(next);
-  document.getElementById(`marketplace-tab-${zone.value}`)?.focus();
+  document.getElementById(`marketplace-tab-${shownZone.value}`)?.focus();
 }
 async function signOut(): Promise<void> {
   if (!(await account.logout())) return;
@@ -92,9 +100,9 @@ async function signOut(): Promise<void> {
           :key="item"
           type="button"
           role="tab"
-          :aria-selected="zone === item"
+          :aria-selected="shownZone === item"
           :aria-controls="`marketplace-panel-${item}`"
-          :tabindex="zone === item ? 0 : -1"
+          :tabindex="shownZone === item ? 0 : -1"
           @click="openZone(item)"
         >
           {{ t(item) }}
@@ -112,7 +120,7 @@ async function signOut(): Promise<void> {
     <p v-if="!available" class="unavailable">{{ t("unavailable") }}</p>
     <template v-else>
       <div
-        v-show="zone === 'plaza'"
+        v-show="shownZone === 'plaza'"
         id="marketplace-panel-plaza"
         class="zone-panel"
         role="tabpanel"
@@ -120,7 +128,8 @@ async function signOut(): Promise<void> {
         data-plaza-scroll
       >
         <PlazaZone
-          :active="zone === 'plaza'"
+          v-if="account.signedIn"
+          :active="shownZone === 'plaza'"
           :account="account"
           :kinds="kinds"
           :initial-kind="initialTab"
@@ -130,10 +139,20 @@ async function signOut(): Promise<void> {
           @refresh-catalog="emit('refreshCatalog')"
           @catalog-change="emit('catalogChange', $event)"
         />
+        <p v-else-if="restoring" class="sign-in-gate" role="status">
+          {{ t("loading") }}
+        </p>
+        <div v-else class="sign-in-gate">
+          <h1>{{ t("signInRequired") }}</h1>
+          <p>{{ t("signInDescription") }}</p>
+          <button type="button" @click="account.requireLogin(() => {})">
+            {{ t("signIn") }}
+          </button>
+        </div>
       </div>
       <div
         v-if="publishOpened"
-        v-show="zone === 'publish'"
+        v-show="shownZone === 'publish'"
         id="marketplace-panel-publish"
         class="zone-panel"
         role="tabpanel"
@@ -142,7 +161,7 @@ async function signOut(): Promise<void> {
       >
         <PublishZone
           ref="publishZone"
-          :active="zone === 'publish'"
+          :active="shownZone === 'publish'"
           :account="account"
           :kinds="kinds"
           :catalog-snapshot="catalogSnapshot"
@@ -218,6 +237,39 @@ async function signOut(): Promise<void> {
 .unavailable {
   margin: auto;
   color: var(--text-secondary);
+}
+.sign-in-gate {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  margin: 0;
+  padding: 96px 16px;
+  color: var(--text-secondary);
+  text-align: center;
+}
+.sign-in-gate h1,
+.sign-in-gate div > p {
+  margin: 0;
+}
+.sign-in-gate h1 {
+  color: var(--text-primary);
+  font-size: 18px;
+  font-weight: 600;
+}
+.sign-in-gate button {
+  min-height: 34px;
+  margin-top: 6px;
+  border: 0;
+  border-radius: 8px;
+  padding: 6px 22px;
+  color: var(--accent-contrast);
+  background: var(--accent);
+  font: inherit;
+  cursor: pointer;
+}
+.sign-in-gate button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 .zone-panel {
   flex: 1;

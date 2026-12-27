@@ -30,6 +30,9 @@ export default {
   entryCount: "{count} skills",
   memberCount: "{count} items",
   signIn: "Sign in",
+  signInRequired: "Sign in to continue",
+  signInDescription:
+    "Sign in to browse, install and publish Marketplace content.",
   account: "Account {name}",
   signOut: "Sign out",
   signedOut: "Signed out",

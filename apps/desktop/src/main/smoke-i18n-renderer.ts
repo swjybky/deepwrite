@@ -304,6 +304,16 @@ export async function i18nSmokeInRenderer(
     if (!select(`[data-feature-id="${id}"]`)) more.click();
     await click(`[data-feature-id="${id}"]`);
     if (id === "skill-marketplace") {
+      // Without an account the page shows only its sign-in gate.
+      await until(
+        () =>
+          select('.combined-marketplace [role="tablist"]')?.getAttribute(
+            "aria-label"
+          ) === title,
+        `${id} English heading`
+      );
+      await click(".sign-in-gate button");
+      ensure(!select(".kinds"), `${id} lists content without an account`);
       await until(
         () => select(".marketplace-login-dialog .auth-form"),
         `${id} sign-in prompt`

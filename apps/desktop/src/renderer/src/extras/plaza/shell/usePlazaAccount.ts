@@ -11,7 +11,7 @@ export interface PlazaAccountOptions {
   onSessionChange(session: MarketplaceSession): void;
 }
 
-/** The sign-in shared by every plaza; browsing works without it. */
+/** The sign-in shared by every plaza; browsing needs it too. */
 export function usePlazaAccount(options: PlazaAccountOptions) {
   const session = shallowRef(options.initialSession);
 
