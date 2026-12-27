@@ -12,6 +12,7 @@ import { requireMarketplaceLogin } from "../../../stores/marketplaceLoginPrompt"
 import type { PopupSelectValue } from "../../../types/popupSelect";
 import { sharedT } from "../plazaLabels";
 import PlazaPagination from "../shell/PlazaPagination.vue";
+import PlazaSearchActions from "../shell/PlazaSearchActions.vue";
 import { useWritingPlaza } from "./useWritingPlaza";
 import WritingCompare from "./WritingCompare.vue";
 import {
@@ -141,9 +142,7 @@ const like = (item: PlazaWritingSummary) =>
             variant="compact"
             @update:model-value="plaza.filter({ sort: $event as PlazaSort })"
           />
-          <button class="primary-button compact" type="submit">
-            {{ sharedT("search") }}
-          </button>
+          <PlazaSearchActions />
         </template>
         <label v-else class="level-switch">
           <input

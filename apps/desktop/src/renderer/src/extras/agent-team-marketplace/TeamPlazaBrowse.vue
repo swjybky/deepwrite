@@ -11,6 +11,7 @@ import type {
   PopupSelectValue
 } from "../../types/popupSelect";
 import PlazaPagination from "../plaza/shell/PlazaPagination.vue";
+import PlazaSearchActions from "../plaza/shell/PlazaSearchActions.vue";
 import {
   TEAM_PLAZA_WORKSPACE_TYPES,
   teamPlazaT,
@@ -78,13 +79,7 @@ function setQuery(event: Event): void {
         variant="compact"
         @update:model-value="setSort"
       />
-      <button
-        class="primary-button compact"
-        type="submit"
-        :disabled="plaza.browse.loading"
-      >
-        {{ t("search") }}
-      </button>
+      <PlazaSearchActions :loading="plaza.browse.loading" />
     </form>
 
     <div v-if="plaza.browse.items.length === 0" class="plaza-empty">

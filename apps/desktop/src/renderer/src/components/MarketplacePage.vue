@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onMounted, ref, watch } from "vue";
 import type {
   AgentTeamCatalogSnapshot,
   CatalogSnapshot,
@@ -9,7 +9,7 @@ import { deepwriteApi } from "../api/deepwrite";
 import PlazaAccountMenu from "../extras/plaza/shell/PlazaAccountMenu.vue";
 import PlazaZone from "../extras/plaza/shell/PlazaZone.vue";
 import PublishZone from "../extras/plaza/shell/PublishZone.vue";
-import { PLAZA_KINDS } from "../extras/plaza/shell/plazaKinds";
+import { PLAZA_KINDS, type PlazaKind } from "../extras/plaza/shell/plazaKinds";
 import { shellT as t } from "../extras/plaza/shell/shellLabels";
 import { usePlazaAccount } from "../extras/plaza/shell/usePlazaAccount";
 import { useDwPresetEnabled } from "./useDwPresetEnabled";
@@ -46,13 +46,18 @@ const kinds = computed(() =>
 const zone = ref<Zone>("plaza");
 /** Kept mounted once opened, so a draft survives a look at the plaza. */
 const publishOpened = ref(false);
-function openZone(next: Zone): void {
+const publishZone = ref<InstanceType<typeof PublishZone>>();
+function openZone(next: Zone, kind?: PlazaKind): void {
   if (next === "plaza") {
     zone.value = next;
     return;
   }
-  account.requireLogin(() => {
+  account.requireLogin(async () => {
     publishOpened.value = true;
+    if (kind) {
+      await nextTick();
+      if (!(await publishZone.value?.create(kind))) return;
+    }
     zone.value = next;
   });
 }
@@ -121,6 +126,7 @@ async function signOut(): Promise<void> {
           :initial-kind="initialTab"
           :catalog-snapshot="catalogSnapshot"
           :catalog="catalog"
+          @publish="openZone('publish', $event)"
           @refresh-catalog="emit('refreshCatalog')"
           @catalog-change="emit('catalogChange', $event)"
         />
@@ -135,6 +141,7 @@ async function signOut(): Promise<void> {
         data-plaza-scroll
       >
         <PublishZone
+          ref="publishZone"
           :active="zone === 'publish'"
           :account="account"
           :kinds="kinds"

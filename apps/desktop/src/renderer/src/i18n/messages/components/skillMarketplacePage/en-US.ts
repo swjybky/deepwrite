@@ -55,7 +55,6 @@ export default {
   contentType: "Content type",
   skillCategory: "Skill library category",
   sortBy: "Sort by",
-  search: "Search",
   loadingSkills: "Loading skills…",
   noMatchingContent: "No matching content",
   theAuthorHasNotProvidedADescription:

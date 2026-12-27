@@ -8,6 +8,7 @@ import AppIcon from "../../components/AppIcon.vue";
 import PopupSelect from "../../components/PopupSelect.vue";
 import type { PopupSelectValue } from "../../types/popupSelect";
 import PlazaPagination from "./shell/PlazaPagination.vue";
+import PlazaSearchActions from "./shell/PlazaSearchActions.vue";
 import PlazaTags from "./PlazaTags.vue";
 import { plazaT as t, plazaTypeOptions, sharedT } from "./plazaLabels";
 import type { PlazaController } from "./usePlaza";
@@ -71,13 +72,7 @@ function setQuery(event: Event): void {
         variant="compact"
         @update:model-value="setSort"
       />
-      <button
-        class="primary-button compact"
-        type="submit"
-        :disabled="plaza.browse.loading"
-      >
-        {{ sharedT("search") }}
-      </button>
+      <PlazaSearchActions :loading="plaza.browse.loading" />
     </form>
 
     <div v-if="plaza.browse.items.length === 0" class="plaza-empty">

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, watch } from "vue";
+import { provide, ref, watch } from "vue";
 import type {
   AgentTeamCatalogSnapshot,
   CatalogSnapshot
@@ -8,7 +8,11 @@ import TeamPlazaPage from "../../agent-team-marketplace/TeamPlazaPage.vue";
 import SkillPlazaPage from "../../skill-marketplace/SkillPlazaPage.vue";
 import PlazaPage from "../PlazaPage.vue";
 import WritingPlaza from "../writing/WritingPlaza.vue";
-import { plazaKindLabel, type PlazaKind } from "./plazaKinds";
+import {
+  plazaKindLabel,
+  publishCurrentKindKey,
+  type PlazaKind
+} from "./plazaKinds";
 import { shellT as t } from "./shellLabels";
 import type { PlazaAccount } from "./usePlazaAccount";
 
@@ -21,11 +25,13 @@ const props = defineProps<{
   catalog: AgentTeamCatalogSnapshot | null;
 }>();
 const emit = defineEmits<{
+  publish: [kind: PlazaKind];
   refreshCatalog: [];
   catalogChange: [catalog: AgentTeamCatalogSnapshot];
 }>();
 
 const kind = ref(props.initialKind);
+provide(publishCurrentKindKey, () => emit("publish", kind.value));
 watch(
   () => props.initialKind,
   (next) => (kind.value = next)

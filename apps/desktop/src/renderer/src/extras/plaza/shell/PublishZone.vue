@@ -7,6 +7,7 @@ import type {
 } from "@deepwrite/contracts";
 import { deepwriteApi } from "../../../api/deepwrite";
 import { manualRevisionUiKey } from "../../../composables/manualRevisionUiBridge";
+import { uiConfirm } from "../../../ui-confirm";
 import TeamPlazaPublish from "../../agent-team-marketplace/TeamPlazaPublish.vue";
 import { useTeamPlazaPublish } from "../../agent-team-marketplace/useTeamPlazaPublish";
 import SkillPlazaPublish from "../../skill-marketplace/SkillPlazaPublish.vue";
@@ -44,6 +45,7 @@ const publications = ref<InstanceType<typeof PlazaPublications>>();
 const dialogs = ref<InstanceType<typeof PublicationDialogs>>();
 /** The form on screen; null shows the publications. */
 const formKind = ref<PlazaKind | null>(null);
+const formChanged = ref(false);
 const editing = shallowRef<PlazaMyPublication | null>(null);
 const opening = ref(false);
 /** The writing sample being read in place of the list. */
@@ -90,6 +92,7 @@ function toTop(): void {
 }
 function show(kind: PlazaKind | null): void {
   formKind.value = kind;
+  formChanged.value = false;
   toTop();
 }
 function open(item: PlazaMyPublication): void {
@@ -114,14 +117,25 @@ async function submitted(): Promise<void> {
   publications.value?.showAll();
 }
 
-function create(kind: PlazaKind): void {
-  account.requireLogin(() => {
-    resetForm(kind);
-    show(kind);
-    if (kind === "presets" || kind === "experiences")
-      void forms[kind].loadSources();
-  });
+async function create(kind: PlazaKind): Promise<boolean> {
+  if (formKind.value === kind && !editing.value) return true;
+  if (
+    formChanged.value &&
+    !(await uiConfirm({
+      message: t("discardDraft", { target: plazaPublishLabel(kind) }),
+      confirmLabel: t("discard"),
+      danger: true
+    }))
+  )
+    return false;
+  readingId.value = "";
+  resetForm(kind);
+  show(kind);
+  if (kind === "presets" || kind === "experiences")
+    void forms[kind].loadSources();
+  return true;
 }
+defineExpose({ create });
 
 async function startEdit(item: PlazaMyPublication): Promise<boolean> {
   const target = publicationTarget(item);
@@ -156,7 +170,7 @@ async function edit(item: PlazaMyPublication): Promise<void> {
           v-for="item in kinds"
           :key="item"
           type="button"
-          @click="create(item)"
+          @click="account.requireLogin(() => create(item))"
         >
           <i aria-hidden="true">+</i>{{ plazaPublishLabel(item) }}
         </button>
@@ -169,7 +183,12 @@ async function edit(item: PlazaMyPublication): Promise<void> {
         @edit="edit"
       />
     </div>
-    <section v-if="formKind" class="form-page" :aria-label="heading">
+    <section
+      v-if="formKind"
+      class="form-page"
+      :aria-label="heading"
+      @input="formChanged = true"
+    >
       <button type="button" class="back" @click="back">
         <span aria-hidden="true">← </span>{{ t("backToPublications") }}
       </button>
@@ -187,6 +206,7 @@ async function edit(item: PlazaMyPublication): Promise<void> {
       />
       <WritingPublish
         v-else
+        :key="editing?.id ?? ''"
         v-bind="editing ? { editing } : {}"
         @published="submitted"
         @cancel="back"

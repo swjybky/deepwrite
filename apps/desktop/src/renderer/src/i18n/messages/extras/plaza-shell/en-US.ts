@@ -18,6 +18,8 @@ export default {
   edit: "Edit",
   editTitle: "Edit “{title}”",
   backToPublications: "Back to my publications",
+  discardDraft: "Discard your unsaved changes and go to “{target}”?",
+  discard: "Discard and continue",
   myPublications: "My publications",
   allKinds: "All types",
   loading: "Loading…",

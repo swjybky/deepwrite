@@ -4,6 +4,7 @@ import type {
   PlazaMyPublication,
   PlazaMyPublicationType
 } from "@deepwrite/contracts/renderer";
+import type { InjectionKey } from "vue";
 import { shellT as t } from "./shellLabels";
 
 export const PLAZA_KINDS = [
@@ -14,6 +15,8 @@ export const PLAZA_KINDS = [
   "writing"
 ] as const;
 export type PlazaKind = (typeof PLAZA_KINDS)[number];
+export const publishCurrentKindKey: InjectionKey<() => void> =
+  Symbol("publishCurrentKind");
 
 export const plazaKindLabel = (kind: PlazaKind): string => t(kind);
 

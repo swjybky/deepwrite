@@ -52,7 +52,6 @@ export default {
   contentType: "内容类型",
   skillCategory: "技能库分类",
   sortBy: "排序方式",
-  search: "搜索",
   loadingSkills: "正在加载技能内容…",
   noMatchingContent: "没有找到匹配内容",
   theAuthorHasNotProvidedADescription: "作者暂未填写简介。",

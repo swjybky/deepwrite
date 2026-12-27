@@ -17,6 +17,8 @@ export default {
   edit: "编辑",
   editTitle: "编辑「{title}」",
   backToPublications: "返回我的发布",
+  discardDraft: "放弃尚未提交的内容，前往「{target}」？",
+  discard: "放弃并继续",
   myPublications: "我的发布",
   allKinds: "全部类型",
   loading: "正在读取…",
