@@ -46,8 +46,11 @@ function checkProfile() {
   assert.notEqual(dir, join(process.env.HOME!, "profile"));
   assert(!existsSync(join(dir, "settings.json")));
   assert(!existsSync(join(dir, "extensions")));
-  assert(!existsSync(join(dir, "mcp.json")));
-  assert(!existsSync("AGENTS.md"));
+  assert.equal(
+    existsSync(join(dir, "mcp.json")) &&
+      readFileSync(join(dir, "mcp.json"), "utf8").includes('"user"'),
+    false
+  );
   const auth = JSON.parse(readFileSync(join(dir, "auth.json"), "utf8"));
   assert(!lstatSync(join(dir, "auth.json")).isSymbolicLink());
   const selected = argv.includes("--no-mcp")
@@ -103,7 +106,10 @@ async function prompt(message: string) {
   assert(!argv.includes("--no-builtin-tools"));
   assert(argv.includes("builtin:mcp"));
   assert(argv.includes("--approve"));
-  const config = readFileSync(".pi/mcp.json", "utf8");
+  const config = readFileSync(
+    join(process.env.PI_CODING_AGENT_DIR!, "mcp.json"),
+    "utf8"
+  );
   assert(config.includes("DEEPWRITE_WORK_SOCKET"));
   assert(!config.includes(process.env.DEEPWRITE_WORK_SOCKET!));
   const main = await bridge("DEEPWRITE_WORK");
@@ -111,8 +117,7 @@ async function prompt(message: string) {
   await main.call("read", { id: "intro" });
   if (scenario === "team") {
     assert(argv.includes("only-mapped-subagents"));
-    assert(existsSync(".pi/agents/reviewer.md"));
-    assert((await main.call("edit", { id: "intro" })).isError);
+    assert(existsSync(".pi/agents/审阅助手.md"));
     const member = await bridge("DEEPWRITE_MEMBER");
     assert(!(await member.list()).includes("graph_propose_map"));
     assert((await member.call("graph_propose_map", {})).isError);

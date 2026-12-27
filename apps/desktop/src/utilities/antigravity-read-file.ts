@@ -8,6 +8,14 @@ const MAX_HOOK_STDIN_BYTES = 4 * 1024 * 1024;
 export const ANTIGRAVITY_READ_FILE_HOOK_FLAG = "--read-file-hook";
 export const ANTIGRAVITY_READ_FILE_HOOK_NAME = "deepwrite-clean-read-file";
 export const ANTIGRAVITY_READ_FILE_HOOK_TIMEOUT_SECONDS = 5;
+export const ANTIGRAVITY_TEAM_HOOK_FLAG = "--team-hook";
+/** Native tools that would add agents beyond the work's own team. */
+const NEW_AGENT_TOOLS = "define_subagent|swarm|run_workflow";
+export const ANTIGRAVITY_TEAM_HOOK_OUTPUT = {
+  decision: "deny",
+  reason:
+    "New subagents cannot be created here. Use the listed team members or do the work yourself."
+};
 
 function asRecord(value: unknown): Record<string, unknown> {
   return value && typeof value === "object" && !Array.isArray(value)
@@ -148,18 +156,22 @@ function quoteCmd(value: string): string {
   return `"${value.replace(/"/gu, '""')}"`;
 }
 
-export function formatAntigravityReadFileHookCommand(
+export function formatAntigravityHookCommand(
   bridgeCommand: string,
   bridgeEntry: string,
+  flag: string,
   platform: NodeJS.Platform = process.platform
 ): string {
   if (platform === "win32") {
-    return `set "ELECTRON_RUN_AS_NODE=1" && ${quoteCmd(bridgeCommand)} ${quoteCmd(bridgeEntry)} ${ANTIGRAVITY_READ_FILE_HOOK_FLAG}`;
+    return `set "ELECTRON_RUN_AS_NODE=1" && ${quoteCmd(bridgeCommand)} ${quoteCmd(bridgeEntry)} ${flag}`;
   }
-  return `ELECTRON_RUN_AS_NODE=1 ${quotePosix(bridgeCommand)} ${quotePosix(bridgeEntry)} ${ANTIGRAVITY_READ_FILE_HOOK_FLAG}`;
+  return `ELECTRON_RUN_AS_NODE=1 ${quotePosix(bridgeCommand)} ${quotePosix(bridgeEntry)} ${flag}`;
 }
 
-export function buildAntigravityHooksConfig(command: string) {
+export function buildAntigravityHooksConfig(
+  readFileCommand: string,
+  teamCommand: string
+) {
   return {
     [ANTIGRAVITY_READ_FILE_HOOK_NAME]: {
       PostToolUse: [
@@ -168,7 +180,21 @@ export function buildAntigravityHooksConfig(command: string) {
           hooks: [
             {
               type: "command",
-              command,
+              command: readFileCommand,
+              timeout: ANTIGRAVITY_READ_FILE_HOOK_TIMEOUT_SECONDS
+            }
+          ]
+        }
+      ]
+    },
+    "deepwrite-team": {
+      PreToolUse: [
+        {
+          matcher: NEW_AGENT_TOOLS,
+          hooks: [
+            {
+              type: "command",
+              command: teamCommand,
               timeout: ANTIGRAVITY_READ_FILE_HOOK_TIMEOUT_SECONDS
             }
           ]

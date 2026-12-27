@@ -109,5 +109,5 @@ export function subagentPhaseLabel(
         ((step.type === "thinking" || step.type === "response") &&
           step.content.length > 0)
     );
-  return working ? t("subagentRunning") : t("assigningTask");
+  return working ? t("subagentRunning") : t("subagentStarted");
 }

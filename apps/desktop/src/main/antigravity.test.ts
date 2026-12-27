@@ -190,6 +190,16 @@ async function saveShortPrompt(systemPrompt: string) {
   });
 }
 
+async function readRules(cwd: string) {
+  const directory = join(cwd, ".agent", "rules");
+  const files = (await readdir(directory)).sort();
+  return (
+    await Promise.all(
+      files.map((name) => readFile(join(directory, name), "utf8"))
+    )
+  ).join("\n");
+}
+
 it("prepares the first model selection with the saved short profile and no workspace snapshot", async () => {
   setNativeLanguage("zh-CN", "en-US");
   await saveShortPrompt("初次准备的自定义短篇提示词");
@@ -310,14 +320,14 @@ it("refreshes the mapping with the current profile and prompt locale before each
     expect(rules).toMatch(/按单智能体模式工作|Work as a single agent/u);
     expect(rules).toMatch(/尽量不出现文件路径|avoid file paths/u);
     for (const term of [
-      "materials/",
-      "materials/INDEX.md",
-      ".agents/skills/",
+      "素材/",
+      "素材/INDEX.md",
+      ".agent/skills/",
       writeback,
       "deepwrite MCP",
       "AGENTS.md",
-      ".agents/rules",
-      ".agents/agents",
+      ".agent/rules",
+      ".agent/agents",
       ".deepwrite"
     ])
       expect(rules).toContain(term);
@@ -438,7 +448,7 @@ it("starts a long Antigravity run with the current profile, scoped materials and
     rules: expect.stringMatching(/delete.*propose_continuity_commit/u),
     members: [
       expect.objectContaining({ id: "chapter_writer", mcp: true }),
-      expect.objectContaining({ id: "draft_reviewer", mcp: false })
+      expect.objectContaining({ id: "draft_reviewer", mcp: true })
     ]
   });
   expect(resolveTeam).toHaveBeenCalledWith("long", id, longWorkspace.bookId);
@@ -449,7 +459,7 @@ it("starts a long Antigravity run with the current profile, scoped materials and
   );
   assert(prepare.payload.workType === "long");
   expect(prepare.payload.rules).toContain(
-    "Draft reviewer: no DeepWrite tools; returns results only"
+    "Draft reviewer: mainly reads and advises"
   );
   expect(prompt.payload).toMatchObject({
     externalAgent: selection,
@@ -740,24 +750,21 @@ it("marks program changes and runtime model rejection without replacing the cata
 it.each([
   {
     locale: "zh-CN",
-    delegation: "委派时把所需正文或设定附在委派说明里",
-    withTools:
-      "你可以用 DeepWrite 工具读取作品并提交提案：用 call_mcp_tool 调用，ServerName 填 deepwrite_work，ToolName 填规则里列出的工具名（如 read、edit）。也可以按具体文件路径读写映射目录里的素材、技能副本（无目录浏览工具，禁止对目录调用 read_file；素材具体路径见自动加载的素材索引规则或用 read_file 读取 materials/INDEX.md）。不运行命令。完成后把结果和已提交的提案交回主智能体。",
-    withoutTools:
-      "你不能访问作品文档；所需正文或设定由主智能体在委派时附上。你只能用 read_file 按具体文件路径读取映射目录里的素材、技能副本（无目录浏览工具，禁止对目录调用 read_file；素材具体路径见自动加载的素材索引规则或用 read_file 读取 materials/INDEX.md），只依据委派内容工作，把结果交回主智能体。"
+    delegation: "派发时把需要的一次给全",
+    withTools: "你可以用 DeepWrite 工具读取作品并提交提案",
+    advisor: "以阅读和提建议为主，一般不直接改作品",
+    withoutTools: "依据主智能体交给你的内容完成任务"
   },
   {
     locale: "en-US",
-    delegation:
-      "include the needed manuscript or story notes in the delegation prompt",
-    withTools:
-      "You can use the DeepWrite tools to read the work and submit proposals: call them through call_mcp_tool with ServerName deepwrite_work and the tool name from the rules (such as read or edit) as ToolName. You may also read and write material and skill copies in the mapped directory by exact file path (there is no directory-listing tool—never call read_file on a directory; check the auto-loaded material index rule or read materials/INDEX.md for exact paths). Do not run commands. When done, return your results and the proposals you submitted to the main agent.",
-    withoutTools:
-      "You cannot access work documents; the main agent will include the needed manuscript or story notes when delegating. You may only read material and skill copies in the mapped directory with read_file by exact file path (there is no directory-listing tool—never call read_file on a directory; check the auto-loaded material index rule or read materials/INDEX.md for exact paths). Work from the delegation and return your results to the main agent."
+    delegation: "Give them everything they need up front",
+    withTools: "You can use the DeepWrite tools to read the work",
+    advisor: "mainly reading and advising",
+    withoutTools: "Work from what the main agent gives you"
   }
 ] as const)(
   "writes localized team instructions and member files ($locale)",
-  async ({ locale, delegation, withTools, withoutTools }) => {
+  async ({ locale, delegation, withTools, advisor, withoutTools }) => {
     const profile = await store.resolve("short", "short");
     const snapshot = catalogFixture();
     const workId = snapshot.books[0]!.id;
@@ -797,16 +804,23 @@ it.each([
       systemPrompt: "Collect facts",
       agentMode: "pure-bare"
     } as const;
+    const reader = {
+      ...member,
+      id: "member-3",
+      name: "Synthetic Reader",
+      systemPrompt: "Suggest changes",
+      agentMode: "pure-read"
+    } as const;
     const { cwd } = await antigravity.prepareAntigravityWork(
       request,
       workId,
       profile,
       locale,
-      [member, pure]
+      [member, pure, reader]
     );
-    const agentsDir = join(cwd, ".agents", "agents");
+    const agentsDir = join(cwd, ".agent", "agents");
     const agents = await readdir(agentsDir);
-    expect(agents).toHaveLength(2);
+    expect(agents).toHaveLength(3);
     const files = await Promise.all(
       agents.map((name) => readFile(join(agentsDir, name), "utf8"))
     );
@@ -814,35 +828,33 @@ it.each([
       file.includes(member.systemPrompt)
     )!;
     const pureFile = files.find((file) => file.includes(pure.systemPrompt))!;
-    expect(memberFile).toContain(
-      "inheritMcp: true\ntools: [read_file, edit_file, write_file]\n"
-    );
-    expect(memberFile).toContain(
-      `---\n${member.systemPrompt}\n\n${withTools}\n`
-    );
-    expect(pureFile).toContain("\ntools: [read_file]\n");
-    expect(pureFile).not.toContain("inheritMcp");
-    expect(pureFile).toContain(
-      `---\n${pure.systemPrompt}\n\n${withoutTools}\n`
-    );
+    const readerFile = files.find((file) =>
+      file.includes(reader.systemPrompt)
+    )!;
+    // A reader has the same tools. Its instructions ask it to only advise.
+    for (const [file, { systemPrompt }] of [
+      [memberFile, member],
+      [readerFile, reader]
+    ] as const) {
+      expect(file).toContain(
+        "inheritMcp: true\ntools: [read_file, edit_file, write_file]\n"
+      );
+      expect(file).toContain(`---\n${systemPrompt}\n\n${withTools}`);
+    }
+    expect(readerFile).toContain(advisor);
+    expect(memberFile).not.toContain(advisor);
+    expect(pureFile).toContain("\ntools: []\n");
+    expect(pureFile).toContain(`---\n${pure.systemPrompt}\n\n${withoutTools}`);
     for (const file of files)
       expect(file).not.toMatch(/mcp_deepwrite|run_command/u);
 
-    const readInstructions = () =>
-      Promise.all([
-        readFile(join(cwd, "AGENTS.md"), "utf8"),
-        readFile(join(cwd, ".agents", "rules", "deepwrite.md"), "utf8")
-      ]);
-    const [instructions, rules] = await readInstructions();
-    for (const text of [instructions, rules]) {
-      expect(text).toContain("kind=draft_section");
-      expect(text).toContain("items");
-      expect(text).toContain("delete");
-    }
-    expect(instructions).toContain(delegation);
+    const rules = await readRules(cwd);
+    expect(rules).toContain("kind=draft_section");
+    expect(rules).toContain("items");
+    expect(rules).toContain("delete");
     expect(rules).toContain(delegation);
     expect(rules).toContain(`  - ${pure.name}: `);
-    expect(rules).toMatch(/不定义新的子智能体|do not define new subagents/u);
+    expect(rules).toMatch(/不新建成员|Do not create new members/u);
     expect(rules).not.toMatch(/按单智能体模式工作|Work as a single agent/u);
     await antigravity.prepareAntigravityWork(
       request,
@@ -851,14 +863,10 @@ it.each([
       locale,
       []
     );
-    expect(await readdir(agentsDir)).toEqual([]);
-    expect(
-      (await readInstructions()).every(
-        (file) =>
-          !file.includes(delegation) &&
-          /按单智能体模式工作|Work as a single agent/u.test(file)
-      )
-    ).toBe(true);
+    await expect(readdir(agentsDir)).rejects.toMatchObject({ code: "ENOENT" });
+    const single = await readRules(cwd);
+    expect(single).not.toContain(delegation);
+    expect(single).toMatch(/按单智能体模式工作|Work as a single agent/u);
   }
 );
 
@@ -1107,7 +1115,7 @@ it.each([
       locale,
       [presetMember]
     );
-    const agentsDir = join(cwd, ".agents", "agents");
+    const agentsDir = join(cwd, ".agent", "agents");
     const agents = await readdir(agentsDir);
     expect(agents).toHaveLength(1);
     const memberFile = await readFile(join(agentsDir, agents[0]!), "utf8");
@@ -1126,18 +1134,12 @@ it.each([
     expect(memberFile).toContain("<推演>");
     expect(memberFile).toContain("<交付>");
 
-    const instructions = await readFile(join(cwd, "AGENTS.md"), "utf8");
-    const rules = await readFile(
-      join(cwd, ".agents", "rules", "deepwrite.md"),
-      "utf8"
-    );
-    for (const file of [instructions, rules]) {
-      expect(file).toContain(rosterFragment);
-      expect(file).toContain(delegationFragment);
-      expect(file).toContain("〈世界〉");
-      expect(file).toContain(worldHeading);
-      expect(file).toContain("〈需求〉");
-    }
+    const rules = await readRules(cwd);
+    expect(rules).toContain(rosterFragment);
+    expect(rules).toContain(delegationFragment);
+    expect(rules).toContain("〈世界〉");
+    expect(rules).toContain(worldHeading);
+    expect(rules).toContain("〈需求〉");
   }
 );
 
@@ -1994,7 +1996,7 @@ it("compiles antigravity tier overrides only for the antigravity channel and nev
     expect.objectContaining({ id: "ag-pro", modelTier: "pro" })
   ]);
   expect(agPayload.members[0]?.modelTier).toBeUndefined();
-  expect(agPayload.rules).toContain("不要自行覆盖 Model 参数");
+  expect(agPayload.rules).toContain("Model 参数留空");
   expect(agPayload.instructions).toContain("你是本轮主智能体");
   expect(agPayload.instructions).toContain("graph_propose_network");
   expect(agPayload.instructions).toContain("graph_propose_map");
@@ -2021,7 +2023,7 @@ it("compiles antigravity tier overrides only for the antigravity channel and nev
 });
 
 it.each(["zh-CN", "en-US"] as const)(
-  "adds Codex V1 delegation rules only for codex channel while keeping claude-code identical to local-sdk (%s)",
+  "gives every channel the same team rules and its own dispatch tool (%s)",
   (locale) => {
     const members = [
       {
@@ -2034,40 +2036,31 @@ it.each(["zh-CN", "en-US"] as const)(
         modelMode: "inherit" as const
       }
     ];
-    const codexPayload = antigravity.buildExternalAgentMappingPayload(
-      { workId: "book-1", workType: "long" },
-      "Main prompt",
-      locale,
-      members,
-      "codex"
-    );
-    const claudePayload = antigravity.buildExternalAgentMappingPayload(
-      { workId: "book-1", workType: "long" },
-      "Main prompt",
-      locale,
-      members,
-      "claude-code"
-    );
-    const legacyLocalSdkPayload = antigravity.buildExternalAgentMappingPayload(
-      { workId: "book-1", workType: "long" },
-      "Main prompt",
-      locale,
-      members,
-      "local-sdk"
-    );
-
-    expect(codexPayload.rules).toContain("multi_agent_v1.spawn_agent");
-    expect(codexPayload.rules).toContain("multi_agent_v1.send_input");
-    expect(codexPayload.rules).toContain("multi_agent_v1.wait_agent");
-    expect(codexPayload.rules).toContain("agent_type");
-    expect(codexPayload.rules).toContain("#");
-
-    // Claude Code rules and prompts must remain byte-for-byte identical to the previous local-sdk behavior.
-    expect(claudePayload).toEqual(legacyLocalSdkPayload);
-    expect(claudePayload.rules).not.toContain("multi_agent_v1.spawn_agent");
-    expect(claudePayload.instructions).not.toContain(
-      "multi_agent_v1.spawn_agent"
-    );
+    const tools = {
+      antigravity: "invoke_subagent",
+      "official-agent": "invoke_subagent",
+      codex: "multi_agent_v1.spawn_agent",
+      "claude-code": "subagent_type",
+      pi: "tasks"
+    } as const;
+    const shared = Object.entries(tools).map(([channel, tool]) => {
+      const { rules } = antigravity.buildExternalAgentMappingPayload(
+        { workId: "book-1", workType: "long" },
+        "Main prompt",
+        locale,
+        members,
+        channel as keyof typeof tools
+      );
+      const team = rules.slice(rules.search(/- 下面是|- The members below/u));
+      const [dispatch, ...rest] = team.split("\n");
+      expect(dispatch).toContain(tool);
+      for (const other of Object.values(tools))
+        if (other !== tool) expect(dispatch).not.toContain(other);
+      return rest.slice(0, 5).join("\n");
+    });
+    expect(new Set(shared).size).toBe(1);
+    expect(shared[0]).toMatch(/不新建成员|Do not create new members/u);
+    expect(shared[0]).toContain("掌世者·正文");
   }
 );
 

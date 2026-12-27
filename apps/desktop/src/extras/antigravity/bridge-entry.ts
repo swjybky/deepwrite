@@ -2,11 +2,15 @@ import { readFileSync } from "node:fs";
 import { createConnection } from "node:net";
 import {
   ANTIGRAVITY_READ_FILE_HOOK_FLAG,
+  ANTIGRAVITY_TEAM_HOOK_FLAG,
+  ANTIGRAVITY_TEAM_HOOK_OUTPUT,
   runAntigravityReadFileHook
 } from "../../utilities/antigravity-read-file.ts";
 
 if (process.argv.includes(ANTIGRAVITY_READ_FILE_HOOK_FLAG)) {
   void runAntigravityReadFileHook(process.stdin, process.stdout);
+} else if (process.argv.includes(ANTIGRAVITY_TEAM_HOOK_FLAG)) {
+  process.stdout.write(JSON.stringify(ANTIGRAVITY_TEAM_HOOK_OUTPUT));
 } else {
   const endpoint = process.env.DEEPWRITE_AG_MCP_SOCKET;
   const tokenFile = process.env.DEEPWRITE_AG_MCP_TOKEN_FILE;

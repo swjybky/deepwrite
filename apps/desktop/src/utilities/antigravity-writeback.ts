@@ -34,6 +34,11 @@ import {
   type ManifestEntry
 } from "./antigravity-mapping";
 import type { LongWorkspaceService } from "./long-workspace-service";
+import {
+  findBookFolder,
+  isMappedCopyPath,
+  mappedCopySource
+} from "./work-mapping-layout";
 
 type Catalog = Pick<
   FolderCatalogStore,
@@ -64,12 +69,12 @@ export function queueAntigravityMapping<T>(
 
 export function isLibraryCopy(entry: ManifestEntry): entry is Copy {
   if (entry.kind === "fixed") return false;
-  const validPath =
-    entry.kind === "material"
-      ? /^materials\/[^/]+\/[^/]+\.md$/u.test(entry.path)
-      : entry.kind === "skill" &&
-        /^\.agents\/skills\/[^/]+\/SKILL\.md$/u.test(entry.path);
-  if (!validPath || !entry.libraryId || !entry.entryId || !entry.baseRevision)
+  if (
+    !isMappedCopyPath(entry.kind, entry.path) ||
+    !entry.libraryId ||
+    !entry.entryId ||
+    !entry.baseRevision
+  )
     throw new Error("Invalid Antigravity library copy.");
   return true;
 }
@@ -100,14 +105,17 @@ async function openMapping(
   const workspaceRoot = await resolveAntigravityWorkspaceRoot(profileRoot, {
     create: false
   });
-  const relative = `works/${workId}`;
-  const cwd = join(workspaceRoot, relative);
-  const manifestPath = (await inspectMappingPath(workspaceRoot))?.isDirectory()
-    ? await mappingLocation(
-        workspaceRoot,
-        `${relative}/.deepwrite/manifest.json`,
-        false
+  const works = join(workspaceRoot, "works");
+  const folder = (await inspectMappingPath(works))?.isDirectory()
+    ? await findBookFolder(
+        works,
+        workId,
+        index.books.find(({ id }) => id === workId)?.title
       )
+    : undefined;
+  const cwd = join(works, folder ?? "");
+  const manifestPath = folder
+    ? await mappingLocation(cwd, ".deepwrite/manifest.json", false)
     : undefined;
   return {
     index,
@@ -240,8 +248,10 @@ export async function antigravityMappingChanges(
           )
         : "");
     allBooks ??= [...index.books, ...(await otherBooks())];
+    const origin = mappedCopySource(entry.path);
     changes.push({
       path: entry.path,
+      ...(origin ? { source: origin } : {}),
       libraryId: entry.libraryId,
       libraryTitle:
         source?.library.title ?? entry.libraryTitle ?? entry.libraryId,
@@ -249,6 +259,7 @@ export async function antigravityMappingChanges(
       title: source?.entry.title ?? entry.title ?? entry.entryId,
       ...lineCounts(baseline, copy.content),
       conflict: source?.document.revision !== entry.baseRevision,
+      ...(source ? {} : { removed: true }),
       readOnly: source?.library.isBuiltin === true,
       sharedWorks: allBooks
         .filter(
@@ -361,8 +372,11 @@ export async function applyAntigravityMappingWriteback(
     );
     let baseRevision = source?.document.revision;
     let content = source?.document.content;
-    if (action === "apply") {
-      if (!source || baseRevision !== entry.baseRevision) {
+    if (action !== "discard") {
+      if (
+        !source ||
+        (action === "apply" && baseRevision !== entry.baseRevision)
+      ) {
         results.push({ path, status: "conflict" });
         continue;
       }
@@ -391,7 +405,7 @@ export async function applyAntigravityMappingWriteback(
           libraryId: entry.libraryId,
           entryId: entry.entryId,
           baseProjectRevision: source.document.projectRevision,
-          baseRevision: entry.baseRevision,
+          baseRevision: source.document.revision,
           content
         });
       } catch (error) {
@@ -417,7 +431,7 @@ export async function applyAntigravityMappingWriteback(
     }
     await writeMappingFiles(manifestPath, workId, files, previousFiles);
     results.push(
-      action === "apply"
+      action !== "discard"
         ? { path, status: "applied", libraryId: entry.libraryId }
         : { path, status: "discarded" }
     );

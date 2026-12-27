@@ -5,6 +5,11 @@ import {
   isMainAgentOnlyToolName,
   MAIN_AGENT_ONLY_TOOL_DENIAL
 } from "@deepwrite/contracts";
+import {
+  AGENT_DIRECTORIES,
+  mappedPathAgent,
+  MATERIAL_DIRECTORY
+} from "./work-mapping-layout";
 
 export const DW_MCP_TOOL_PREFIX = "mcp_deepwrite_";
 const DW_MCP_WORK_TOOL_PREFIX = "mcp_deepwrite_work_";
@@ -90,14 +95,17 @@ async function checkedPath(root: string, path: unknown, write: boolean) {
     return false;
   const isMaterialIndex =
     process.platform === "win32"
-      ? local.toLowerCase() === `materials${sep}index.md`
-      : local === `materials${sep}INDEX.md`;
+      ? local.toLowerCase() === `${MATERIAL_DIRECTORY}${sep}index.md`
+      : local === `${MATERIAL_DIRECTORY}${sep}INDEX.md`;
+  const agent = mappedPathAgent(local.replaceAll("\\", "/"));
+  // Each agent works from its own folder only.
+  if (agent && agent !== "antigravity") return false;
   if (
     write &&
     (isMaterialIndex ||
       !(
-        local.startsWith(`materials${sep}`) ||
-        local.startsWith(`.agents${sep}skills${sep}`)
+        local.startsWith(`${MATERIAL_DIRECTORY}${sep}`) ||
+        local.startsWith(`${AGENT_DIRECTORIES.antigravity}${sep}skills${sep}`)
       ))
   )
     return false;

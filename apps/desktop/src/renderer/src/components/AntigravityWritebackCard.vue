@@ -49,6 +49,16 @@ const canApply = computed(() =>
           <span class="is-addition">+{{ row.additions }}</span>
           <span class="is-deletion">−{{ row.deletions }}</span>
         </span>
+        <span
+          v-if="row.source"
+          class="file-change-tag"
+          :title="
+            row.source === 'legacy'
+              ? t('legacyHint')
+              : t('unsavedHint', { agent: t(`sources.${row.source}`) })
+          "
+          >{{ t(`sources.${row.source}`) }}</span
+        >
         <span v-if="row.conflict" class="edit-proposal-status is-conflict">{{
           translate("components.agentEditProposalCard.changeConflict")
         }}</span>
@@ -71,9 +81,20 @@ const canApply = computed(() =>
             {{ t("discard") }}
           </button>
           <button
+            v-if="row.conflict"
             class="edit-review-button is-accept"
             type="button"
-            :disabled="disabled || row.conflict || row.readOnly"
+            :title="t('overwriteHint')"
+            :disabled="disabled || row.readOnly || row.removed"
+            @click="emit('settle', 'overwrite', row.path)"
+          >
+            {{ t("overwrite") }}
+          </button>
+          <button
+            v-else
+            class="edit-review-button is-accept"
+            type="button"
+            :disabled="disabled || row.readOnly"
             @click="emit('settle', 'apply', row.path)"
           >
             {{ t("writeback") }}
