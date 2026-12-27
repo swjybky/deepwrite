@@ -1,4 +1,5 @@
 import {
+  canonicalWritingToolName,
   createEnvelope,
   isMainAgentOnlyToolName,
   MAIN_AGENT_ONLY_TOOL_DENIAL,
@@ -125,17 +126,20 @@ function writingTools(
   // after a delayed review, even across two SDK turns of a single team run.
   type ToolResult = Awaited<ReturnType<LocalSdkRun["call"]>>;
   const mutations = new Map<string, ToolResult>();
-  const call: LocalSdkRun["call"] = (name, args, caller) => {
+  const call: LocalSdkRun["call"] = (requestedName, args, caller) => {
+    const name = canonicalWritingToolName(requestedName);
     // Check provenance before returning a cached result or invoking the tool.
     if (caller !== "main" && isWritingContextEdit(name, args))
       return Promise.resolve(
-        message("Only the main agent can edit AGENTS.md.")
+        message(
+          "Only the main agent can edit AGENTS.md or Distilled Experience."
+        )
       );
     if (caller !== "main" && isMainAgentOnlyToolName(name))
       return Promise.resolve(message(MAIN_AGENT_ONLY_TOOL_DENIAL));
     if (signal.aborted || !host.tools.some((tool) => tool.name === name))
       return Promise.resolve(message("Inactive tool."));
-    const key = permitKey(name === "write" ? "edit" : name, args);
+    const key = permitKey(name, args);
     const deadline = AbortSignal.any([signal, AbortSignal.timeout(89_000)]);
     const task = queue.then(async () => {
       // A blocked edit can be followed by a read and the same edit in one

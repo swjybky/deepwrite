@@ -67,7 +67,7 @@ describe("Antigravity WeMedia workspace proposals", () => {
     writingCommandExecutor: writingReader(workspace)
   };
 
-  it("exposes list, read, search, edit, write, create, and delete tools", async () => {
+  it("exposes list, read, search, edit, create, and delete tools", async () => {
     const events: AgentRuntimeEvent[] = [];
     const tools = createExternalAgentWritingTools(
       { ...input, writeApprovalMode: "auto-approve" },
@@ -81,8 +81,7 @@ describe("Antigravity WeMedia workspace proposals", () => {
       "edit",
       "list",
       "read",
-      "search",
-      "write"
+      "search"
     ]);
 
     const listed = await tools.execute("list", "call_list", {}, signal);

@@ -17,5 +17,13 @@ export function isMainAgentOnlyToolName(name: string): boolean {
   return (MAIN_AGENT_ONLY_TOOL_NAMES as readonly string[]).includes(name);
 }
 
+/**
+ * `write` was a second name for `edit` and is no longer listed. Older
+ * sessions and user-written skills may still call it.
+ */
+export function canonicalWritingToolName(name: string): string {
+  return name === "write" ? "edit" : name;
+}
+
 export const MAIN_AGENT_ONLY_TOOL_DENIAL =
   "Only the main agent can submit graph, Distilled Experience, or DW preset management actions.";

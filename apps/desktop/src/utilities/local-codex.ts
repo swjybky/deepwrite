@@ -1,6 +1,7 @@
 import { isReadOnlyLocalTool } from "./local-agent-members";
 import { randomBytes } from "node:crypto";
 import { unlink } from "node:fs/promises";
+import { canonicalWritingToolName } from "@deepwrite/contracts";
 import type {
   CollabToolCallItem,
   ThreadEvent,
@@ -322,7 +323,9 @@ async function consumeCodexEvents(
             case "mcp_tool_call":
               if (
                 item.server !== server ||
-                !run.tools.some((tool) => tool.name === item.tool)
+                !run.tools.some(
+                  (tool) => tool.name === canonicalWritingToolName(item.tool)
+                )
               )
                 throw new Error("Unexpected Codex tool.");
               // Codex hands a failed result to the model, which can recover.

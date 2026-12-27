@@ -323,6 +323,60 @@ describe("unified long-form tools: mutations", () => {
     });
   });
 
+  it("appends and inserts text after a full read", async () => {
+    const index = fixtureIndex();
+    const worldFile = fixtureWorldFile(index);
+    const tools = longTools({
+      executor: documentExecutor(index, { [worldFile.id]: "甲。丙。" })
+    });
+    const edit = toolByName(tools, "edit");
+    const insert = { anchor: "丙。", position: "before", text: "乙。" };
+    const unread = await edit.execute("unread", {
+      id: "world_rules",
+      append: "丁。"
+    });
+    expect(resultText(unread)).toContain("请先用 read 完整读取");
+
+    await toolByName(tools, "read").execute("read", { id: "world_rules" });
+    const inserted = await edit.execute("insert", {
+      id: "world_rules",
+      insert
+    });
+    const appended = await edit.execute("append", {
+      id: "world_rules",
+      append: "丁。"
+    });
+    for (const [result, afterText] of [
+      [inserted, "甲。乙。丙。"],
+      [appended, "甲。乙。丙。丁。"]
+    ] as const)
+      expect(result.details).toMatchObject({
+        kind: "long-worldbuilding-file-proposal",
+        files: [expect.objectContaining({ operation: "edit", afterText })]
+      });
+
+    const missing = await edit.execute("missing", {
+      id: "world_rules",
+      insert: { ...insert, anchor: "戊。" }
+    });
+    expect(resultText(missing)).toContain("必须唯一存在");
+    await expect(
+      edit.execute("both", { id: "world_rules", insert, append: "丁。" })
+    ).rejects.toThrow("只能选择一种");
+
+    const volume = await edit.execute("volume", {
+      id: "volume_one",
+      append: "第一卷总览。"
+    });
+    expect(volume.details).toMatchObject({
+      batch: {
+        operations: [
+          { type: "volume.update", patch: { summary: "第一卷总览。" } }
+        ]
+      }
+    });
+  });
+
   it("deletes leaves and refuses container structure", async () => {
     const index = fixtureWorldbuildingIndex();
     const tools = longTools({ executor: documentExecutor(index) });

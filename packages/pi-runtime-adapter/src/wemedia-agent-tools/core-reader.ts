@@ -1,6 +1,7 @@
 import {
   WeMediaWritingIndexSchema,
   WritingFileSchema,
+  WritingSearchResultSchema,
   type WeMediaWritingIndex
 } from "@deepwrite/contracts";
 import type { AgentRunInput } from "../runtime-types";
@@ -11,7 +12,7 @@ import {
 
 export interface WeMediaWritingReader extends Pick<
   WritingReader,
-  "file" | "runId"
+  "file" | "runId" | "search"
 > {
   index(signal?: AbortSignal): Promise<WeMediaWritingIndex>;
 }
@@ -38,6 +39,10 @@ export function createWeMediaWritingReader(
       );
       if (file.id !== documentId) throw new Error("WeMedia stage id mismatch.");
       return file;
-    }
+    },
+    search: async (text, limit, signal) =>
+      WritingSearchResultSchema.parse(
+        await query({ mode: "search", query: text, limit }, signal)
+      )
   };
 }

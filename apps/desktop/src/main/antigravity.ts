@@ -147,15 +147,15 @@ function documentRules(
   if (workType === "wemedia") {
     if (english) {
       return [
-        "- Use only deepwrite MCP tools for WeMedia article documents. Use list, read, and search to inspect enabled stages (such as topic, outline, body, and custom stages) and work context (kind=agents_md).",
-        "- Read the full target before overwriting nonempty content with edit (or its alias write) and overwrite_mode=replace_all. For partial edits use append, insert, replacements, or meta (stages only). Only the main agent may edit kind=agents_md; never edit the mapped directory's local `AGENTS.md` file with native file tools.",
+        "- Use only deepwrite MCP tools for WeMedia article documents. Use list, read, and search to inspect enabled stages (such as topic, outline, body, and custom stages) and work context (kind=agents_md). search with query alone covers every enabled stage. If an older skill mentions write, use edit.",
+        "- Read the full target before overwriting nonempty content with edit and overwrite_mode=replace_all. For partial edits use append, insert, replacements, or meta (stages only). Only the main agent may edit kind=agents_md; never edit the mapped directory's local `AGENTS.md` file with native file tools.",
         "- Use create with kind=stage to add a custom stage. Use delete with kind=stage only on explicit request for a custom stage—built-in stages (topic, outline, body) cannot be deleted.",
         "- Never invent statistics, quotes, URLs, or local images/ paths. For missing images write > [配图建议：画面说明｜比例｜图注]. All writes submit proposals; report changes according to the approval outcome."
       ].join("\n");
     }
     return [
-      "- 自媒体作品文档只能通过 deepwrite MCP 操作。用 list、read、search 查询已启用阶段（如 topic、outline、body 及自定义阶段）和写作上下文（kind=agents_md）。",
-      "- 修改已有阶段或写作上下文使用 edit 或其别名 write；覆盖非空内容前须先完整 read，再传 overwrite_mode=replace_all。局部修改可用 append、insert、replacements 或 meta（仅阶段支持）。仅主智能体可修改 kind=agents_md，不要用原生文件工具去改映射目录根路径下的宿主 `AGENTS.md` 文件。",
+      "- 自媒体作品文档只能通过 deepwrite MCP 操作。用 list、read、search 查询已启用阶段（如 topic、outline、body 及自定义阶段）和写作上下文（kind=agents_md）。search 只传 query 时搜索全部阶段。旧技能里提到的 write 就是 edit。",
+      "- 修改已有阶段或写作上下文使用 edit；覆盖非空内容前须先完整 read，再传 overwrite_mode=replace_all。局部修改可用 append、insert、replacements 或 meta（仅阶段支持）。仅主智能体可修改 kind=agents_md，不要用原生文件工具去改映射目录根路径下的宿主 `AGENTS.md` 文件。",
       "- 新建自定义阶段用 create（kind=stage）。仅在作者明确要求删除时用 delete（kind=stage）删除自定义阶段，内置阶段（topic、outline、body）不可删除。",
       "- 不得编造统计数据、引语、网址或本地 images/ 路径；缺图时单独一行写 > [配图建议：画面说明｜比例｜图注]。所有写入均提交提案，保存以审批结果为准。"
     ].join("\n");
@@ -165,7 +165,7 @@ function documentRules(
   if (english) {
     const unit = script ? "episode" : "section";
     return [
-      `- Use only deepwrite MCP tools for ${script ? "screenplay" : "short-fiction"} documents. Use list, read and search to find stable IDs. Read the full target before editing it with edit or its alias write.`,
+      `- Use only deepwrite MCP tools for ${script ? "screenplay" : "short-fiction"} documents. Use list, read and search to find stable IDs. Read the full target before editing it with edit. search with query alone covers the whole work. If an older skill mentions write, use edit.`,
       '- To read or update this work\'s instructions / context (AGENTS.md), use the deepwrite MCP tools `read(kind="agents_md", id="agents_md")` and `edit(kind="agents_md", id="agents_md")` (main agent only; meta unsupported). Never edit the mapped directory\'s local `AGENTS.md` file with native file tools.',
       `- Use create with kind=draft_section to add a new ${unit}. Supply meta.title for one or an ordered items array for a batch. Include content and state as needed. The system assigns IDs. Do not rename or overwrite an existing ${unit} to add a new one.`,
       "- Use create with kind=character only in card layout. In text layout edit character_overview. Creating a plot_stage changes shared structure across short fiction and screenplays and requires an explicit request.",
@@ -174,7 +174,7 @@ function documentRules(
   }
   const unit = script ? "剧集" : "小节";
   return [
-    `- ${script ? "剧本" : "短篇"}作品文档只能通过 deepwrite MCP 操作。用 list、read、search 查询目录、标识和内容。修改已有文档前先完整读取目标，使用 edit 或其别名 write。`,
+    `- ${script ? "剧本" : "短篇"}作品文档只能通过 deepwrite MCP 操作。用 list、read、search 查询目录、标识和内容。修改已有文档前先完整读取目标，使用 edit。search 只传 query 时搜索全书。旧技能里提到的 write 就是 edit。`,
     '- 读取或修改本作的「作品说明 / 作品上下文（AGENTS.md）」必须通过 deepwrite MCP 的 `read(kind="agents_md", id="agents_md")` 和 `edit(kind="agents_md", id="agents_md")`（仅主智能体可修改，不支持 meta）；不要用原生文件工具去改映射目录根路径下的宿主 `AGENTS.md` 文件。',
     `- 新建${script ? "剧集" : "正文小节"}用 create，指定 kind=draft_section。单个用 meta.title，批量按顺序传 items，可同时用 content 写正文、state 写状态。系统自动分配 id，不要用改名或覆盖已有${unit}来代替新建。`,
     "- 人物为条目样式时用 create 的 kind=character 新建人物卡，文本样式用 edit 修改 character_overview。用 create 新建 plot_stage 会更改所有短篇和剧本共用的剧情结构，仅在作者明确要求时操作。",
