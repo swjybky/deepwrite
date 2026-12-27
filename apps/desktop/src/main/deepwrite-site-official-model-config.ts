@@ -137,13 +137,22 @@ function resolveDefaultThinkingLevel(
   return options.includes("high") ? "high" : options[0]!;
 }
 
-function createDeepWriteSiteOfficialModel(
+function catalogRunSettings(
   remote: RemoteModelListItem,
-  apiKey: string,
   api: ModelApi,
-  baseUrl: string
-): ModelConfigInput {
-  const known = KNOWN_MODEL_DEFAULTS[remote.id.toLowerCase()];
+  known: KnownModelDefaults | undefined
+) {
+  if (remote.executionMode === "official_agent") {
+    const thinkingLevelOptions =
+      remote.reasoning === false ? [] : (remote.thinkingLevelOptions ?? []);
+    const level = remote.defaultThinkingLevel;
+    return {
+      reasoning: thinkingLevelOptions.length > 0,
+      thinkingLevelOptions,
+      defaultThinkingLevel:
+        level && thinkingLevelOptions.includes(level) ? level : "off"
+    };
+  }
   const reasoning =
     remote.reasoning ?? known?.reasoning ?? inferredReasoning(remote.id, api);
   const thinkingLevelOptions =
@@ -152,6 +161,32 @@ function createDeepWriteSiteOfficialModel(
     (api === "google-generative-ai"
       ? (["low", "medium", "high"] as const)
       : (["low", "high", "max"] as const));
+  return {
+    supportsDeveloperRole:
+      remote.supportsDeveloperRole ??
+      (api === "openai-completions" ? false : undefined),
+    toolSchemaProfile: remote.toolSchemaProfile,
+    reasoning,
+    defaultThinkingLevel: resolveDefaultThinkingLevel(
+      reasoning,
+      thinkingLevelOptions,
+      remote.defaultThinkingLevel
+    ),
+    thinkingLevelOptions,
+    temperatureOptions: remote.temperatureOptions ?? [0.1, 0.7, 1],
+    ...(remote.contextWindow !== undefined && remote.maxTokens !== undefined
+      ? { contextWindow: remote.contextWindow, maxTokens: remote.maxTokens }
+      : {})
+  };
+}
+
+function createDeepWriteSiteOfficialModel(
+  remote: RemoteModelListItem,
+  apiKey: string,
+  api: ModelApi,
+  baseUrl: string
+): ModelConfigInput {
+  const known = KNOWN_MODEL_DEFAULTS[remote.id.toLowerCase()];
   return ModelConfigInputSchema.parse({
     id: configId(remote.id),
     label: remote.label ?? known?.label ?? remote.id,
@@ -163,23 +198,9 @@ function createDeepWriteSiteOfficialModel(
     cnyPerUsdMicros: remote.cnyPerUsdMicros,
     cacheWrite: remote.cacheWrite,
     requestModelId: remote.requestModelId,
-    supportsDeveloperRole:
-      remote.supportsDeveloperRole ??
-      (api === "openai-completions" ? false : undefined),
-    toolSchemaProfile: remote.toolSchemaProfile,
     api,
     baseUrl,
-    reasoning,
-    defaultThinkingLevel: resolveDefaultThinkingLevel(
-      reasoning,
-      thinkingLevelOptions,
-      remote.defaultThinkingLevel
-    ),
-    thinkingLevelOptions,
-    temperatureOptions: remote.temperatureOptions ?? [0.1, 0.7, 1],
-    ...(remote.contextWindow !== undefined && remote.maxTokens !== undefined
-      ? { contextWindow: remote.contextWindow, maxTokens: remote.maxTokens }
-      : {}),
+    ...catalogRunSettings(remote, api, known),
     ...(remote.status === undefined ? {} : { status: remote.status }),
     ...((remote.input ?? known?.input) === undefined
       ? {}

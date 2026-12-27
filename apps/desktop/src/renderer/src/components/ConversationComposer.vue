@@ -204,6 +204,13 @@ const officialAgentDisabled = computed(
 const localSelection = computed(() =>
   enableAntigravity.value ? antigravity?.local?.selection.value : undefined
 );
+const managesOwnContext = computed(
+  () =>
+    Boolean(localSelection.value) ||
+    (props.selectedModel?.executionMode === "official_agent" &&
+      !antigravitySelected.value &&
+      !officialAgentSelected.value)
+);
 const localBlocked = computed(() => {
   const selected = localSelection.value;
   if (selected && antigravity?.local?.loading.value)
@@ -870,7 +877,7 @@ defineExpose({ focusInput, attachRevision });
             <div class="composer-actions">
               <ContextWindowIndicator
                 v-if="
-                  !localSelection &&
+                  !managesOwnContext &&
                   settingsStore.generalSettings.showContextUsage
                 "
                 :messages="messages"
@@ -879,7 +886,7 @@ defineExpose({ focusInput, attachRevision });
               />
               <ContextCompactionButton
                 v-if="
-                  !localSelection &&
+                  !managesOwnContext &&
                   settingsStore.generalSettings.contextCompaction
                     .showManualButton &&
                   !messagesEmpty

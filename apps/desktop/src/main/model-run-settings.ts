@@ -21,6 +21,16 @@ export function resolveModelRunSettings(
   runtimeConfig: AgentProviderRuntimeConfig | undefined,
   requested: RequestedModelRunSettings
 ): EffectiveModelRunSettings {
+  if (runtimeConfig?.executionMode === "official_agent") {
+    // The route may pick a different host on each run. Only pass an explicit, still available override.
+    const level = requested.thinkingLevel;
+    return level &&
+      level !== "off" &&
+      runtimeConfig.reasoning &&
+      runtimeConfig.thinkingLevelOptions.includes(level)
+      ? { thinkingLevel: level }
+      : {};
+  }
   if (
     runtimeConfig &&
     requested.thinkingLevel !== undefined &&

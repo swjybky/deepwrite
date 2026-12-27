@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ModelConfig, ModelSettings } from "@deepwrite/contracts";
+import { parseRemoteModelList } from "./remote-model-list-parser";
 import {
   DEEPWRITE_SITE_OFFICIAL_MODEL_ID,
   clearDeepWriteSiteOfficialModelInput,
@@ -71,6 +72,100 @@ describe("DeepWrite site official model config", () => {
     ]);
     expect(configured[0]).not.toHaveProperty("managedBy");
     expect(configured[1]).not.toHaveProperty("managedBy");
+  });
+
+  it("only takes supported host levels and defaults from the catalog, not HTTP heuristics", () => {
+    const models = parseRemoteModelList({
+      data: [
+        { id: "deepseek-v4-flash", execution_mode: "official_agent" },
+        {
+          id: "gemini-3.7-flash",
+          api: "google-generative-ai",
+          execution_mode: "official_agent",
+          reasoning: false,
+          thinkingLevelOptions: ["high"]
+        },
+        {
+          id: "single",
+          execution_mode: "official_agent",
+          reasoning: true,
+          thinkingLevelOptions: ["low", "high"],
+          defaultThinkingLevel: "high"
+        },
+        {
+          id: "multi",
+          execution_mode: "official_agent",
+          reasoning: true,
+          thinkingLevelOptions: [
+            "quick-1",
+            "quick-1",
+            "off",
+            "_private",
+            "a".repeat(65),
+            "deep.2",
+            "high"
+          ],
+          defaultThinkingLevel: "off"
+        },
+        {
+          id: "legacy",
+          executionMode: "official_agent",
+          thinking_level_options: ["low", "high"],
+          default_thinking_level: "unsupported",
+          supportsDeveloperRole: true,
+          contextWindow: 12000,
+          maxTokens: 1000
+        },
+        {
+          id: "deepseek-r1",
+          execution_mode: "official_agent",
+          reasoning: true,
+          defaultThinkingLevel: "high"
+        },
+        {
+          id: "http",
+          execution_mode: "http",
+          thinkingLevelOptions: ["low", "high"],
+          reasoning: true
+        }
+      ]
+    });
+    const configured = createDeepWriteSiteOfficialModels(
+      "",
+      { models, googleModels: [] },
+      "https://gateway.example.test"
+    );
+    const byId = (id: string) =>
+      configured.find((model) => model.modelId === id)!;
+    for (const id of ["deepseek-v4-flash", "gemini-3.7-flash", "deepseek-r1"]) {
+      expect(byId(id)).toMatchObject({
+        reasoning: false,
+        thinkingLevelOptions: [],
+        defaultThinkingLevel: "off"
+      });
+    }
+    expect(byId("single")).toMatchObject({
+      reasoning: true,
+      thinkingLevelOptions: ["low", "high"],
+      defaultThinkingLevel: "high"
+    });
+    expect(byId("multi")).toMatchObject({
+      reasoning: true,
+      thinkingLevelOptions: ["quick-1", "deep.2", "high"],
+      defaultThinkingLevel: "off"
+    });
+    expect(byId("legacy")).toMatchObject({
+      reasoning: true,
+      thinkingLevelOptions: ["low", "high"],
+      defaultThinkingLevel: "off"
+    });
+    for (const key of ["supportsDeveloperRole", "contextWindow", "maxTokens"])
+      expect(byId("legacy")).not.toHaveProperty(key);
+    expect(byId("http")).toMatchObject({
+      reasoning: true,
+      defaultThinkingLevel: "high",
+      supportsDeveloperRole: false
+    });
   });
 
   it("normalizes an already-versioned gateway URL for both protocols", () => {

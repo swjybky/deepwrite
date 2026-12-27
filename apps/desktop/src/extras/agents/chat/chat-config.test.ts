@@ -11,7 +11,10 @@ import {
 } from "@deepwrite/contracts";
 import { ExtrasAgentConfigStore } from "../config-store";
 import { resolveExtrasTask } from "../task-resolver";
-import type { ChatRuntimeSources } from "./runtime-snapshot";
+import {
+  buildChatRuntimeSnapshot,
+  type ChatRuntimeSources
+} from "./runtime-snapshot";
 
 const NOW = "2026-08-17T08:00:00.000Z";
 const temporaryDirectories: string[] = [];
@@ -180,6 +183,33 @@ describe("chat agent profiles", () => {
 });
 
 describe("chat task resolution", () => {
+  it("keeps workspace-only host levels out of the normal chat snapshot", async () => {
+    const id = "deepwrite-site-official-writer";
+    const snapshot = await buildChatRuntimeSnapshot({
+      ...chatSources(),
+      listModels: async () => ({
+        defaultModelId: id,
+        models: [
+          {
+            id,
+            modelId: "writer",
+            label: "Writer",
+            provider: "deepwrite-site",
+            api: "openai-completions",
+            executionMode: "official_agent",
+            baseUrl: "",
+            reasoning: false,
+            defaultThinkingLevel: "off",
+            thinkingLevelOptions: [],
+            hasApiKey: true
+          }
+        ]
+      })
+    });
+    expect(snapshot.models).toEqual([]);
+    expect(snapshot.defaultModelId).toBe("");
+  });
+
   it("grounds a normal chat in Main's redacted app snapshot", async () => {
     const { store } = await createStore();
     const requests: string[] = [];

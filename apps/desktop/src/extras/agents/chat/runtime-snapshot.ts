@@ -63,6 +63,9 @@ export async function buildChatRuntimeSnapshot(
       sources.queryUsage()
     ]);
   const modelSettings = ModelSettingsSchema.parse(settings);
+  const models = modelSettings.models.filter(
+    (model) => model.executionMode !== "official_agent"
+  );
   return ChatAssistantRuntimeSnapshotSchema.parse({
     software: {
       name: "DeepWrite",
@@ -75,7 +78,7 @@ export async function buildChatRuntimeSnapshot(
     catalog: CatalogIndexSnapshotSchema.parse(catalog),
     longBooks: LongListBooksResultSchema.parse(longList).books,
     // Redacted descriptors: credentials, URLs and routes never reach chat.
-    models: modelSettings.models.map((model) => ({
+    models: models.map((model) => ({
       id: model.id,
       label: model.label,
       provider: model.provider,
@@ -93,7 +96,9 @@ export async function buildChatRuntimeSnapshot(
       ...(model.output !== undefined ? { output: model.output } : {}),
       ...(model.cache !== undefined ? { cache: model.cache } : {})
     })),
-    defaultModelId: modelSettings.defaultModelId,
+    defaultModelId: models.some(({ id }) => id === modelSettings.defaultModelId)
+      ? modelSettings.defaultModelId
+      : "",
     usage: {
       today: ModelUsageDashboardSchema.parse(today),
       "7d": ModelUsageDashboardSchema.parse(sevenDays),

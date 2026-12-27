@@ -90,6 +90,25 @@ describe("conversation store", () => {
     expect(store.controllerCount).toBe(0);
   });
 
+  it("shares the site model but keeps an explicit host level in its own conversation", () => {
+    const store = useConversationStore();
+    const first = controller("first");
+    const other = controller("other");
+    store.registerController("first", "book:one", first);
+    store.registerController("other", "book:two", other);
+    const selectedModelId = "deepwrite-site-official-writer";
+    store.setSessionAgentModelSelection(
+      { selectedModelId, thinkingLevel: "high", siteAgentSessionId: "first" },
+      { persist: false }
+    );
+    expect(first.thinkingLevel.value).toBe("high");
+    expect(other.selectedModelId.value).toBe(selectedModelId);
+    expect(other.thinkingLevel.value).toBe("off");
+    const fresh = controller("fresh");
+    store.registerController("fresh", "book:three", fresh);
+    expect(fresh.thinkingLevel.value).toBe("off");
+  });
+
   it("applies global model selection and scope-specific run preferences", () => {
     const store = useConversationStore();
     const first = controller("first");

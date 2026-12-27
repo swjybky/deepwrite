@@ -213,7 +213,7 @@ export async function sendMessage(
     return;
   }
   if (preparedRewrite) {
-    ctx.resetTransientConversationState();
+    ctx.resetTransientConversationState("rewrite");
   }
   const persistenceRetryIndex = ctx.unconfirmedUserMessageId
     ? ctx.messages.value.findIndex(

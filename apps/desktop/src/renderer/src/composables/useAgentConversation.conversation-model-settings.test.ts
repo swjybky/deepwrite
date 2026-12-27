@@ -179,6 +179,64 @@ describe("agent conversation controller: conversation-model-settings", () => {
     controller.dispose();
   });
 
+  it("follows the host on selection, a new session and removal of an explicit level", () => {
+    const controller = useAgentConversation({ api: () => undefined });
+    const host: ModelSettings["models"][number] = {
+      id: "deepwrite-site-official-writer",
+      executionMode: "official_agent",
+      label: "Writer",
+      provider: "deepwrite-site",
+      modelId: "writer",
+      api: "openai-completions",
+      baseUrl: "",
+      reasoning: true,
+      defaultThinkingLevel: "high",
+      thinkingLevelOptions: ["high", "quick.v1", "custom-2"],
+      temperatureOptions: [0.1, 0.7, 1],
+      hasApiKey: true
+    };
+    const http = {
+      ...host,
+      id: "http",
+      executionMode: "http" as const,
+      thinkingLevelOptions: ["high"]
+    };
+    const settings = { defaultModelId: host.id, models: [host, http] };
+    controller.applyModelSettings(settings);
+    expect(controller.thinkingLevel.value).toBe("off");
+    controller.selectModel(http.id);
+    expect(controller.thinkingLevel.value).toBe("high");
+    controller.selectModel(host.id);
+    expect(controller.thinkingLevel.value).toBe("off");
+    controller.selectThinkingLevel("quick.v1");
+    controller.applyModelSettings(settings);
+    expect(controller.thinkingLevel.value).toBe("quick.v1");
+    const original = controller.sessionId.value;
+    controller.messages.value = [
+      {
+        id: "first",
+        role: "user",
+        content: "Draft",
+        createdAt: "2026-07-22T08:00:00.000Z",
+        status: "completed"
+      }
+    ];
+    controller.newConversation();
+    expect(controller.thinkingLevel.value).toBe("off");
+    controller.selectThinkingLevel("high");
+    expect(controller.selectConversation(original)).toBe(true);
+    expect(controller.thinkingLevel.value).toBe("off");
+    controller.selectThinkingLevel("custom-2");
+    controller.applyModelSettings({
+      ...settings,
+      models: [{ ...host, thinkingLevelOptions: ["high"] }]
+    });
+    expect(controller.thinkingLevel.value).toBe("off");
+    controller.selectThinkingLevel("custom-2");
+    expect(controller.thinkingLevel.value).toBe("off");
+    controller.dispose();
+  });
+
   it("keeps the latest run choices when starting or reopening a conversation", () => {
     const controller = useAgentConversation({
       api: () => undefined

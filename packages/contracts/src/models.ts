@@ -10,6 +10,7 @@ import {
   ToolSchemaProfileSchema,
   ThinkingLevelSchema,
   ThinkingLevelOptionsSchema,
+  SiteAgentThinkingLevelOptionsSchema,
   TemperatureOptionsSchema,
   ModelContextWindowSchema,
   ModelMaxTokensSchema
@@ -186,7 +187,7 @@ const RemoteModelListInputSchema = z.object({
 });
 export type RemoteModelListInput = z.infer<typeof RemoteModelListInputSchema>;
 
-export const RemoteModelListItemSchema = z.object({
+const RemoteModelListItemFields = z.object({
   id: z.string().trim().min(1).max(240),
   sort: z.number().int().nonnegative().optional(),
   label: z.string().trim().min(1).max(240).optional(),
@@ -211,6 +212,12 @@ export const RemoteModelListItemSchema = z.object({
   cache: z.number().finite().nonnegative().optional(),
   cacheWrite: z.number().finite().nonnegative().optional()
 });
+export const RemoteModelListItemSchema = RemoteModelListItemFields.or(
+  RemoteModelListItemFields.extend({
+    executionMode: z.literal("official_agent"),
+    thinkingLevelOptions: SiteAgentThinkingLevelOptionsSchema.optional()
+  })
+);
 export type RemoteModelListItem = z.infer<typeof RemoteModelListItemSchema>;
 
 export const RemoteModelListResultSchema = z.object({

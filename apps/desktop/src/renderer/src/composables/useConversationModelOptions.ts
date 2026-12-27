@@ -1,5 +1,5 @@
 import { createScopedTranslator } from "../i18n";
-import { builtInThinkingLabels } from "./thinkingLabels";
+import { builtInThinkingLabels, externalThoughtOption } from "./thinkingLabels";
 import { computed } from "vue";
 import {
   BUILT_IN_REASONING_LEVELS,
@@ -46,6 +46,14 @@ export function useConversationModelOptions(options: {
   ];
 
   function thinkingLabel(level: ThinkingLevel): string {
+    const model = selectedModel.value;
+    if (model?.executionMode === "official_agent") {
+      const id = level === "off" ? model.defaultThinkingLevel : level;
+      if (id === "off" || !model.thinkingLevelOptions.includes(id))
+        return t("defaultLevel");
+      const { label } = externalThoughtOption({ id, name: id });
+      return level === "off" ? t("defaultWithLevel", { level: label }) : label;
+    }
     if (level === "off") {
       return t("off");
     }

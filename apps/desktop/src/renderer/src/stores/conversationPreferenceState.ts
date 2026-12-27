@@ -23,6 +23,19 @@ interface PreferenceUpdateOptions {
 function rawValue<Value>(value: Value): Value {
   return typeof value === "object" && value !== null ? markRaw(value) : value;
 }
+function selectionForConversation(
+  controller: AgentConversationController,
+  selection: AgentModelSelection
+): AgentModelSelection {
+  if (
+    selection.siteAgentSessionId &&
+    selection.siteAgentSessionId !== controller.sessionId.value
+  ) {
+    return { ...selection, thinkingLevel: "off" };
+  }
+  return selection;
+}
+
 export function createConversationPreferenceState(
   controllers: ShallowRef<Map<string, AgentConversationController>>,
   scopesByKey: ShallowRef<Map<string, string>>,
@@ -43,7 +56,7 @@ export function createConversationPreferenceState(
     if (!selection && !preferences) return;
     controller.applyRunSettings({
       ...captureRunSettings(controller),
-      ...(selection ?? {}),
+      ...(selection && selectionForConversation(controller, selection)),
       ...(preferences ?? {})
     });
   }
@@ -60,7 +73,7 @@ export function createConversationPreferenceState(
         if (controller === options.source) continue;
         controller.applyRunSettings({
           ...captureRunSettings(controller),
-          ...selection
+          ...selectionForConversation(controller, selection)
         });
       }
       if (options.persist !== false) {

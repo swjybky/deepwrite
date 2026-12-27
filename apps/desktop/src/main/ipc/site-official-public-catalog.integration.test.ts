@@ -73,6 +73,9 @@ describe("public official-site catalog through Main, preload and storage", () =>
           {
             id: "writer",
             execution_mode: "official_agent",
+            reasoning: true,
+            thinkingLevelOptions: ["quick.v1", "deep-2", "high"],
+            defaultThinkingLevel: "off",
             cacheWrite: 1.35,
             sort: 0,
             api: "openai-responses",
@@ -117,6 +120,9 @@ describe("public official-site catalog through Main, preload and storage", () =>
     const native = settings.models.find((model) => model.modelId === "native")!;
     expect(writer).toMatchObject({
       executionMode: "official_agent",
+      reasoning: true,
+      thinkingLevelOptions: ["quick.v1", "deep-2", "high"],
+      defaultThinkingLevel: "off",
       cnyPerUsdMicros: 6_350_000,
       cacheWrite: 1.35,
       api: "openai-responses",

@@ -104,6 +104,8 @@ export default {
     maximum: "最高",
     ultra: "超高强度",
     persistent: "持续推理",
+    defaultLevel: "默认",
+    defaultWithLevel: "默认（{level}）",
     off: "关闭",
     custom: "自定义（{level}）",
     requestApproval: "请求批准",

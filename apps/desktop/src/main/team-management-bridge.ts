@@ -25,7 +25,9 @@ export function teamModelChoices(
 ): AgentTeamModelChoice[] {
   const free = new Set(settings.deepwriteFreeEnabledModelIds ?? []);
   return [
-    ...settings.models,
+    ...settings.models.filter(
+      (model) => model.executionMode !== "official_agent"
+    ),
     ...(settings.deepwriteFreeModels ?? []).filter((model) =>
       free.has(model.id)
     )

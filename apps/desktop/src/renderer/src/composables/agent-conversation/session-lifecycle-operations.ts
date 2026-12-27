@@ -1,6 +1,6 @@
 export interface SessionLifecycleOperations {
   cancelPendingGeneration(): boolean;
-  resetTransientConversationState(): void;
+  resetTransientConversationState(reason?: "switch-session" | "rewrite"): void;
   stopStreamingMessages(): void;
   newConversation(): void;
   selectConversation(

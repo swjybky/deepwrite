@@ -46,6 +46,9 @@ type SessionLifecycleContext = Pick<
   | "resetTransientConversationState"
   | "nextConversationTimestamp"
   | "sessionId"
+  | "configuredModels"
+  | "selectedModelId"
+  | "thinkingLevel"
   | "hydrateSessionExternalAgent"
   | "inheritExternalAgentForNewSession"
   | "draft"
@@ -69,8 +72,16 @@ export function cancelPendingGeneration(ctx: SessionLifecycleContext): boolean {
   return true;
 }
 export function resetTransientConversationState(
-  ctx: SessionLifecycleContext
+  ctx: SessionLifecycleContext,
+  reason: "switch-session" | "rewrite" = "switch-session"
 ): void {
+  if (reason === "switch-session") {
+    const model = ctx.configuredModels.value.find(
+      ({ id }) => id === ctx.selectedModelId.value
+    );
+    if (model?.executionMode === "official_agent")
+      ctx.thinkingLevel.value = "off";
+  }
   ctx.epoch += 1;
   ctx.unconfirmedUserMessageId = undefined;
   ctx.clearIdleTimer();

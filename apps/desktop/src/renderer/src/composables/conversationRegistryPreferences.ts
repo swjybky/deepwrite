@@ -12,6 +12,7 @@ import type {
   AgentRunPreferencesByScope
 } from "../utils/agentRunPreferences";
 import { RUN_PREFERENCES_PERSISTENCE_KEY } from "../stores/conversationStore";
+import { initialThinkingLevel } from "./agent-conversation/run-settings";
 import type { ConversationRuntimeRegistryCoordinatorOptions } from "./conversationRuntimeRegistryTypes";
 export function createConversationRegistryPreferences(
   options: ConversationRuntimeRegistryCoordinatorOptions,
@@ -65,10 +66,18 @@ export function createConversationRegistryPreferences(
     source: AgentConversationController
   ): void {
     if (isDisposed()) return;
+    const selectedModelId = source.selectedModelId.value;
+    const model = options.modelSettings.value?.models.find(
+      ({ id }) => id === selectedModelId
+    );
     options.store.setSessionAgentModelSelection(
       {
-        selectedModelId: source.selectedModelId.value,
+        selectedModelId,
         thinkingLevel: source.thinkingLevel.value,
+        ...(model?.executionMode === "official_agent" &&
+        source.thinkingLevel.value !== "off"
+          ? { siteAgentSessionId: source.sessionId.value }
+          : {}),
         webSearchEnabled: source.webSearchEnabled.value
       },
       { source }
@@ -141,15 +150,28 @@ export function createConversationRegistryPreferences(
     const defaultModel =
       settings.models.find(({ id }) => id === settings.defaultModelId) ??
       settings.models[0];
-    const selection =
+    const selection: AgentModelSelection | undefined =
       options.store.sessionAgentModelSelection.value ??
       (defaultModel
         ? {
             selectedModelId: defaultModel.id,
-            thinkingLevel: defaultModel.defaultThinkingLevel
+            thinkingLevel: initialThinkingLevel(defaultModel)
           }
         : undefined);
-    if (selection) {
+    const selected = settings.models.find(
+      ({ id }) => id === selection?.selectedModelId
+    );
+    if (selection && selected?.executionMode === "official_agent") {
+      // Previous versions persisted guessed defaults as if the user had chosen them.
+      const reset =
+        selection.thinkingLevel !== "off" &&
+        (!selection.siteAgentSessionId ||
+          !selected.thinkingLevelOptions.includes(selection.thinkingLevel));
+      options.store.setSessionAgentModelSelection(
+        reset ? { ...selection, thinkingLevel: "off" } : selection,
+        { persist: reset }
+      );
+    } else if (selection) {
       applySessionAgentModelSelection(selection);
       const representative = conversations[0];
       if (representative) {

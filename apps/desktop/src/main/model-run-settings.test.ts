@@ -20,6 +20,40 @@ const temperatureModeConfig: AgentProviderRuntimeConfig = {
 };
 
 describe("model run settings", () => {
+  it("only sends a supported host override, never an inferred default or a stale temperature", () => {
+    const site = {
+      ...temperatureModeConfig,
+      id: "deepwrite-site-official-writer",
+      executionMode: "official_agent" as const,
+      reasoning: true,
+      defaultThinkingLevel: "high",
+      thinkingLevelOptions: ["quick.v1", "high"]
+    };
+    expect(resolveModelRunSettings(site, {})).toEqual({});
+    expect(
+      resolveModelRunSettings(site, { thinkingLevel: "off", temperature: 0.9 })
+    ).toEqual({});
+    expect(resolveModelRunSettings(site, { thinkingLevel: "removed" })).toEqual(
+      {}
+    );
+    for (const thinkingLevel of site.thinkingLevelOptions) {
+      expect(
+        resolveModelRunSettings(site, { thinkingLevel, temperature: 0.9 })
+      ).toEqual({ thinkingLevel });
+    }
+    expect(
+      resolveModelRunSettings(
+        {
+          ...site,
+          reasoning: false,
+          defaultThinkingLevel: "off",
+          thinkingLevelOptions: []
+        },
+        { thinkingLevel: "high" }
+      )
+    ).toEqual({});
+  });
+
   it("honors a requested thinking level when the model editor was left on non-thinking mode", () => {
     expect(
       resolveModelRunSettings(temperatureModeConfig, {

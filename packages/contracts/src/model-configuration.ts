@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isDeepWriteSiteOfficialModel } from "./renderer-primitives";
 import { SiteModelExecutionModeSchema } from "./site-official-models";
 
 export const BUILT_IN_REASONING_LEVELS = [
@@ -31,26 +32,26 @@ export const ThinkingLevelSchema = z.union([
 ]);
 export type ThinkingLevel = z.infer<typeof ThinkingLevelSchema>;
 
-export const ThinkingLevelOptionsSchema = z
+export const SITE_AGENT_MAX_THINKING_LEVELS = 20;
+export const SiteAgentThinkingLevelOptionsSchema = z
   .array(ReasoningLevelSchema)
-  .min(1)
-  .max(BUILT_IN_REASONING_LEVELS.length + 1)
-  .default([...BUILT_IN_REASONING_LEVELS])
-  .superRefine((value, context) => {
-    if (new Set(value).size !== value.length) {
-      context.addIssue({
-        code: "custom",
-        message: "Thinking level options must be unique."
-      });
-    }
-    const builtInLevels = new Set<string>(BUILT_IN_REASONING_LEVELS);
-    if (value.filter((level) => !builtInLevels.has(level)).length > 1) {
-      context.addIssue({
-        code: "custom",
-        message: "Only one custom thinking level may be configured."
-      });
-    }
+  .max(SITE_AGENT_MAX_THINKING_LEVELS)
+  .refine((levels) => new Set(levels).size === levels.length, {
+    message: "Thinking level options must be unique."
   });
+
+const builtInLevels = new Set<string>(BUILT_IN_REASONING_LEVELS);
+export const ThinkingLevelOptionsSchema =
+  SiteAgentThinkingLevelOptionsSchema.min(1)
+    .max(BUILT_IN_REASONING_LEVELS.length + 1)
+    .refine(
+      (levels) =>
+        levels.filter((level) => !builtInLevels.has(level)).length <= 1,
+      {
+        message: "Only one custom thinking level may be configured."
+      }
+    )
+    .default([...BUILT_IN_REASONING_LEVELS]);
 export type ThinkingLevelOptions = z.infer<typeof ThinkingLevelOptionsSchema>;
 
 export const TemperatureSchema = z.number().finite().min(0).max(2);
@@ -138,7 +139,7 @@ const ModelIdentitySchema = z
     baseUrl: z.union([z.literal(""), z.url().max(2_000)]),
     reasoning: z.boolean(),
     defaultThinkingLevel: ThinkingLevelSchema,
-    thinkingLevelOptions: ThinkingLevelOptionsSchema,
+    thinkingLevelOptions: SiteAgentThinkingLevelOptionsSchema.optional(),
     temperatureOptions: TemperatureOptionsSchema,
     /** Optional custom context window in tokens. Must be set together with maxTokens. */
     contextWindow: ModelContextWindowSchema.optional(),
@@ -166,7 +167,24 @@ const ModelIdentitySchema = z
     cache: z.number().finite().nonnegative().optional(),
     cacheWrite: z.number().finite().nonnegative().optional()
   })
-  .superRefine((value, context) => {
+  .transform((value, context) => {
+    const siteAgent =
+      value.executionMode === "official_agent" &&
+      isDeepWriteSiteOfficialModel(value);
+    const thinkingLevelOptions = siteAgent
+      ? (value.reasoning && value.thinkingLevelOptions) || []
+      : (value.thinkingLevelOptions ?? [...BUILT_IN_REASONING_LEVELS]);
+    if (
+      !siteAgent &&
+      !ThinkingLevelOptionsSchema.safeParse(thinkingLevelOptions).success
+    ) {
+      context.addIssue({
+        code: "custom",
+        path: ["thinkingLevelOptions"],
+        message:
+          "Configure at least one thinking level and at most one custom level."
+      });
+    }
     if (!value.reasoning && value.defaultThinkingLevel !== "off") {
       context.addIssue({
         code: "custom",
@@ -177,9 +195,8 @@ const ModelIdentitySchema = z
     }
     if (
       value.reasoning &&
-      !value.thinkingLevelOptions.includes(
-        value.defaultThinkingLevel as ReasoningLevel
-      )
+      !(siteAgent && value.defaultThinkingLevel === "off") &&
+      !thinkingLevelOptions.includes(value.defaultThinkingLevel)
     ) {
       context.addIssue({
         code: "custom",
@@ -210,6 +227,7 @@ const ModelIdentitySchema = z
         message: "Max output tokens cannot exceed the context window."
       });
     }
+    return { ...value, thinkingLevelOptions };
   });
 
 export const ModelConfigSchema = ModelIdentitySchema.and(

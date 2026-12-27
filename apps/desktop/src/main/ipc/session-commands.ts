@@ -127,6 +127,10 @@ export async function handleSessionCommands(
             .resolve(command.payload.modelId, "session");
       const siteAgent = configured?.executionMode === "official_agent";
       const runtimeConfig = siteAgent ? undefined : configured;
+      const { thinkingLevel, temperature } = resolveModelRunSettings(
+        configured,
+        command.payload
+      );
       let externalAgent = requestedAgent;
       if (siteAgent) {
         if (
@@ -144,10 +148,6 @@ export async function handleSessionCommands(
             siteAgentMessages[nativeLocale()].work_required
           );
         }
-        const { thinkingLevel } = resolveModelRunSettings(
-          configured,
-          command.payload
-        );
         externalAgent = {
           provider: "official-agent",
           model: configured.modelId,
@@ -275,10 +275,6 @@ export async function handleSessionCommands(
             .requireLibraryAgentConfigStore()
             .resolve(libraryWorkspace.domain)
         : undefined;
-      const { thinkingLevel, temperature } = resolveModelRunSettings(
-        runtimeConfig,
-        command.payload
-      );
       const {
         agentTeamMode: _requestedAgentTeamMode,
         thinkingLevel: _requestedThinkingLevel,

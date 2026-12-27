@@ -1,6 +1,7 @@
 import type { AgentConversationContext } from "./context";
 import type {
   AgentTeamRunMode,
+  ModelConfig,
   ModelSettings,
   ThinkingLevel
 } from "@deepwrite/contracts";
@@ -21,6 +22,14 @@ type RunSettingsContext = Pick<
   | "defaultModelId"
   | "applyRunSettings"
 >;
+export function initialThinkingLevel(
+  model: ModelConfig | undefined
+): ThinkingLevel {
+  return model?.executionMode === "official_agent"
+    ? "off"
+    : (model?.defaultThinkingLevel ?? "medium");
+}
+
 export function applyRunSettings(
   ctx: RunSettingsContext,
   settings: AgentRunSettings
@@ -58,11 +67,14 @@ export function applyRunSettings(
     (settings.thinkingLevel === "off" ||
       selected.thinkingLevelOptions.includes(settings.thinkingLevel))
       ? settings.thinkingLevel
-      : selected.defaultThinkingLevel;
-  ctx.temperature.value =
-    preferredModel && selected.temperatureOptions.includes(settings.temperature)
-      ? settings.temperature
-      : (selected.temperatureOptions[1] ?? 0.7);
+      : initialThinkingLevel(selected);
+  if (selected.executionMode !== "official_agent") {
+    ctx.temperature.value =
+      preferredModel &&
+      selected.temperatureOptions.includes(settings.temperature)
+        ? settings.temperature
+        : (selected.temperatureOptions[1] ?? 0.7);
+  }
   ctx.webSearchEnabled.value =
     settings.webSearchEnabled ?? ctx.webSearchEnabled.value;
 }
@@ -96,7 +108,7 @@ export function applyModelSettings(
     settings.models.find((model) => model.id === settings.defaultModelId) ??
     settings.models[0];
   ctx.selectedModelId.value = selected?.id ?? "";
-  ctx.thinkingLevel.value = selected?.defaultThinkingLevel ?? "medium";
+  ctx.thinkingLevel.value = initialThinkingLevel(selected);
   ctx.temperature.value = selected?.temperatureOptions[1] ?? 0.7;
   ctx.webSearchEnabled.value = false;
   ctx.hasRunSettingsPreference = true;
@@ -109,8 +121,9 @@ export function selectModel(ctx: RunSettingsContext, modelId: string): void {
     return;
   }
   ctx.selectedModelId.value = selected.id;
-  ctx.thinkingLevel.value = selected.defaultThinkingLevel;
-  ctx.temperature.value = selected.temperatureOptions[1];
+  ctx.thinkingLevel.value = initialThinkingLevel(selected);
+  if (selected.executionMode !== "official_agent")
+    ctx.temperature.value = selected.temperatureOptions[1];
 }
 export function selectThinkingLevel(
   ctx: RunSettingsContext,
@@ -145,6 +158,7 @@ export function selectTemperature(
   );
   if (
     !selected ||
+    selected.executionMode === "official_agent" ||
     ctx.thinkingLevel.value !== "off" ||
     !selected.temperatureOptions.includes(value)
   ) {

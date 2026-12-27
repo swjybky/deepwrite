@@ -1,5 +1,7 @@
 import {
   RemoteModelListItemSchema,
+  SITE_AGENT_MAX_THINKING_LEVELS,
+  SiteAgentThinkingLevelOptionsSchema,
   type RemoteModelListItem
 } from "@deepwrite/contracts";
 
@@ -96,8 +98,26 @@ export function parseRemoteModelItem(
   if (!id) return null;
 
   let parsed: RemoteModelListItem = { id };
-  for (const [key, value] of Object.entries(remoteCandidate(record, id))) {
+  const candidate = remoteCandidate(record, id);
+  for (const [key, value] of Object.entries(candidate)) {
     if (key === "id" || value === undefined) continue;
+    if (
+      key === "thinkingLevelOptions" &&
+      candidate.executionMode === "official_agent"
+    ) {
+      // One malformed host ID must not hide other usable choices or the catalog.
+      const levels = new Set<string>();
+      if (Array.isArray(value)) {
+        for (const raw of value) {
+          const level =
+            SiteAgentThinkingLevelOptionsSchema.element.safeParse(raw);
+          if (level.success) levels.add(level.data);
+          if (levels.size === SITE_AGENT_MAX_THINKING_LEVELS) break;
+        }
+      }
+      if (levels.size) parsed.thinkingLevelOptions = [...levels];
+      continue;
+    }
     const field = RemoteModelListItemSchema.safeParse({ id, [key]: value });
     if (field.success) parsed = { ...parsed, ...field.data };
   }

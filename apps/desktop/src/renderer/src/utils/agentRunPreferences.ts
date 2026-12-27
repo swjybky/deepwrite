@@ -16,6 +16,8 @@ export const AGENT_MODEL_SELECTION_STORAGE_KEY =
 export interface AgentModelSelection {
   selectedModelId: string;
   thinkingLevel: ThinkingLevel;
+  /** A host override belongs to the conversation that explicitly selected it. */
+  siteAgentSessionId?: string;
   webSearchEnabled?: boolean;
 }
 
@@ -103,6 +105,10 @@ export function parseAgentModelSelection(
     return {
       selectedModelId: value.selectedModelId,
       thinkingLevel: value.thinkingLevel,
+      ...(typeof value.siteAgentSessionId === "string" &&
+      value.siteAgentSessionId
+        ? { siteAgentSessionId: value.siteAgentSessionId }
+        : {}),
       ...(typeof value.webSearchEnabled === "boolean"
         ? { webSearchEnabled: value.webSearchEnabled }
         : {})

@@ -22,6 +22,7 @@ import {
   isJevModel,
   isTextGenerationModel,
   ModelConnectionTestResultSchema,
+  RemoteModelListItemSchema,
   resolveModelKind
 } from "./models";
 import { SessionPromptCommandPayloadSchema } from "./session/commands";
@@ -485,6 +486,74 @@ describe("DeepWrite desktop contracts: commands-models-and-prompts", () => {
 
     expect(settings.models[0]?.thinkingLevelOptions).toContain("max");
     expect(settings.models[0]?.defaultThinkingLevel).toBe("ultra");
+  });
+
+  it("only allows host catalogs to offer multiple custom levels and an unspecified reasoning default", () => {
+    const host = {
+      id: "deepwrite-site-official-writer",
+      modelId: "writer",
+      label: "Writer",
+      provider: "deepwrite-site",
+      api: "openai-completions",
+      baseUrl: "",
+      executionMode: "official_agent",
+      reasoning: true,
+      defaultThinkingLevel: "off",
+      thinkingLevelOptions: Array.from(
+        { length: 20 },
+        (_, i) => `custom.${i}_v-2`
+      )
+    };
+    const parse = (change: Record<string, unknown>) =>
+      ModelSettingsInputSchema.parse({
+        defaultModelId: "",
+        models: [{ ...host, ...change }]
+      }).models[0]!;
+    expect(parse({}).thinkingLevelOptions).toEqual(host.thinkingLevelOptions);
+    expect(
+      parse({ reasoning: false, thinkingLevelOptions: undefined })
+        .thinkingLevelOptions
+    ).toEqual([]);
+    expect(
+      parse({ defaultThinkingLevel: host.thinkingLevelOptions[0] })
+        .defaultThinkingLevel
+    ).toBe("custom.0_v-2");
+    expect(RemoteModelListItemSchema.parse(host).thinkingLevelOptions).toEqual(
+      host.thinkingLevelOptions
+    );
+    for (const thinkingLevelOptions of [
+      [...host.thinkingLevelOptions, "high"],
+      ["off"],
+      ["a", "a"],
+      ["-invalid"],
+      ["x".repeat(65)]
+    ]) {
+      expect(() => parse({ thinkingLevelOptions })).toThrow();
+    }
+    expect(() => parse({ defaultThinkingLevel: "high" })).toThrow();
+    expect(() => parse({ id: "non-site" })).toThrow();
+    for (const executionMode of [undefined, "http"]) {
+      expect(() =>
+        parse({ executionMode, thinkingLevelOptions: ["high"] })
+      ).toThrow();
+      expect(() =>
+        parse({ executionMode, reasoning: false, thinkingLevelOptions: [] })
+      ).toThrow();
+      expect(() =>
+        parse({
+          executionMode,
+          defaultThinkingLevel: "a",
+          thinkingLevelOptions: ["a", "b"]
+        })
+      ).toThrow();
+      expect(
+        RemoteModelListItemSchema.safeParse({
+          ...host,
+          executionMode,
+          thinkingLevelOptions: ["a", "b"]
+        }).success
+      ).toBe(false);
+    }
   });
 
   it("accepts optional custom model context window and max output tokens together", () => {
