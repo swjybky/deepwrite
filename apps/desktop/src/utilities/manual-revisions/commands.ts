@@ -56,6 +56,9 @@ export function withManualRevisionCommands(
         case "manualRevisions.exportRecords":
           payload = await store.exportRecords(command.payload);
           break;
+        case "manualRevisions.publicRecords":
+          payload = await store.publicRecords(command.payload);
+          break;
         case "manualRevisions.importRecords":
           payload = await store.importRecords(command.payload);
           break;

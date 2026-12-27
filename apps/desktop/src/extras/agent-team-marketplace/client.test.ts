@@ -5,6 +5,9 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   AGENT_TEAM_MARKETPLACE_TEAM_MAX_BYTES,
   DEFAULT_AGENT_TEAM_SETTINGS,
+  createBlankDwPreset,
+  createDwPresetMember,
+  hashDwPreset,
   type AgentTeamSettings,
   type ShortAgentSubagentDefinition
 } from "@deepwrite/contracts";
@@ -166,6 +169,46 @@ describe("agent team marketplace client", () => {
     expect(published).not.toHaveProperty("thinkingLevel");
     expect(published!.draw?.evaluator).toEqual({ modelMode: "inherit" });
     expect(JSON.stringify(body)).not.toContain("author-local-model");
+  });
+
+  it("leaves the test samples of preset members out of the publication", async () => {
+    const preset = {
+      ...createBlankDwPreset({ id: "dwp-a", name: "预设" }),
+      samples: [
+        {
+          name: "样例",
+          rules: "",
+          characters: "",
+          entries: "",
+          state: "",
+          previous: "作者自己的正文",
+          task: "续写"
+        }
+      ]
+    };
+    const { store, team } = await storeWithTeam(
+      shortTeam([
+        {
+          ...polisher,
+          agentMode: "pure-bare",
+          dwPreset: createDwPresetMember(preset)
+        }
+      ])
+    );
+    const server = fakeServer();
+    await new AgentTeamMarketplaceClient(server, store).publish({
+      teamId: team.id,
+      title: "团队",
+      overview: ""
+    });
+
+    const { team: published } = server.requests[0]!.options.body as {
+      team: AgentTeamSettings;
+    };
+    const member = published.teams[0]!.subagents[0]!.dwPreset!;
+    expect(member.preset.samples).toEqual([]);
+    expect(member.hash).toBe(hashDwPreset(member.preset));
+    expect(JSON.stringify(published)).not.toContain("作者自己的正文");
   });
 
   it("enables a newly uploaded team before approval and returns the saved visibility", async () => {

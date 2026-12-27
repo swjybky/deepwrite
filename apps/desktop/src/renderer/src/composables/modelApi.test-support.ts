@@ -20,6 +20,12 @@ export function createModelApiTestFixture(): DeepWriteApi["models"] {
     async refreshSiteOfficial() {
       return { models: [], defaultModelId: "" };
     },
+    async querySiteTools() {
+      throw new Error("Tool catalog unavailable");
+    },
+    async querySiteToolUsage() {
+      return { items: [] };
+    },
     async querySiteOfficialQuota() {
       return {
         queriedAt: "2026-09-01T00:00:00.000Z",

@@ -19,7 +19,8 @@ import {
   type DwPresetImported,
   type DwPresetInvalidFile,
   type DwPresetListResult,
-  type DwPresetSummary
+  type DwPresetSummary,
+  type PlazaInstalledPreset
 } from "@deepwrite/contracts";
 import { createCatalogId } from "@deepwrite/shared";
 import { isNodeError, writeJsonAtomic } from "@deepwrite/shared/node";
@@ -562,6 +563,38 @@ export class DwPresetStore {
 
   importPreset(preset: DwPreset): Promise<DwPresetImported> {
     return this.exclusive(() => this.place(DwPresetSchema.parse(preset)));
+  }
+
+  /** Keeps the given id, so an id already here means it is installed. */
+  installPreset(rawPreset: DwPreset): Promise<PlazaInstalledPreset> {
+    return this.exclusive(async () => {
+      const preset = DwPresetSchema.parse(rawPreset);
+      const id = preset.id.toLowerCase();
+      const { entries, invalid: broken } = await this.readAll();
+      const installed = entries.find(
+        (entry) => entry.preset.id.toLowerCase() === id
+      );
+      if (installed)
+        return {
+          preset: summarize(installed.preset, installed.updatedAt),
+          renamed: false,
+          alreadyInstalled: true
+        };
+      if (
+        broken.some(({ fileName }) => fileName.toLowerCase() === `${id}.json`)
+      )
+        throw invalid("这个预设已安装，但本地文件无法读取。");
+      const name = uniqueDwPresetName(
+        preset.name,
+        new Set(entries.map((entry) => entry.preset.name))
+      );
+      await this.write({ ...preset, name });
+      return {
+        preset: summarize({ ...preset, name }, new Date(this.now())),
+        renamed: name !== preset.name,
+        alreadyInstalled: false
+      };
+    });
   }
 
   importBytes(data: Uint8Array): Promise<DwPresetImported> {

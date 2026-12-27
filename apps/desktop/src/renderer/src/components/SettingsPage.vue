@@ -19,6 +19,7 @@ import {
   type ModelUsageQueryInput,
   type MoreFeaturesSettings,
   type SiteOfficialQuota,
+  type SiteToolService,
   type TextViewMode,
   type WorkspacePaneLayout
 } from "@deepwrite/contracts";
@@ -219,7 +220,14 @@ const activeLabel = computed(() => {
   return t("general");
 });
 
+const initialVoiceTab = ref<"asr" | "tts">("asr");
+function openToolSettings(service: SiteToolService) {
+  if (service !== "web") initialVoiceTab.value = service;
+  activeCategory.value = service === "web" ? "web-search" : "voice";
+}
+
 async function selectCategory(id: string): Promise<void> {
+  if (id === "voice") initialVoiceTab.value = "asr";
   if (id === "site-official-agent") {
     initialOfficialSiteTab.value = "agent";
     emit("loadSiteOfficialModels");
@@ -396,6 +404,7 @@ async function selectCategory(id: string): Promise<void> {
           :testing-model-id="testingModelId"
           :model-test-states="modelTestStates ?? {}"
           :initial-tab="initialOfficialSiteTab"
+          @tool-settings="openToolSettings"
           @test="emit('testModel', $event)"
           @cancel-test="emit('cancelTestModel', $event)"
           @save-token="emit('saveSiteOfficialToken', $event)"
@@ -469,6 +478,7 @@ async function selectCategory(id: string): Promise<void> {
 
         <VoiceSettingsPanel
           v-else-if="activeCategory === 'voice'"
+          :initial-tab="initialVoiceTab"
           :runtime-available="runtimeAvailable"
         />
 

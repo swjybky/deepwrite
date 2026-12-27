@@ -166,12 +166,25 @@ export type AgentMessageCompletedPayload = z.infer<
   typeof AgentMessageCompletedPayloadSchema
 >;
 
+/** Provider argument fragments before Pi parsing and presentation batching. */
+export const AgentToolProviderCallSchema = z.object({
+  turnId: z.string(),
+  api: z.string(),
+  stopReason: z.string(),
+  rawStopReason: z.string().optional(),
+  argumentDeltas: z.array(z.string()),
+  finalArguments: z.string().optional(),
+  captureTruncated: z.literal(true).optional()
+});
+export type AgentToolProviderCall = z.infer<typeof AgentToolProviderCallSchema>;
+
 export const AgentToolRequestedPayloadSchema = z.object({
   sessionId: z.string().min(1),
   runId: z.string().min(1),
   toolCallId: z.string().min(1),
   toolName: z.string().min(1),
   args: z.unknown(),
+  providerCall: AgentToolProviderCallSchema.optional(),
   runtime: AgentRuntimeRefSchema
 });
 export type AgentToolRequestedPayload = z.infer<

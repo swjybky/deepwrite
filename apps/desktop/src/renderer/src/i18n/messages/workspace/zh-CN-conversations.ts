@@ -87,6 +87,13 @@ export default {
   },
   conversationModelOptions: {
     officialSite: "官方小站",
+    siteAgentWorkOnly: "仅限作品",
+    priceUnit: "每百万 Token",
+    priceInput: "输入",
+    priceOutput: "输出",
+    priceIn: "入",
+    priceOut: "出",
+    workRequired: "该模型需在作品工作区内使用。",
     customModels: "自定义模型",
     freeModels: "免费模型",
     minimal: "最低",

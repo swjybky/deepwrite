@@ -10,10 +10,6 @@ import {
   MarketplaceLikeInputSchema,
   MarketplaceLikeResultSchema,
   MarketplaceListFilterSchema,
-  MarketplaceMaterialFilterSchema,
-  MarketplaceMaterialInstallResultSchema,
-  MarketplaceMaterialListSchema,
-  MarketplaceMaterialRefSchema,
   MarketplacePublishInputSchema,
   MarketplaceSetEnabledInputSchema,
   MarketplaceUpdateInputSchema,
@@ -31,11 +27,6 @@ import {
   type MarketplaceLikeInput,
   type MarketplaceLikeResult,
   type MarketplaceListFilter,
-  type MarketplaceMaterialDetail,
-  type MarketplaceMaterialFilter,
-  type MarketplaceMaterialInstallResult,
-  type MarketplaceMaterialRef,
-  type MarketplaceMaterialSummary,
   type MarketplacePublishInput,
   type MarketplaceSetEnabledInput,
   type MarketplaceSkillDetail,
@@ -55,8 +46,6 @@ import {
   MarketplaceClientError,
   normalizeContentPage,
   normalizeDetail,
-  normalizeMaterialDetail,
-  normalizeMaterialSummary,
   normalizeSummary,
   requiredBoolean,
   requiredNumber
@@ -68,74 +57,12 @@ export class MarketplaceClient extends MarketplaceAccountClient {
     (() => Promise<CatalogIndexSnapshot | CatalogSnapshot>) | undefined;
   private readonly installCatalogPackage:
     MarketplaceClientOptions["installPackage"] | undefined;
-  private readonly installMaterialToCatalog: MarketplaceClientOptions["installMaterial"];
   constructor(userDataPath: string, options: MarketplaceClientOptions = {}) {
     super(userDataPath, options);
     this.loadCatalogSnapshot = options.loadCatalogSnapshot;
     this.installCatalogPackage = options.installPackage;
-    this.installMaterialToCatalog = options.installMaterial;
   }
 
-  async listMaterials(
-    filter: MarketplaceMaterialFilter
-  ): Promise<MarketplaceMaterialSummary[]> {
-    const { query, kind } = MarketplaceMaterialFilterSchema.parse(filter);
-    const search = new URLSearchParams({ domain: "material", limit: "200" });
-    if (query) search.set("q", query);
-    if (kind) search.set("kind", kind);
-    const data = await this.request("GET", `/market/v1/libraries?${search}`, {
-      authenticated: false
-    });
-    if (!Array.isArray(data)) {
-      throw new MarketplaceClientError(
-        "marketplace.invalid_response",
-        "素材广场返回了无效的列表。"
-      );
-    }
-    return MarketplaceMaterialListSchema.parse(
-      data.map(normalizeMaterialSummary)
-    );
-  }
-
-  async materialDetail(id: string): Promise<MarketplaceMaterialDetail> {
-    const parsed = MarketplaceMaterialRefSchema.shape.id.parse(id);
-    const detail = normalizeMaterialDetail(
-      await this.request(
-        "GET",
-        `/market/v1/libraries/${encodeURIComponent(parsed)}`,
-        { authenticated: false }
-      )
-    );
-    if (detail.id !== parsed) {
-      throw new MarketplaceClientError(
-        "marketplace.invalid_response",
-        "素材广场返回了其他素材库的详情。"
-      );
-    }
-    return detail;
-  }
-
-  async installMaterial(
-    ref: MarketplaceMaterialRef
-  ): Promise<MarketplaceMaterialInstallResult> {
-    const { id, version } = MarketplaceMaterialRefSchema.parse(ref);
-    if (!this.installMaterialToCatalog) {
-      throw new MarketplaceClientError(
-        "marketplace.install_unavailable",
-        "本地素材安装服务尚未初始化。"
-      );
-    }
-    const detail = await this.materialDetail(id);
-    if (detail.version !== version) {
-      throw new MarketplaceClientError(
-        "marketplace.material_version_changed",
-        "素材库已更新，请重新打开详情后加入。"
-      );
-    }
-    return MarketplaceMaterialInstallResultSchema.parse(
-      await this.installMaterialToCatalog(detail)
-    );
-  }
   async list(
     filter: MarketplaceListFilter = {}
   ): Promise<MarketplaceContentPage> {

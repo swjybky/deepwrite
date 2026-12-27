@@ -3,6 +3,7 @@ import {
   clockIncludes,
   isDeviceLocalSyncKey,
   syncErrorMessage,
+  SyncTransportError,
   type LoadedSyncDevice,
   type SyncIssue
 } from "@deepwrite/contracts";
@@ -38,7 +39,13 @@ export async function readSyncCandidates(
   spaceId: string,
   key: string,
   signal: AbortSignal
-): Promise<{ candidates: SyncCandidate[]; issues: SyncIssue[] }> {
+): Promise<{
+  candidates: SyncCandidate[];
+  issues: SyncIssue[];
+  /** Set when the cloud did not answer, which concerns every other item too. */
+  outage?: SyncTransportError;
+}> {
+  let outage: SyncTransportError | undefined;
   const candidates: SyncCandidate[] = [];
   const issues: SyncIssue[] = [];
   for (const entry of entries) {
@@ -61,6 +68,8 @@ export async function readSyncCandidates(
       });
     } catch (error) {
       if (signal.aborted) throw new Error("同步已取消。");
+      if (error instanceof SyncTransportError && error.unavailable)
+        outage = error;
       const remoteFault =
         error instanceof SyncItemFormatError
           ? "format"
@@ -88,5 +97,5 @@ export async function readSyncCandidates(
       });
     }
   }
-  return { candidates, issues };
+  return { candidates, issues, ...(outage ? { outage } : {}) };
 }

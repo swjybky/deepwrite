@@ -94,10 +94,12 @@ export function syncOverview(
   const skipped = new Set(
     items.filter((item) => !item.included).map((item) => item.key)
   );
-  const open = status.problems.filter((problem) => !skipped.has(problem.key));
+  const waiting = new Map<string, SyncProblem>();
+  for (const problem of status.problems)
+    if (!skipped.has(problem.key)) waiting.set(problem.key, problem);
+  const open = [...waiting.values()];
   const conflicts = open.filter((problem) => problem.reason === "conflict");
   const problems = open.filter((problem) => problem.reason !== "conflict");
-  const waiting = new Set(open.map((problem) => problem.key));
   const changes = items.filter(
     (item) =>
       item.included &&
@@ -149,14 +151,13 @@ export function syncProblemText(
       return t("problemCloudDamaged");
     case "cloud-newer":
       return t("problemCloudNewer");
-    case "cloud-unreachable":
-      return t("problemCloudUnreachable");
     case "library-unavailable":
       return t("problemLibraryUnavailable");
     case "name-taken":
       return t("problemNameTaken");
     case "device-unreadable":
       return t("problemDeviceUnreadable");
+    case "cloud-unreachable":
     case "failed": {
       const issue = status.issues.find((entry) => entry.key === problem.key);
       return issue ? syncIssueText(issue) : t("problemFailed");
@@ -195,25 +196,208 @@ export function syncExitLabel(problem: SyncProblem, exit: SyncExit): string {
   }
 }
 
-type Settled = Extract<SyncCommand, { kind: "resolve-all" }>["items"][number];
+type ResolveAll = Extract<SyncCommand, { kind: "resolve-all" }>;
+type BatchExit = ResolveAll["items"][number]["exit"];
 
-/** Settles all listed conflicts with one side: the newest cloud version, but never a deletion nobody looked at. */
+/** Never substitute a deletion for a cloud version or a copy. */
+function newestExit(
+  { exits, versions }: SyncProblem,
+  kind: "use-version" | "keep-both"
+) {
+  const offered = exits.filter(
+    (exit) => exit.kind === "use-version" || exit.kind === "keep-both"
+  );
+  const live = versions
+    .filter((version) => !version.deleted)
+    .sort((a, b) => (b.at ?? "").localeCompare(a.at ?? ""));
+  for (const version of live) {
+    const choice = offered.find(
+      (exit) => exit.kind === kind && exit.deviceId === version.deviceId
+    );
+    if (choice) return choice;
+  }
+  return undefined;
+}
+
+function batchCommand(
+  problems: SyncProblem[],
+  kind: BatchExit["kind"]
+): ResolveAll {
+  const items: ResolveAll["items"] = [];
+  for (const problem of problems) {
+    const exit =
+      kind === "use-version" || kind === "keep-both"
+        ? newestExit(problem, kind)
+        : problem.exits.find(
+            (choice): choice is BatchExit => choice.kind === kind
+          );
+    if (exit) items.push({ key: problem.key, exit });
+  }
+  return { kind: "resolve-all", items };
+}
+
 export function settleConflicts(
   conflicts: SyncProblem[],
   side: "local" | "cloud"
-): SyncCommand {
-  return {
+): ResolveAll {
+  return batchCommand(
+    conflicts,
+    side === "local" ? "use-local" : "use-version"
+  );
+}
+
+const otherActions = [
+  ["retry", "batchRetry"],
+  ["skip", "batchSkip"],
+  ["fetch-from-cloud", "batchFetch"],
+  ["repair-cloud", "batchRepair"],
+  ["ignore-device", "batchIgnore"]
+] as const;
+
+export interface SyncProblemGroup {
+  key: "conflict" | "deleted-in-cloud" | "deleted-here" | "versions" | "other";
+  title: string;
+  problems: SyncProblem[];
+  actions: {
+    label:
+      | "allUseLocal"
+      | "allUseCloud"
+      | "allKeep"
+      | "allDeleteHere"
+      | "allTakeBack"
+      | "allDeleteInCloud"
+      | "batchKeepBoth"
+      | "allUseLatest"
+      | (typeof otherActions)[number][1];
+    command: ResolveAll;
+    danger?: boolean;
+  }[];
+  checkUpdate?: boolean;
+}
+
+function conflictActions(
+  conflicts: SyncProblem[]
+): SyncProblemGroup["actions"] {
+  const actions: SyncProblemGroup["actions"] = [];
+  for (const side of ["local", "cloud"] as const) {
+    const command = settleConflicts(conflicts, side);
+    if (command.items.length > 1)
+      actions.push({
+        label: side === "local" ? "allUseLocal" : "allUseCloud",
+        command
+      });
+  }
+  const both = batchCommand(conflicts, "keep-both");
+  if (both.items.length > 1)
+    actions.push({ label: "batchKeepBoth", command: both });
+  return actions;
+}
+
+function deletionGroup(
+  problems: SyncProblem[],
+  reason: "deleted-in-cloud" | "deleted-here"
+): SyncProblemGroup | null {
+  const inCloud = reason === "deleted-in-cloud";
+  const entries = problems.flatMap((problem) => {
+    if (problem.reason !== reason) return [];
+    const local = problem.exits.find((exit) => exit.kind === "use-local");
+    const [cloud, ...others] = problem.exits.filter(
+      (exit) => exit.kind === "use-version"
+    );
+    // The same exit can mean either deletion or recovery. Only use the unambiguous choice offered on this row.
+    if (
+      !local ||
+      !cloud ||
+      others.length ||
+      !problem.versions.some(
+        (v) => v.deviceId === cloud.deviceId && v.deleted === inCloud
+      )
+    )
+      return [];
+    return [{ problem, local, cloud }];
+  });
+  if (entries.length < 2) return null;
+  const command = (side: "local" | "cloud"): ResolveAll => ({
     kind: "resolve-all",
-    items: conflicts.flatMap<Settled>(({ key, versions }) => {
-      if (side === "local") return [{ key, exit: { kind: "use-local" } }];
-      const [newest] = versions
-        .filter((version) => !version.deleted)
-        .sort((a, b) => (b.at ?? "").localeCompare(a.at ?? ""));
-      return newest
-        ? [{ key, exit: { kind: "use-version", deviceId: newest.deviceId } }]
-        : [];
-    })
+    items: entries.map((entry) => ({
+      key: entry.problem.key,
+      exit: entry[side]
+    }))
+  });
+  return {
+    key: reason,
+    title: t(inCloud ? "deletedInCloudTitle" : "deletedHereTitle", {
+      count: entries.length
+    }),
+    problems: entries.map(({ problem }) => problem),
+    actions: [
+      {
+        label: inCloud ? "allKeep" : "allTakeBack",
+        command: command(inCloud ? "local" : "cloud")
+      },
+      {
+        label: inCloud ? "allDeleteHere" : "allDeleteInCloud",
+        command: command(inCloud ? "cloud" : "local"),
+        danger: true
+      }
+    ]
   };
+}
+
+function versionsGroup(problems: SyncProblem[]): SyncProblemGroup | null {
+  const versions = problems.filter((problem) => problem.reason === "versions");
+  const command = batchCommand(versions, "use-version");
+  const keys = new Set(command.items.map(({ key }) => key));
+  if (keys.size < 2) return null;
+  return {
+    key: "versions",
+    title: t("versionsTitle", { count: keys.size }),
+    problems: versions.filter(({ key }) => keys.has(key)),
+    actions: [{ label: "allUseLatest", command }]
+  };
+}
+
+export function syncProblemGroups({
+  conflicts,
+  problems
+}: ReturnType<typeof syncOverview>): SyncProblemGroup[] {
+  const groups: SyncProblemGroup[] = [];
+  if (conflicts.length)
+    groups.push({
+      key: "conflict",
+      title: t("conflictsTitle"),
+      problems: conflicts,
+      actions: conflictActions(conflicts)
+    });
+  const grouped = new Set<SyncProblem>();
+  for (const group of [
+    deletionGroup(problems, "deleted-in-cloud"),
+    deletionGroup(problems, "deleted-here"),
+    versionsGroup(problems)
+  ]) {
+    if (!group) continue;
+    groups.push(group);
+    group.problems.forEach((row) => grouped.add(row));
+  }
+  const remaining = problems.filter((problem) => !grouped.has(problem));
+  if (remaining.length) {
+    const actions: SyncProblemGroup["actions"] = [];
+    for (const [kind, label] of otherActions) {
+      const command = batchCommand(remaining, kind);
+      if (command.items.length > 1) actions.push({ label, command });
+    }
+    groups.push({
+      key: "other",
+      title: t("problemsTitle"),
+      problems: remaining,
+      actions,
+      checkUpdate:
+        remaining.filter(({ exits }) =>
+          exits.some((exit) => exit.kind === "update-app")
+        ).length > 1
+    });
+  }
+  return groups;
 }
 
 /** What to tell the user once a command has finished; null when the page already says it. */

@@ -1,7 +1,8 @@
 import { createScopedTranslator } from "../i18n";
 import {
   beginSiteOfficialQuotaRequest,
-  invalidateSiteOfficialQuota
+  invalidateSiteOfficialQuota,
+  siteKeyRevision
 } from "./siteOfficialQuotaRequests";
 import type { DeepWriteApi, ModelSettings } from "@deepwrite/contracts";
 import { isDeepWriteSiteOfficialModel } from "@deepwrite/contracts/renderer";
@@ -116,6 +117,7 @@ export function useSiteOfficialModelSettings(
     let targetSaved = false;
     try {
       const settings = await api.models.saveSiteOfficialToken(target.key);
+      siteKeyRevision.value++;
       targetSaved = true;
       context.applyLoadedModelSettings(settings);
       await queryQuota(api);
@@ -183,6 +185,7 @@ export function useSiteOfficialModelSettings(
     settingsStore.modelError = null;
     try {
       const settings = await api.models.clearSiteOfficialToken();
+      siteKeyRevision.value++;
       context.applyLoadedModelSettings(settings);
       settingsStore.siteOfficialQuota = null;
       uiMessage.info(

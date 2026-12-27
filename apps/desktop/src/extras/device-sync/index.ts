@@ -402,8 +402,8 @@ export function createDesktopDeviceSync(
         loadOwnCommit: async () => (await metadata.read())?.published ?? null
       });
     },
-    transport: (config, password) =>
-      new WebDavSyncTransport(config, password, electronDavFetch),
+    transport: (config, password, options) =>
+      new WebDavSyncTransport(config, password, electronDavFetch, options),
     workspace: {
       ...workspace,
       apply: async (key, expected, next, applyOptions) => {

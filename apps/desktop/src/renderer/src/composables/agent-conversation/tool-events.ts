@@ -249,6 +249,9 @@ export function handleToolEvent(
       existing.args = event.payload.args;
       existing.status = "running";
       existing.argumentsComplete = true;
+      if (event.payload.providerCall) {
+        (existing.providerCalls ??= []).push(event.payload.providerCall);
+      }
       for (const step of message.processingSteps ?? []) {
         if (step.type === "tool" && step.toolCallId === previousId) {
           step.toolCallId = event.payload.toolCallId;
@@ -259,6 +262,9 @@ export function handleToolEvent(
         id: event.payload.toolCallId,
         name: event.payload.toolName,
         args: event.payload.args,
+        ...(event.payload.providerCall
+          ? { providerCalls: [event.payload.providerCall] }
+          : {}),
         status: "running",
         requestedAt: event.timestamp
       });

@@ -1,11 +1,17 @@
 import {
+  canonicalWritingToolName,
   OfficialAgentDirtyFileSchema,
   type AgentPromptCommandPayload,
   type AgentRuntimeRef,
   type AgentUserInputSource,
   type ExternalAgentRuntime,
-  type OfficialAgentDirtyFile
+  type OfficialAgentDirtyFile,
+  SiteModelRouteSchema,
+  type SiteModelSessionInput,
+  type SiteModelSessionToken
 } from "@deepwrite/contracts";
+import { siteAgentMessage } from "../localization/site-agent";
+import { OfficialAgentTransportError } from "./official-agent-ws-transport";
 import {
   AsyncEventQueue,
   createExternalAgentWritingTools,
@@ -28,13 +34,52 @@ import {
   OfficialAgentAuthError,
   OfficialAgentProtocolError,
   getOfficialAgentClient,
+  hasPendingOfficialAgentCancellation,
   type OfficialAgentRunFrame,
   type OfficialAgentTokenRefresher,
   positiveInt
 } from "./official-agent-ws";
 
 type Runtime = Extract<ExternalAgentRuntime, { provider: "official-agent" }>;
+export type SiteModelSessionIssuer = (
+  input: SiteModelSessionInput,
+  renewal: boolean
+) => Promise<SiteModelSessionToken>;
 type Broker = Pick<PiAgentRuntimeAdapter, "waitForUserInput">;
+
+const RETRYABLE_PREFLIGHT_ERRORS = new Set([
+  "connect_timeout",
+  "dns_error",
+  "tcp_error",
+  "tls_error",
+  "upgrade_error",
+  "connection_failed",
+  "proxy_error",
+  "proxy_resolution_failed",
+  "auth_error",
+  "auth_failed",
+  "auth_timeout",
+  "invalid_token",
+  "host_mismatch",
+  "token_expired",
+  "network_error",
+  "timeout",
+  "disconnected",
+  "not_connected",
+  "host_offline",
+  "host_maintenance",
+  "all_projects_busy",
+  "project_limit_exceeded",
+  "host_disabled",
+  "no_healthy_account"
+]);
+// These explicit rejections precede queue admission. A lost reply never proves rejection.
+const REJECTED_BEFORE_ADMISSION = new Set([
+  "host_maintenance",
+  "queue_full",
+  "all_projects_busy",
+  "project_limit_exceeded"
+]);
 type RunStopOutcome =
   | { result: Record<string, unknown> }
   | { message: string; code: string; details?: Record<string, unknown> };
@@ -82,14 +127,30 @@ export function mapGatewayError(
   english: boolean,
   details?: Record<string, unknown>
 ): { code: string; message: string; details?: Record<string, unknown> } {
-  const code = rawCode.startsWith("official_agent.")
-    ? rawCode
-    : `official_agent.${rawCode || "run_failed"}`;
+  rawCode = rawCode.replace(/^official_agent\./, "");
+  if (rawCode === "project_limit_exceeded") rawCode = "all_projects_busy";
+  if (details?.billingMode === "site_cny") {
+    if (["insufficient_balance", "quota_exceeded"].includes(rawCode))
+      rawCode = "site_insufficient_balance";
+    if (rawCode === "model_unpriced") rawCode = "model_pricing_unavailable";
+    if (
+      [
+        "host_maintenance",
+        "host_offline",
+        "queue_full",
+        "queue_timeout"
+      ].includes(rawCode)
+    )
+      rawCode = "no_available_agent_host";
+  }
+  const code = `official_agent.${rawCode || "run_failed"}`;
   const withDetails = (message: string) => ({
     code,
     message,
     ...(details && Object.keys(details).length > 0 ? { details } : {})
   });
+  const localized = siteAgentMessage(rawCode, english ? "en-US" : "zh-CN");
+  if (localized) return withDetails(localized);
   switch (rawCode) {
     case "token_expired":
       return withDetails(
@@ -134,21 +195,6 @@ export function mapGatewayError(
               "Queue wait timed out. Please retry or switch to another node."
           : rawMessage || "排队等待超时，已自动退出队列，请重试或切换其他节点。"
       );
-    case "project_limit_exceeded": {
-      const currentCount = details?.currentCount;
-      const maxProjects = details?.maxProjectsPerUser;
-      const limitSuffix =
-        typeof currentCount === "number" && typeof maxProjects === "number"
-          ? ` (${currentCount}/${maxProjects})`
-          : "";
-      return withDetails(
-        english
-          ? rawMessage ||
-              `Cloud project limit reached on this node${limitSuffix}. Clean up old cloud project caches or switch nodes in Official Site → Agent.`
-          : rawMessage ||
-              `当前节点云端项目数已达上限${limitSuffix}，请在「官方小站 → 智能体」清理旧项目缓存或切换其他节点。`
-      );
-    }
     case "host_maintenance":
       return withDetails(
         english
@@ -232,8 +278,10 @@ async function executeOfficialAgent(
   emit: (event: AgentRuntimeEvent) => void,
   onDirtyFiles?: (dirtyFiles: OfficialAgentDirtyFile[]) => void,
   refreshToken?: OfficialAgentTokenRefresher,
-  resolveProxy?: (wsUrl: string) => Promise<string[]>
-) {
+  resolveProxy?: (wsUrl: string) => Promise<string[]>,
+  issueSiteSession?: SiteModelSessionIssuer,
+  excluded: string[] = []
+): Promise<void> {
   const ids = { runId: input.runId, sessionId: input.sessionId };
   const agentsMd = launch.sources.find(
     (source) => source.path === "AGENTS.md"
@@ -409,6 +457,8 @@ async function executeOfficialAgent(
   let approvals = 0;
   let unregisterRun: (() => void) | undefined;
   let runSent = false;
+  let admitted = false;
+  let retryable = false;
   let approvalInterrupted = false;
   let waitingForWriteApproval = false;
   let cancellationUnconfirmed = false;
@@ -426,13 +476,47 @@ async function executeOfficialAgent(
   };
   let stop: RunStopOutcome;
 
+  const { siteModel } = launch;
+  const hostDetails = {
+    hostId: launch.hostId,
+    hostName: launch.hostName,
+    ...(siteModel ? { billingMode: "site_cny" } : {})
+  };
+  const issue =
+    siteModel && issueSiteSession
+      ? (excludeHostIds: string[], renewal: boolean) =>
+          issueSiteSession(
+            {
+              publicModelId: siteModel.publicModelId,
+              workId: launch.workId,
+              dwSessionId: input.sessionId,
+              excludeHostIds
+            },
+            renewal
+          )
+      : undefined;
+  const renew =
+    issue && siteModel
+      ? async () => {
+          const ticket = await issue(excluded, true);
+          if (
+            ticket.hostId !== launch.hostId ||
+            ticket.publicModelId !== siteModel.publicModelId ||
+            ticket.upstreamModelId !== siteModel.upstreamModelId
+          )
+            throw new OfficialAgentProtocolError("", "identity_changed");
+          return ticket;
+        }
+      : undefined;
   const client = getOfficialAgentClient({
     hostId: launch.hostId,
+    siteModel,
+    siteRunId: siteModel ? input.runId : undefined,
     wsUrl: launch.wsUrl,
     token: launch.token,
     tokenExpiresAt: launch.tokenExpiresAt,
     scope: launch.scope,
-    refreshToken,
+    refreshToken: siteModel ? renew : refreshToken,
     resolveProxy
   });
 
@@ -477,7 +561,9 @@ async function executeOfficialAgent(
 
   try {
     signal.throwIfAborted();
-    if (client.hasPendingCancellationForWork(launch.workId))
+    if (siteModel && siteModel.publicModelId !== selection.model)
+      throw new OfficialAgentProtocolError("", "model_mismatch");
+    if (hasPendingOfficialAgentCancellation(launch.workId))
       throw new OfficialAgentProtocolError("", "cancel_pending");
     const requestUserInput: AgentUserInputRequester = (
       request,
@@ -562,7 +648,7 @@ async function executeOfficialAgent(
       workId: launch.workId,
       dwSessionId: input.sessionId,
       expectedTreeHash: launch.treeHash,
-      model: selection.model,
+      model: siteModel?.upstreamModelId ?? selection.model,
       ...(selection.thoughtLevel
         ? { thoughtLevel: selection.thoughtLevel }
         : {}),
@@ -603,8 +689,9 @@ async function executeOfficialAgent(
         return;
       }
 
-      const name =
-        typeof frame.payload.name === "string" ? frame.payload.name : "";
+      const name = canonicalWritingToolName(
+        typeof frame.payload.name === "string" ? frame.payload.name : ""
+      );
       const toolCallId =
         typeof frame.payload.toolCallId === "string" && frame.payload.toolCallId
           ? frame.payload.toolCallId
@@ -777,6 +864,7 @@ async function executeOfficialAgent(
 
       unregisterRun = client.registerRun(input.runId, (frame) => {
         if (resolved) return;
+        if (frame.ch !== "run" || frame.op !== "error") admitted = true;
         if (approvalInterrupted && (frame.ch === "acp" || frame.ch === "mcp"))
           return;
         if (approvalInterrupted && frame.ch === "run" && frame.op === "error") {
@@ -981,10 +1069,7 @@ async function executeOfficialAgent(
             typeof frame.payload.message === "string"
               ? frame.payload.message
               : "";
-          const details: Record<string, unknown> = {
-            hostId: launch.hostId,
-            hostName: launch.hostName
-          };
+          const details: Record<string, unknown> = { ...hostDetails };
           if (typeof frame.payload.currentCount === "number") {
             details.currentCount = frame.payload.currentCount;
           }
@@ -992,7 +1077,12 @@ async function executeOfficialAgent(
             details.maxProjectsPerUser = frame.payload.maxProjectsPerUser;
           }
 
-          if (rawCode === "sync_required" && !retriedSync) {
+          const startRejected =
+            !admitted &&
+            frame.seq === undefined &&
+            !signal.aborted &&
+            client.isInitialRunConnection(input.runId);
+          if (rawCode === "sync_required" && !retriedSync && startRejected) {
             retriedSync = true;
             void syncWorkToGateway(client, {
               workId: launch.workId,
@@ -1000,7 +1090,13 @@ async function executeOfficialAgent(
               sources: launch.sources
             })
               .then(() => {
-                if (resolved) return;
+                if (resolved || admitted) return;
+                if (!client.isInitialRunConnection(input.runId)) {
+                  done(
+                    mapGatewayError("sync_failed", "", english, hostDetails)
+                  );
+                  return;
+                }
                 if (signal.aborted) {
                   done({ result: { stopReason: "cancelled" } });
                   return;
@@ -1011,8 +1107,7 @@ async function executeOfficialAgent(
                 if (error instanceof OfficialAgentProtocolError) {
                   done(
                     mapGatewayError(error.code, error.message, english, {
-                      hostId: launch.hostId,
-                      hostName: launch.hostName,
+                      ...hostDetails,
                       ...(error.details ?? {})
                     })
                   );
@@ -1023,13 +1118,14 @@ async function executeOfficialAgent(
                     "sync_failed",
                     error instanceof Error ? error.message : "",
                     english,
-                    { hostId: launch.hostId, hostName: launch.hostName }
+                    hostDetails
                   )
                 );
               });
             return;
           }
 
+          retryable = startRejected && REJECTED_BEFORE_ADMISSION.has(rawCode);
           done(mapGatewayError(rawCode, rawMessage, english, details));
         }
       });
@@ -1037,34 +1133,34 @@ async function executeOfficialAgent(
       try {
         sendRunStart();
       } catch (error) {
+        retryable = !runSent;
         done(
           mapGatewayError(
             "run_failed",
             error instanceof Error ? error.message : "",
             english,
-            { hostId: launch.hostId, hostName: launch.hostName }
+            hostDetails
           )
         );
       }
     });
   } catch (error) {
-    if (error instanceof OfficialAgentAuthError) {
+    if (
+      error instanceof OfficialAgentAuthError ||
+      error instanceof OfficialAgentProtocolError ||
+      error instanceof OfficialAgentTransportError
+    ) {
+      retryable = !runSent && RETRYABLE_PREFLIGHT_ERRORS.has(error.code);
       stop = mapGatewayError(error.code, error.message, english, {
-        hostId: launch.hostId,
-        hostName: launch.hostName
-      });
-    } else if (error instanceof OfficialAgentProtocolError) {
-      stop = mapGatewayError(error.code, error.message, english, {
-        hostId: launch.hostId,
-        hostName: launch.hostName,
-        ...(error.details ?? {})
+        ...hostDetails,
+        ...(error instanceof OfficialAgentProtocolError ? error.details : {})
       });
     } else {
       stop = mapGatewayError(
         "run_failed",
         error instanceof Error ? error.message : "",
         english,
-        { hostId: launch.hostId, hostName: launch.hostName }
+        hostDetails
       );
     }
   } finally {
@@ -1072,23 +1168,75 @@ async function executeOfficialAgent(
     clearTimeout(cancellationGrace);
     unregisterRun?.();
     lifecycle.abort();
+    if (siteModel && !cancellationUnconfirmed) client.close();
   }
 
-  if (!runSent && input.signal?.aborted) {
+  if (
+    retryable &&
+    !admitted &&
+    !input.signal?.aborted &&
+    siteModel?.hasFallbackHosts &&
+    issue &&
+    excluded.length < 2
+  ) {
+    const excludeHostIds = [...excluded, launch.hostId];
+    try {
+      const ticket = await issue(excludeHostIds, false);
+      if (input.signal?.aborted) {
+        events.finish({ stopReason: "cancelled" });
+        return;
+      }
+      if (
+        ticket.publicModelId !== siteModel.publicModelId ||
+        excludeHostIds.includes(ticket.hostId)
+      )
+        throw new OfficialAgentProtocolError("", "session_token_failed");
+      return executeOfficialAgent(
+        input,
+        selection,
+        {
+          ...launch,
+          hostId: ticket.hostId,
+          hostName: ticket.hostName,
+          wsUrl: ticket.wsUrl,
+          token: ticket.token,
+          tokenExpiresAt: ticket.expiresAt,
+          queueTimeoutSeconds: ticket.queueTimeoutSeconds,
+          siteModel: SiteModelRouteSchema.parse(ticket)
+        },
+        runtime,
+        broker,
+        emit,
+        onDirtyFiles,
+        undefined,
+        resolveProxy,
+        issueSiteSession,
+        excludeHostIds
+      );
+    } catch (error) {
+      stop =
+        error instanceof OfficialAgentProtocolError
+          ? mapGatewayError(error.code, error.message, english, hostDetails)
+          : mapGatewayError("session_token_failed", "", english, hostDetails);
+    }
+  }
+  if ((!runSent || (retryable && !admitted)) && input.signal?.aborted) {
     events.finish({ stopReason: "cancelled" });
   } else if (approvalInterrupted && cancellationUnconfirmed) {
     events.failed(
       english
         ? "Review is still pending. DeepWrite stopped waiting locally and requested cloud cancellation, but it is not yet confirmed. Review the proposal; your decision will be included in your next message."
         : "修改仍在等待人工审批。DeepWrite 已停止本地等待并请求取消云端运行，但云端是否停止尚未确认。请处理提案，审批结果将在下一轮消息中告知智能体。",
-      "official_agent.approval_unconfirmed"
+      "official_agent.approval_unconfirmed",
+      hostDetails
     );
   } else if (approvalInterrupted && !input.signal?.aborted) {
     events.failed(
       english
         ? "Review is still pending, so this run stopped. Review the proposal; your decision will be included in your next message."
         : "修改仍在等待人工审批，本轮已停止。请处理提案，审批结果将在下一轮消息中告知智能体。",
-      "official_agent.approval"
+      "official_agent.approval",
+      hostDetails
     );
   } else if ("result" in stop) {
     events.finish(stop.result);
@@ -1105,7 +1253,8 @@ export async function* runOfficialAgent(
   broker: Broker,
   onDirtyFiles?: (dirtyFiles: OfficialAgentDirtyFile[]) => void,
   refreshToken?: OfficialAgentTokenRefresher,
-  resolveProxy?: (wsUrl: string) => Promise<string[]>
+  resolveProxy?: (wsUrl: string) => Promise<string[]>,
+  issueSiteSession?: SiteModelSessionIssuer
 ): AsyncIterable<AgentRuntimeEvent> {
   const queue = new AsyncEventQueue<AgentRuntimeEvent>();
   const abandoned = new AbortController();
@@ -1123,7 +1272,8 @@ export async function* runOfficialAgent(
     (event) => queue.push(event),
     onDirtyFiles,
     refreshToken,
-    resolveProxy
+    resolveProxy,
+    issueSiteSession
   );
   void run.then(
     () => queue.close(),

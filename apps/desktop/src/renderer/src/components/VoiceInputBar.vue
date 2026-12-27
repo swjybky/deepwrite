@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { createScopedTranslator } from "../i18n";
-import { VOICE_MAX_DURATION_MS } from "@deepwrite/contracts/renderer";
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
-import type { VoiceInputState } from "../composables/useVoiceInput";
+import {
+  activeVoiceLimitMs,
+  type VoiceInputState
+} from "../composables/useVoiceInput";
 import AppIcon from "./AppIcon.vue";
 
 const t = createScopedTranslator("components.voiceInputBar");
@@ -41,17 +43,15 @@ onMounted(() => {
 });
 onBeforeUnmount(() => resizeObserver?.disconnect());
 
-const duration = computed(() => {
-  const seconds = Math.floor(props.elapsedMs / 1_000);
+function formatDuration(ms: number): string {
+  const seconds = Math.floor(ms / 1_000);
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
-});
-const maxDurationSeconds = Math.floor(VOICE_MAX_DURATION_MS / 1_000);
-const maxDuration = `${Math.floor(maxDurationSeconds / 60)}:${String(maxDurationSeconds % 60).padStart(2, "0")}`;
+}
 const status = computed(() => {
   if (props.state === "starting") return t("startingMicrophone");
   if (props.state === "transcribing") return t("transcribing");
   if (props.state === "error") return t("thisRecordingCanBeRetried");
-  return `${duration.value} / ${maxDuration}`;
+  return `${formatDuration(props.elapsedMs)} / ${formatDuration(activeVoiceLimitMs.value)}`;
 });
 </script>
 

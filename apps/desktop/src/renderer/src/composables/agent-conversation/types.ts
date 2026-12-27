@@ -87,8 +87,7 @@ export interface OfficialAgentQueueState {
   queuedAt: string;
 }
 
-export type OfficialAgentErrorAction =
-  "transfer" | "projects" | "agent_settings";
+export type OfficialAgentErrorAction = "transfer" | "agent_settings";
 
 export interface AgentRunSettings {
   selectedModelId: string;

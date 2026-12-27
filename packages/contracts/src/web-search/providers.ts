@@ -9,6 +9,7 @@ import { isDeepWriteSiteOfficialModel } from "../model-configuration";
  */
 export const WEB_SEARCH_PROVIDER_IDS = [
   "deepseek",
+  "official-site",
   "tavily",
   "exa",
   "brave",
@@ -54,15 +55,25 @@ interface WebSearchProviderDescriptor {
   requiresApiKey?: boolean;
 }
 
+const deepSeekLimits = {
+  maxResultsCap: 20,
+  defaultMaxResults: 8,
+  queryMaxChars: 128,
+  supportsFetch: true,
+  fetchUrlMaxChars: 8192
+} as const;
+
 export const WEB_SEARCH_PROVIDERS = {
+  "official-site": {
+    ...deepSeekLimits,
+    id: "official-site",
+    // Only Main resolves the site gateway, never the settings form.
+    defaultBaseUrl: ""
+  },
   deepseek: {
+    ...deepSeekLimits,
     id: "deepseek",
     defaultBaseUrl: "https://api.deepseek.com",
-    maxResultsCap: 20,
-    defaultMaxResults: 8,
-    queryMaxChars: 128,
-    supportsFetch: true,
-    fetchUrlMaxChars: 8192,
     keyImport: {
       modelProviders: ["deepseek"],
       baseUrlHosts: ["api.deepseek.com"]

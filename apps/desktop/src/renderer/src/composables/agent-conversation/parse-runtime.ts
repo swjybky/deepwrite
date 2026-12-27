@@ -1,4 +1,8 @@
-import type { AgentRuntimeRef, AgentUsage } from "@deepwrite/contracts";
+import {
+  AgentToolProviderCallSchema,
+  type AgentRuntimeRef,
+  type AgentUsage
+} from "@deepwrite/contracts";
 import type { AgentToolTrace } from "../../types/conversation";
 import { nonnegativeInteger } from "./shared";
 import { isRecord } from "@deepwrite/shared";
@@ -53,6 +57,9 @@ export function parseStoredUsage(value: unknown): AgentUsage | undefined {
     totalTokens: value.totalTokens as number
   };
 }
+
+const ProviderCallsSchema = AgentToolProviderCallSchema.array();
+
 export function parseStoredToolTrace(
   value: unknown
 ): AgentToolTrace | undefined {
@@ -67,8 +74,12 @@ export function parseStoredToolTrace(
   ) {
     return undefined;
   }
+  const providerCalls = Array.isArray(value.providerCalls)
+    ? ProviderCallsSchema.safeParse(value.providerCalls).data
+    : undefined;
   return {
     id: value.id,
+    ...(providerCalls ? { providerCalls } : {}),
     ...(typeof value.streamId === "string" ? { streamId: value.streamId } : {}),
     name: value.name,
     args: value.args,

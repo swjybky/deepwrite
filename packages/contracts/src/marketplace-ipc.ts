@@ -16,10 +16,6 @@ import {
   MarketplaceSetEnabledInputSchema,
   MarketplaceUpdateInputSchema
 } from "./marketplace";
-import {
-  MarketplaceMaterialFilterSchema,
-  MarketplaceMaterialRefSchema
-} from "./material-marketplace";
 
 export const MARKETPLACE_IPC_CHANNEL = "deepwrite:marketplace" as const;
 
@@ -128,24 +124,6 @@ export const MarketplaceIpcRequestSchema = z.discriminatedUnion("operation", [
     .object({
       operation: z.literal("install"),
       input: MarketplaceInstallInputSchema
-    })
-    .strict(),
-  z
-    .object({
-      operation: z.literal("listMaterials"),
-      filter: MarketplaceMaterialFilterSchema
-    })
-    .strict(),
-  z
-    .object({
-      operation: z.literal("materialDetail"),
-      id: MarketplaceMaterialRefSchema.shape.id
-    })
-    .strict(),
-  z
-    .object({
-      operation: z.literal("installMaterial"),
-      ref: MarketplaceMaterialRefSchema
     })
     .strict()
 ]);

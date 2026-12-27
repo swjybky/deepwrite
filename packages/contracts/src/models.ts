@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { EnvelopeBaseSchema } from "./envelope";
+import { SiteModelExecutionModeSchema } from "./site-official-models";
 import {
   ModelConfigSchema,
   ModelConfigInputSchema,
@@ -192,6 +193,7 @@ export const RemoteModelListItemSchema = z.object({
   description: z.string().trim().max(500).optional(),
   provider: z.string().trim().min(1).max(120).optional(),
   api: ModelApiSchema.optional(),
+  executionMode: SiteModelExecutionModeSchema.optional(),
   requestModelId: z.string().trim().min(1).max(240).optional(),
   supportsDeveloperRole: z.boolean().optional(),
   toolSchemaProfile: ToolSchemaProfileSchema.optional(),
@@ -203,9 +205,11 @@ export const RemoteModelListItemSchema = z.object({
   maxTokens: ModelMaxTokensSchema.optional(),
   status: z.union([z.literal(0), z.literal(1)]).optional(),
   discount: z.number().finite().positive().max(1).optional(),
+  cnyPerUsdMicros: z.number().int().positive().optional(),
   input: z.number().finite().nonnegative().optional(),
   output: z.number().finite().nonnegative().optional(),
-  cache: z.number().finite().nonnegative().optional()
+  cache: z.number().finite().nonnegative().optional(),
+  cacheWrite: z.number().finite().nonnegative().optional()
 });
 export type RemoteModelListItem = z.infer<typeof RemoteModelListItemSchema>;
 

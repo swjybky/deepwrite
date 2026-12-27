@@ -48,6 +48,14 @@ export function webSearchFailureMessage(error: unknown): string {
     return `本轮联网搜索已达上限（${error.callLimit} 次），请基于已有结果继续。`;
   if (error instanceof WebSearchProviderError) {
     switch (error.kind) {
+      case "site_auth":
+        return "官方小站密钥无效，请提示用户在官方小站设置中检查密钥。";
+      case "site_key_changed":
+        return "官方小站密钥已更换或移除，本轮不再联网。";
+      case "forbidden":
+        return "此密钥没有官方小站联网搜索权限。";
+      case "price_changed":
+        return "官方小站价格已更新，请提示用户在联网搜索设置中重新确认价格。";
       case "auth":
         return "联网搜索密钥无效或已失效，本次没有获得结果。请提示用户到“设置 → 个人 → 联网搜索”检查密钥。";
       case "balance":

@@ -22,7 +22,11 @@ import {
   workspace
 } from "../../../../packages/pi-runtime-adapter/src/long-agent-tools.test-support";
 import { toEventEnvelope } from "./agent-event-envelope";
-import { runOfficialAgent } from "./official-agent-run";
+import {
+  mapGatewayError,
+  runOfficialAgent,
+  type SiteModelSessionIssuer
+} from "./official-agent-run";
 import {
   ackCloudWriteback,
   discardCloudPaths,
@@ -990,6 +994,288 @@ describe("official-agent utility layer", () => {
     });
     await sameClient.testPing();
     expect(gateway.connectionsCount).toBe(3);
+  });
+
+  it("does not share a socket across currency, public model or locked upstream, even on the same host", async () => {
+    const { launch } = createRunFixture(gateway.wsUrl, "dwag_live_test_key");
+    const wallet = getOfficialAgentClient(launch);
+    const site = (publicModelId: string, upstreamModelId: string) =>
+      getOfficialAgentClient({
+        ...launch,
+        siteModel: { publicModelId, upstreamModelId }
+      });
+    const a = site("first", "locked");
+    const b = site("second", "locked");
+    const c = site("first", "changed");
+    await Promise.all(
+      [wallet, a, b, c].map((client) => client.ensureConnected())
+    );
+    expect(gateway.connectionsCount).toBe(4);
+    expect(site("first", "locked")).toBe(a);
+    expect(getOfficialAgentClient(launch)).toBe(wallet);
+    await closeOfficialAgentConnections(true);
+    expect(wallet.isClosed()).toBe(true);
+    expect(a.isClosed()).toBe(false);
+  });
+
+  it("does not use a wallet ticket or change site identity on renewal", async () => {
+    const f = createRunFixture(gateway.wsUrl, "dwgt_v1.expired.sig");
+    const siteModel = {
+      publicModelId: f.selection.model,
+      upstreamModelId: "locked",
+      hasFallbackHosts: true
+    };
+    const wallet = vi.fn();
+    const issue = vi.fn<SiteModelSessionIssuer>(async () => ({
+      ...siteModel,
+      hostId: f.launch.hostId,
+      hostName: f.launch.hostName,
+      wsUrl: gateway.wsUrl,
+      token: "dwgt_v1.renewed.sig",
+      expiresAt: f.launch.tokenExpiresAt,
+      upstreamModelId: "changed",
+      routingReason: "load",
+      maxTenantConcurrentRuns: 2,
+      queueTimeoutSeconds: 300
+    }));
+    const events: AgentRuntimeEvent[] = [];
+    for await (const event of runOfficialAgent(
+      f.input,
+      f.selection,
+      { ...f.launch, siteModel },
+      {
+        provider: "official-agent",
+        model: f.selection.model,
+        mode: "provider"
+      },
+      f.broker,
+      undefined,
+      wallet,
+      undefined,
+      issue
+    ))
+      events.push(event);
+    expect(wallet).not.toHaveBeenCalled();
+    expect(issue.mock.calls).toEqual([
+      [
+        {
+          publicModelId: f.selection.model,
+          workId: f.launch.workId,
+          dwSessionId: f.input.sessionId,
+          excludeHostIds: []
+        },
+        true
+      ]
+    ]);
+    expect(gateway.receivedFrames.some((frame) => frame.op === "start")).toBe(
+      false
+    );
+    expect(events.at(-1)).toMatchObject({
+      type: "agent.error",
+      payload: { code: "official_agent.identity_changed" }
+    });
+  });
+
+  it.each([true, false])(
+    "excludes failed nodes at most twice and sends only the ticket-bound upstream after CAS (last host available: %s)",
+    async (available) => {
+      const f = createRunFixture(gateway.wsUrl, "dwgt_v1.rejected.fixture");
+      const siteModel = {
+        publicModelId: f.selection.model,
+        upstreamModelId: "old-upstream",
+        hasFallbackHosts: true
+      };
+      const issue = vi.fn<SiteModelSessionIssuer>(
+        async ({ excludeHostIds }) => ({
+          ...siteModel,
+          hostId: excludeHostIds?.length === 1 ? "failed-b" : "ah_hk01",
+          hostName: "New node",
+          wsUrl: gateway.wsUrl,
+          expiresAt: f.launch.tokenExpiresAt,
+          token:
+            available && excludeHostIds?.length === 2
+              ? "dwgt_v1.renewed.sig"
+              : "dwgt_v1.rejected.fixture",
+          upstreamModelId: "locked-upstream",
+          maxTenantConcurrentRuns: 2,
+          queueTimeoutSeconds: 200,
+          routingReason: "load"
+        })
+      );
+      gateway.onRunStart = (ws, { runId }) =>
+        ws.sendJson({
+          v: 1,
+          ch: "run",
+          runId,
+          op: "finished",
+          payload: { stopReason: "end_turn" }
+        });
+      const events: AgentRuntimeEvent[] = [];
+      for await (const event of runOfficialAgent(
+        f.input,
+        f.selection,
+        { ...f.launch, hostId: "failed-a", siteModel },
+        {
+          provider: "official-agent",
+          model: f.selection.model,
+          mode: "provider"
+        },
+        f.broker,
+        undefined,
+        undefined,
+        undefined,
+        issue
+      ))
+        events.push(event);
+      const affinity = {
+        publicModelId: f.selection.model,
+        workId: f.launch.workId,
+        dwSessionId: f.input.sessionId
+      };
+      expect(issue.mock.calls).toEqual([
+        [{ ...affinity, excludeHostIds: ["failed-a"] }, false],
+        [{ ...affinity, excludeHostIds: ["failed-a", "failed-b"] }, false]
+      ]);
+      expect(gateway.connectionsCount).toBe(3);
+      const starts = gateway.receivedFrames.filter(
+        (frame) => frame.op === "start"
+      );
+      expect(starts).toHaveLength(available ? 1 : 0);
+      if (available) {
+        expect(gateway.receivedBlobBatches).toBe(1);
+        expect(starts[0]).toMatchObject({
+          payload: {
+            model: "locked-upstream",
+            dwSessionId: f.input.sessionId,
+            expectedTreeHash: f.launch.treeHash
+          }
+        });
+        expect(events.some((e) => e.type === "agent.error")).toBe(false);
+      } else
+        expect(events.at(-1)).toMatchObject({
+          type: "agent.error",
+          payload: { code: "official_agent.invalid_token" }
+        });
+    }
+  );
+
+  it.each([
+    "queued",
+    "started",
+    "acp",
+    "balance",
+    "busy",
+    "sync_required",
+    "sequenced_error",
+    "attach_error"
+  ])(
+    "never resubmits an admitted, streamed or denied site turn: %s",
+    async (phase) => {
+      const f = createRunFixture(gateway.wsUrl, "dwag_live_test_key");
+      const siteModel = {
+        publicModelId: f.selection.model,
+        upstreamModelId: "locked",
+        hasFallbackHosts: true
+      };
+      const issue = vi.fn<SiteModelSessionIssuer>();
+      gateway.onRunAttach = (ws, { runId }) =>
+        ws.sendJson({
+          v: 1,
+          ch: "run",
+          runId,
+          op: "error",
+          payload: { code: "host_maintenance" }
+        });
+      gateway.onRunStart = (ws, { runId }) => {
+        if (phase === "attach_error") return ws.destroy();
+        if (
+          phase === "queued" ||
+          phase === "started" ||
+          phase === "sync_required"
+        )
+          ws.sendJson({
+            v: 1,
+            ch: "run",
+            runId,
+            op: phase === "queued" ? phase : "started",
+            payload: { position: 1 }
+          });
+        if (phase === "acp")
+          ws.sendJson({
+            v: 1,
+            ch: "acp",
+            runId,
+            rpc: {
+              params: {
+                update: {
+                  sessionUpdate: "agent_message_chunk",
+                  content: { type: "text", text: "First" }
+                }
+              }
+            }
+          });
+        ws.sendJson({
+          v: 1,
+          ch: "run",
+          runId,
+          op: "error",
+          ...(phase === "sequenced_error" ? { seq: 1 } : {}),
+          payload: {
+            code:
+              phase === "balance"
+                ? "site_insufficient_balance"
+                : phase === "busy"
+                  ? "concurrency_limit"
+                  : phase === "sync_required"
+                    ? phase
+                    : "queue_full",
+            message: "Transfer USD"
+          }
+        });
+      };
+      const events: AgentRuntimeEvent[] = [];
+      for await (const event of runOfficialAgent(
+        { ...f.input, promptLocale: "zh-CN" },
+        f.selection,
+        { ...f.launch, siteModel },
+        {
+          provider: "official-agent",
+          model: f.selection.model,
+          mode: "provider"
+        },
+        f.broker,
+        undefined,
+        undefined,
+        undefined,
+        issue
+      ))
+        events.push(event);
+      expect(
+        gateway.receivedFrames.filter((frame) => frame.op === "start")
+      ).toHaveLength(1);
+      expect(issue).not.toHaveBeenCalled();
+      if (phase === "attach_error")
+        expect(
+          gateway.receivedFrames.some((frame) => frame.op === "attach")
+        ).toBe(true);
+      if (phase === "balance")
+        expect(events.at(-1)).toMatchObject({
+          type: "agent.error",
+          payload: {
+            code: "official_agent.site_insufficient_balance",
+            message: expect.stringContaining("人民币"),
+            details: { billingMode: "site_cny" }
+          }
+        });
+    }
+  );
+
+  it("does not direct users to clear projects when old or new nodes are busy", () => {
+    for (const code of ["project_limit_exceeded", "all_projects_busy"])
+      expect(mapGatewayError(code, "清理旧项目", false)).toEqual({
+        code: "official_agent.all_projects_busy",
+        message: expect.stringContaining("等待")
+      });
   });
 
   it("keeps uploads bound to their authorized tenant even on the same host URL", async () => {

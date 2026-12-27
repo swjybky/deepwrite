@@ -15,7 +15,7 @@ export default {
   taskAssignedByPrimaryAgent: "Task assigned by primary agent",
   subagentExecution: "Subagent execution",
   startingIndependentContextAndReceivingEvents:
-    "Starting independent context and receiving events…",
+    "The subagent has started. Its progress will show here…",
   completionNotes: "Completion notes",
   toolsMessage: "Tools: {arg0}",
   waitingForValue: "Waiting for {arg0}",

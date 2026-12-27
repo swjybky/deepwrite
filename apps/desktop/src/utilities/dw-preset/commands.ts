@@ -31,6 +31,8 @@ async function run(
       return await store.restore(operation.fileName);
     case "importPreset":
       return await store.importPreset(operation.preset);
+    case "install":
+      return await store.installPreset(operation.preset);
     case "import":
       return await store.importBytes(Buffer.from(operation.data, "base64"));
   }

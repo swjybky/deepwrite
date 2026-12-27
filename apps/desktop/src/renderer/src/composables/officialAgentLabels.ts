@@ -28,7 +28,6 @@ export const officialAgentT = registerFeatureMessages("officialAgent", {
     pendingRemoteStop: "已请求停止，等待云端确认",
     queueCancelledNotice: "已取消排队，本次未消耗智能体额度。",
     goToOfficialSiteAgent: "前往官方小站 → 智能体",
-    openProjectsCleanup: "前往清理云端项目",
     openQuotaTransfer: "前往转入智能体额度"
   },
   "en-US": {
@@ -60,7 +59,6 @@ export const officialAgentT = registerFeatureMessages("officialAgent", {
     pendingRemoteStop: "Stop requested. Waiting for cloud confirmation",
     queueCancelledNotice: "Removed from queue. No agent balance was charged.",
     goToOfficialSiteAgent: "Open Official site → Agent",
-    openProjectsCleanup: "Manage cloud projects",
     openQuotaTransfer: "Transfer agent balance"
   }
 });

@@ -1,4 +1,9 @@
+import { ref } from "vue";
 import type { useSettingsStore } from "../stores/settingsStore";
+
+// No key, recording or request content crosses between feature panels.
+export const siteKeyRevision = ref(0);
+export const siteToolActivity = ref(0);
 
 type SettingsStore = ReturnType<typeof useSettingsStore>;
 const generations = new WeakMap<SettingsStore, number>();

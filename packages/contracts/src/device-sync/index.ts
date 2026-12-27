@@ -8,6 +8,7 @@ export * from "./merge-text";
 export * from "./api";
 export * from "./dependencies";
 export * from "./validation";
+export * from "./transport-error";
 export * from "./model-config";
 export * from "./secret-protection";
 export * from "./history";

@@ -211,6 +211,7 @@ export default {
     mimoOpenPlatform: "MiMo · Open platform",
     alibabaQwenTokenPlan: "Alibaba Qwen · Token Plan",
     alibabaQwenOpenPlatform: "Alibaba Qwen · Open platform",
+    officialSite: "Official site · DeepSeek",
     deepseekOpenPlatform: "DeepSeek · Open platform"
   },
   builtinSubagentSettings: {
@@ -247,6 +248,7 @@ export default {
       "Speech recognition failed. Please try again.",
     voiceInputIsOnlyAvailableInTheDesktopApp:
       "Voice input is only available in the desktop app.",
+    missingSiteKey: "Save a key in Settings → Official site first.",
     saveTheSelectedProviderSApiKeyInSettings:
       "Save the selected provider’s API key in Settings → Voice model settings first.",
     theMicrophoneDisconnectedThisRecordingWasCanceled:

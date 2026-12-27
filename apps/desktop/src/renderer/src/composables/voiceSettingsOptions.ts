@@ -66,6 +66,9 @@ export const VOICE_PROFILE_LABELS: Record<VoiceProfileId, string> = {
   get "aliyun-api"() {
     return t("alibabaQwenOpenPlatform");
   },
+  get "official-site"() {
+    return t("officialSite");
+  },
   get "deepseek-api"() {
     return t("deepseekOpenPlatform");
   }

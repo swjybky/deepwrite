@@ -5,10 +5,19 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { systemEventCenter } from "../events/systemEventCenter";
 import { useAntigravityWriteback } from "./useAntigravityWriteback";
 
-const change = (path: string, conflict = false) =>
-  ({ path, conflict, readOnly: false }) as AntigravityMappingChange;
+const change = (path: string, conflict = false, entryId = path) =>
+  ({
+    path,
+    conflict,
+    readOnly: false,
+    libraryId: "library",
+    entryId
+  }) as AntigravityMappingChange;
 
-function setup(automatic: boolean) {
+function setup(
+  automatic: boolean,
+  copies = [change("saved.md"), change("both.md", true)]
+) {
   const applyMappingWriteback = vi.fn(
     async (_work: string, entries: { path: string }[]) =>
       entries.map(({ path }) => ({ path, status: "applied" }))
@@ -16,10 +25,7 @@ function setup(automatic: boolean) {
   vi.stubGlobal("window", {
     deepwrite: {
       antigravity: {
-        mappingChanges: async () => [
-          change("saved.md"),
-          change("both.md", true)
-        ],
+        mappingChanges: async () => copies,
         applyMappingWriteback
       }
     }
@@ -67,6 +73,23 @@ describe("library copies changed by an external agent", () => {
     finishRun();
     await vi.waitFor(() => expect(writeback.changes.value).toHaveLength(2));
     expect(applyMappingWriteback).not.toHaveBeenCalled();
+    scope.stop();
+  });
+
+  it("shows another agent's copy of a saved entry as a conflict", async () => {
+    const { scope, writeback } = setup(false, [
+      change(".codex/skill", false, "skill"),
+      change(".claude/skill", false, "skill"),
+      change("other.md")
+    ]);
+    await vi.waitFor(() => expect(writeback.changes.value).toHaveLength(3));
+    await writeback.settle("apply", ".codex/skill");
+    expect(writeback.changes.value).toMatchObject([
+      { path: ".claude/skill", conflict: true },
+      { path: "other.md", conflict: false }
+    ]);
+    await writeback.settle("overwrite", ".claude/skill");
+    expect(paths(writeback.changes.value)).toEqual(["other.md"]);
     scope.stop();
   });
 });

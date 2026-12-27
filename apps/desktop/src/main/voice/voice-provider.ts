@@ -1,9 +1,11 @@
 import {
+  DEEPSEEK_ASR_MAX_DURATION_MS,
   VOICE_MAX_DURATION_MS,
   type VoiceLanguage,
   type VoiceProfileId,
   type VoiceUsageRecord
 } from "@deepwrite/contracts";
+import { siteVoiceError, siteVoiceHeaders } from "./site-voice";
 
 export type VoiceFetcher = (
   url: string,
@@ -16,6 +18,7 @@ export interface VoiceProviderConfig {
   model: string;
   apiKey: string;
   language: VoiceLanguage;
+  site?: { version: string; requestId: string };
 }
 
 export interface VoiceRecognition {
@@ -27,7 +30,6 @@ export interface VoiceRecognition {
 }
 
 const DEEPSEEK_ASR_MAX_BYTES = 8 * 1024 * 1024;
-const DEEPSEEK_ASR_MAX_DURATION_MS = 120_000;
 
 class VoiceProviderError extends Error {}
 
@@ -288,16 +290,22 @@ async function recognizeDeepSeekVoice(
     new Blob([new Uint8Array(audioBytes)], { type: "audio/wav" }),
     "speech.wav"
   );
-  const response = await fetcher(deepSeekAsrUrl(config.baseUrl), {
-    method: "POST",
-    redirect: "error",
-    signal,
-    headers: {
-      Authorization: `Bearer ${config.apiKey}`
-    },
-    body: form
-  });
+  const site = config.id === "official-site";
+  const response = await fetcher(
+    site ? `${config.baseUrl}/asr` : deepSeekAsrUrl(config.baseUrl),
+    {
+      method: "POST",
+      redirect: "error",
+      signal,
+      headers: {
+        Authorization: `Bearer ${config.apiKey}`,
+        ...(config.site ? siteVoiceHeaders(config.site) : {})
+      },
+      body: form
+    }
+  );
   if (!response.ok) {
+    if (site) throw new VoiceProviderError(await siteVoiceError(response));
     await response.body?.cancel().catch(() => undefined);
     throw deepSeekStatusError(response.status);
   }
@@ -311,7 +319,7 @@ export async function recognizeVoice(
   signal: AbortSignal
 ): Promise<VoiceRecognition> {
   try {
-    if (config.id === "deepseek-api") {
+    if (config.id === "deepseek-api" || config.id === "official-site") {
       return await recognizeDeepSeekVoice(config, audioBase64, fetcher, signal);
     }
     const request = providerRequest(config, audioBase64);

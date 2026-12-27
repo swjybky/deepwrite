@@ -602,6 +602,12 @@ describe("Antigravity selection for new conversations", () => {
         {
           id: "cloud-gemini",
           name: "Cloud Gemini Pro",
+          pricingUsdPerMillion: {
+            input: "1.25",
+            output: "10",
+            cacheRead: "0.3",
+            cacheWrite: "0.6"
+          },
           thoughtLevels: [
             { id: "low", name: "Low" },
             { id: "high", name: "High" }
@@ -677,14 +683,12 @@ describe("Antigravity selection for new conversations", () => {
         {
           value: officialAgentOptionId("cloud-gemini"),
           label: "Cloud Gemini Pro",
+          prices: { usd: cloudState.models[0]?.pricingUsdPerMillion },
           group: OFFICIAL_AGENT_MODEL_GROUP
         }
       ]);
-      await vi.waitFor(() =>
-        expect(syncWork).toHaveBeenCalledWith("work-a", "short")
-      );
+      expect(syncWork).not.toHaveBeenCalled();
 
-      syncWork.mockClear();
       officialPicker.select(officialAgentOptionId("cloud-gemini"));
       expect(controller.externalAgent.value).toEqual({
         provider: "official-agent",

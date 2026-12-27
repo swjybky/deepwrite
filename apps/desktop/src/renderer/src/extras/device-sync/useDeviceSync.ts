@@ -28,20 +28,23 @@ export function clearDeviceSyncCache(): void {
 const SETTLING_EXITS = ["skip", "ignore-device", "update-app"];
 
 function touchesWorks(input: SyncRequest): boolean {
-  return (
-    input.operation === "restore" ||
-    (input.operation === "run" &&
-      !(
-        input.command.kind === "resolve" &&
-        SETTLING_EXITS.includes(input.command.exit.kind)
-      ))
-  );
+  if (input.operation !== "run") return input.operation === "restore";
+  const { command } = input;
+  if (command.kind === "resolve")
+    return !SETTLING_EXITS.includes(command.exit.kind);
+  if (command.kind === "resolve-all")
+    return command.items.some(
+      ({ exit }) => !SETTLING_EXITS.includes(exit.kind)
+    );
+  return true;
 }
 /** Whole works may have moved or been replaced, so nothing cached about them is right any more. */
 function replacesWorks(command: SyncCommand): boolean {
   return (
     (command.kind === "overwrite" && command.side === "local") ||
-    (command.kind === "resolve" && command.exit.kind === "fetch-from-cloud")
+    (command.kind === "resolve" && command.exit.kind === "fetch-from-cloud") ||
+    (command.kind === "resolve-all" &&
+      command.items.some(({ exit }) => exit.kind === "fetch-from-cloud"))
   );
 }
 

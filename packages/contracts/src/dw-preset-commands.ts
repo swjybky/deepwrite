@@ -125,6 +125,7 @@ const DwPresetCoreInputSchema = z
       z
         .object({ type: z.literal("importPreset"), preset: DwPresetSchema })
         .strict(),
+      z.object({ type: z.literal("install"), preset: DwPresetSchema }).strict(),
       z.object({ type: z.literal("delete"), id: DwPresetIdSchema }).strict(),
       z.object({ type: z.literal("listTrash") }).strict(),
       z

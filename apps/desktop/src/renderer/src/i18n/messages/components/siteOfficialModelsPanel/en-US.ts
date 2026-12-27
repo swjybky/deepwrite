@@ -8,7 +8,7 @@ export default {
   deepWriteOfficialSite: "DeepWrite official site",
   officialSiteModelsAndKey: "Official site",
   connectToTheDeepWriteApiGatewayUsingAModelKey:
-    "Configure your Official Site API key once to use both Models and cloud Agent hosts.",
+    "Use one key for all authorized official site services.",
   officialSiteTablist: "Official site sections",
   modelsTab: "Models",
   agentTab: "Agent",
@@ -45,21 +45,15 @@ export default {
   transferTheSourceKeySRemainingQuotaToThe:
     "Transfer each source key's remaining quota to the current key",
   addQuota: "Add quota",
-  modelCatalog: "Model catalog",
   modelsFromTheOfficialSite: "Models from the official site",
   valueModels: "{arg0} models",
   awaitingConfiguration: "No models",
   available: "Available",
-  input: "Input",
-  output: "/ Output",
-  cache: "/ Cache",
   testing: "Testing…",
   testConnection: "Test connection",
   cancelTest: "Cancel test",
   cancelingTest: "Canceling…",
   valueEnabledStatus: "{arg0} enabled status",
   officialSiteModelsAppearHereAfterYouAddA:
-    "No models are currently available. Use the refresh button to load the catalog again.",
-  inputOutputCachePerMillionTokensMessage:
-    "Input {arg0} / Output {arg1} / Cache {arg2} (per million tokens)"
+    "No models are currently available. Use the refresh button to load the catalog again."
 };

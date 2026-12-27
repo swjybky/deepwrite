@@ -7,6 +7,7 @@ import type {
   VoiceTranscribeResult
 } from "@deepwrite/contracts/renderer";
 import { useVoiceInput } from "./useVoiceInput";
+import { siteKeyRevision } from "./siteOfficialQuotaRequests";
 import type { VoiceRecorderOptions } from "../utils/voiceRecorder";
 
 vi.mock("../ui-feedback", () => ({ uiMessage: { error: vi.fn() } }));
@@ -150,6 +151,36 @@ describe("voice input flow", () => {
     expect(context.createRecorder.mock.calls[0]?.[0].signal.aborted).toBe(true);
     expect(context.send).not.toHaveBeenCalled();
     expect(context.voice.active.value).toBe(false);
+  });
+
+  it("limits site recordings to 120 seconds and reuses the UUID on retry", async () => {
+    const context = setup();
+    const site = settings();
+    site.activeProfileId = "official-site";
+    site.profiles.push({
+      id: "official-site",
+      baseUrl: "",
+      model: "deepseek-asr",
+      hasApiKey: true
+    });
+    vi.mocked(context.api.getSettings).mockResolvedValue(site);
+    vi.mocked(context.api.transcribe).mockRejectedValueOnce(
+      new Error("failed")
+    );
+    await context.voice.start();
+    expect(context.createRecorder.mock.calls[0]?.[0].maxDurationMs).toBe(
+      120_000
+    );
+    await context.voice.stop();
+    await context.voice.retry();
+    const calls = vi.mocked(context.api.transcribe).mock.calls;
+    expect(calls[1]?.[0].requestId).toBe(calls[0]?.[0].requestId);
+    await context.voice.start();
+    siteKeyRevision.value++;
+    await nextTick();
+    expect(context.voice.active.value).toBe(false);
+    await context.voice.stop();
+    expect(calls).toHaveLength(2);
   });
 
   it("replaces a selection and sends only after the draft update has reached the next tick", async () => {

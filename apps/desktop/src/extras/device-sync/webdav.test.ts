@@ -239,6 +239,51 @@ describe("WebDAV transport compatibility", () => {
     expect(request).toHaveBeenCalledTimes(2);
   });
 
+  it("waits out a rate limit and dropped connections while a sync runs", async () => {
+    const busy = () => new Response(null, { status: 503 });
+    const request = vi
+      .fn<DavFetch>()
+      .mockResolvedValueOnce(busy())
+      .mockResolvedValueOnce(busy())
+      .mockResolvedValueOnce(busy())
+      .mockResolvedValueOnce(busy())
+      .mockRejectedValueOnce(new Error("net::ERR_CONNECTION_RESET"))
+      .mockRejectedValueOnce(new Error("net::ERR_INTERNET_DISCONNECTED"))
+      .mockResolvedValueOnce(new Response("content"));
+    const transport = new WebDavSyncTransport(config, password, request, {
+      patient: true
+    });
+    await expect(flush(transport.get("item.json"))).resolves.toBe("content");
+  });
+
+  it("asks only once per request after a long wait was in vain, until the drive answers", async () => {
+    const request = vi
+      .fn<DavFetch>()
+      .mockImplementation(async () => new Response(null, { status: 503 }));
+    const transport = new WebDavSyncTransport(config, password, request, {
+      patient: true
+    });
+    const rejection = expect(
+      flush(transport.get("item.json"))
+    ).rejects.toMatchObject({ unavailable: true });
+    await rejection;
+    const waited = request.mock.calls.length;
+    expect(waited).toBeGreaterThan(4);
+    await expect(flush(transport.get("item.json"))).rejects.toThrow("503");
+    expect(request).toHaveBeenCalledTimes(waited + 1);
+  });
+
+  it("does not repeat a request the certificate check refused", async () => {
+    const request = vi
+      .fn<DavFetch>()
+      .mockRejectedValue(new Error("net::ERR_CERT_AUTHORITY_INVALID"));
+    const transport = new WebDavSyncTransport(config, password, request, {
+      patient: true
+    });
+    await expect(flush(transport.get("item.json"))).rejects.toThrow("证书");
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+
   it.each([
     [
       "net::ERR_NAME_NOT_RESOLVED",

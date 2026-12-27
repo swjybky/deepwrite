@@ -147,15 +147,15 @@ function documentRules(
   if (workType === "wemedia") {
     if (english) {
       return [
-        "- Use only deepwrite MCP tools for WeMedia article documents. Use list, read, and search to inspect enabled stages (such as topic, outline, body, and custom stages) and work context (kind=agents_md).",
-        "- Read the full target before overwriting nonempty content with edit (or its alias write) and overwrite_mode=replace_all. For partial edits use append, insert, replacements, or meta (stages only). Only the main agent may edit kind=agents_md; never edit the mapped directory's local `AGENTS.md` file with native file tools.",
+        "- Use only deepwrite MCP tools for WeMedia article documents. Use list, read, and search to inspect enabled stages (such as topic, outline, body, and custom stages) and work context (kind=agents_md). search with query alone covers every enabled stage. If an older skill mentions write, use edit.",
+        "- Read the full target before overwriting nonempty content with edit and overwrite_mode=replace_all. For partial edits use append, insert, replacements, or meta (stages only). Only the main agent may edit kind=agents_md; never edit the mapped directory's local `AGENTS.md` file with native file tools.",
         "- Use create with kind=stage to add a custom stage. Use delete with kind=stage only on explicit request for a custom stage—built-in stages (topic, outline, body) cannot be deleted.",
         "- Never invent statistics, quotes, URLs, or local images/ paths. For missing images write > [配图建议：画面说明｜比例｜图注]. All writes submit proposals; report changes according to the approval outcome."
       ].join("\n");
     }
     return [
-      "- 自媒体作品文档只能通过 deepwrite MCP 操作。用 list、read、search 查询已启用阶段（如 topic、outline、body 及自定义阶段）和写作上下文（kind=agents_md）。",
-      "- 修改已有阶段或写作上下文使用 edit 或其别名 write；覆盖非空内容前须先完整 read，再传 overwrite_mode=replace_all。局部修改可用 append、insert、replacements 或 meta（仅阶段支持）。仅主智能体可修改 kind=agents_md，不要用原生文件工具去改映射目录根路径下的宿主 `AGENTS.md` 文件。",
+      "- 自媒体作品文档只能通过 deepwrite MCP 操作。用 list、read、search 查询已启用阶段（如 topic、outline、body 及自定义阶段）和写作上下文（kind=agents_md）。search 只传 query 时搜索全部阶段。旧技能里提到的 write 就是 edit。",
+      "- 修改已有阶段或写作上下文使用 edit；覆盖非空内容前须先完整 read，再传 overwrite_mode=replace_all。局部修改可用 append、insert、replacements 或 meta（仅阶段支持）。仅主智能体可修改 kind=agents_md，不要用原生文件工具去改映射目录根路径下的宿主 `AGENTS.md` 文件。",
       "- 新建自定义阶段用 create（kind=stage）。仅在作者明确要求删除时用 delete（kind=stage）删除自定义阶段，内置阶段（topic、outline、body）不可删除。",
       "- 不得编造统计数据、引语、网址或本地 images/ 路径；缺图时单独一行写 > [配图建议：画面说明｜比例｜图注]。所有写入均提交提案，保存以审批结果为准。"
     ].join("\n");
@@ -165,7 +165,7 @@ function documentRules(
   if (english) {
     const unit = script ? "episode" : "section";
     return [
-      `- Use only deepwrite MCP tools for ${script ? "screenplay" : "short-fiction"} documents. Use list, read and search to find stable IDs. Read the full target before editing it with edit or its alias write.`,
+      `- Use only deepwrite MCP tools for ${script ? "screenplay" : "short-fiction"} documents. Use list, read and search to find stable IDs. Read the full target before editing it with edit. search with query alone covers the whole work. If an older skill mentions write, use edit.`,
       '- To read or update this work\'s instructions / context (AGENTS.md), use the deepwrite MCP tools `read(kind="agents_md", id="agents_md")` and `edit(kind="agents_md", id="agents_md")` (main agent only; meta unsupported). Never edit the mapped directory\'s local `AGENTS.md` file with native file tools.',
       `- Use create with kind=draft_section to add a new ${unit}. Supply meta.title for one or an ordered items array for a batch. Include content and state as needed. The system assigns IDs. Do not rename or overwrite an existing ${unit} to add a new one.`,
       "- Use create with kind=character only in card layout. In text layout edit character_overview. Creating a plot_stage changes shared structure across short fiction and screenplays and requires an explicit request.",
@@ -174,13 +174,34 @@ function documentRules(
   }
   const unit = script ? "剧集" : "小节";
   return [
-    `- ${script ? "剧本" : "短篇"}作品文档只能通过 deepwrite MCP 操作。用 list、read、search 查询目录、标识和内容。修改已有文档前先完整读取目标，使用 edit 或其别名 write。`,
+    `- ${script ? "剧本" : "短篇"}作品文档只能通过 deepwrite MCP 操作。用 list、read、search 查询目录、标识和内容。修改已有文档前先完整读取目标，使用 edit。search 只传 query 时搜索全书。旧技能里提到的 write 就是 edit。`,
     '- 读取或修改本作的「作品说明 / 作品上下文（AGENTS.md）」必须通过 deepwrite MCP 的 `read(kind="agents_md", id="agents_md")` 和 `edit(kind="agents_md", id="agents_md")`（仅主智能体可修改，不支持 meta）；不要用原生文件工具去改映射目录根路径下的宿主 `AGENTS.md` 文件。',
     `- 新建${script ? "剧集" : "正文小节"}用 create，指定 kind=draft_section。单个用 meta.title，批量按顺序传 items，可同时用 content 写正文、state 写状态。系统自动分配 id，不要用改名或覆盖已有${unit}来代替新建。`,
     "- 人物为条目样式时用 create 的 kind=character 新建人物卡，文本样式用 edit 修改 character_overview。用 create 新建 plot_stage 会更改所有短篇和剧本共用的剧情结构，仅在作者明确要求时操作。",
     `- 仅在作者明确要求删除时使用 delete，可删除已有的人物卡或整个${unit}（含正文和状态），至少保留一个${unit}。所有写入均提交提案，保存以审批结果为准。`
   ].join("\n");
 }
+
+/** The texts below name the cloud bundle's paths. Books on this computer use these. */
+const localMappingPaths = (text: string) =>
+  text
+    .replaceAll("materials/", "素材/")
+    .replaceAll("`materials`", "`素材`")
+    .replaceAll(".agents/", ".agent/");
+
+const localRestrictionRules: Record<PromptLocale, string> = {
+  "zh-CN":
+    "- 不运行命令，不访问作品目录之外的路径，不修改 DeepWrite 生成的规则、配置和素材索引（作品本身的「作品说明 / 写作上下文」请走上方的 `agents_md` 工具）。",
+  "en-US":
+    "- Do not run commands, access paths outside the work's folder, or change the rules, settings and material index that DeepWrite generates (use the `agents_md` tools above for the work's own instructions/context)."
+};
+
+const localCopyRules: Record<PromptLocale, string> = {
+  "zh-CN":
+    "- 绑定的技能和素材是映射文件，可以直接改。打开技能的 SKILL.md 或素材全文用 `read_copy`，修改用 `edit_copy` 或 `write_copy`，path 填技能列表或索引里的文件路径。素材索引在 `素材/INDEX.md`。改前先读取。改完由 DeepWrite 按当前审批设置存回来源库。这些工具不能读写正文，正文用 list、read、search、edit 等作品工具。",
+  "en-US":
+    "- Bound skills and materials are mapped files that you may change. Open a skill's SKILL.md or a full material with `read_copy`, and change it with `edit_copy` or `write_copy`, passing the file path from the skill list or the index. The material index is `素材/INDEX.md`. Read before you change. DeepWrite then saves changes to the source library according to the approval setting. These tools cannot reach the manuscript: use the work tools such as list, read, search and edit for it."
+};
 
 const restrictionRules: Record<PromptLocale, string> = {
   "zh-CN":
@@ -196,36 +217,84 @@ const replyRules: Record<PromptLocale, string> = {
     "- This is a book-writing project for writers. In replies, refer to things by their names in the work, such as chapters, characters, and material entries, and avoid file paths, links, code, internal IDs, and tool names."
 };
 
+/**
+ * Team rules state the goal and leave the method to the agents. Only creating
+ * new members is off limits.
+ */
 const teamRules: Record<
   PromptLocale,
   {
     single: string;
-    main: string;
+    main: (dispatch: string) => string;
+    dispatch: Record<ExternalAgentMappingChannel, string>;
     withTools: string;
+    advisor: string;
     withoutTools: string;
     memberTools: string;
+    memberAdvisor: string;
     memberNoTools: string;
   }
 > = {
   "zh-CN": {
-    single: "- 按单智能体模式工作，不定义或调用子智能体。",
-    main: "- 团队成员是原生子智能体，只委派下列成员，不定义新的子智能体；调用 invoke_subagent 时不要自行覆盖 Model 参数（留空即可），每个成员已在自身定义中绑定好 Antigravity 模型档位或跟随主智能体。可用 DeepWrite 工具的成员会自行读取作品并提交提案，委派时说明任务和目标即可；不可用的成员不能访问作品文档，委派时把所需正文或设定附在委派说明里，由你通过 DeepWrite 工具提交它们交回的修改。成员：",
-    withTools: "可用 DeepWrite 工具",
-    withoutTools: "不可用 DeepWrite 工具，只交回结果",
+    single: "- 按单智能体模式工作，不新建或调用子智能体。",
+    main: (dispatch) =>
+      [
+        `- 下面是本作品的团队成员，都是原生子智能体。${dispatch}`,
+        "- 交给谁、是否同时进行，由你判断。用户用 #名字 点名时，一般就交给那位成员。",
+        "- 成员看不到这段对话。派发时把需要的一次给全：要达成的结果、相关正文和设定的原文、用户的要求，以及希望交回什么。只说清结果，过程由成员自己把握。",
+        "- 成员完成后把结果交回给你，由你汇总并继续后面的工作。",
+        "- 只使用下面列出的成员，不新建成员。成员："
+      ].join("\n"),
+    dispatch: {
+      antigravity:
+        "用 invoke_subagent 派发，Model 参数留空，每位成员已绑定自己的模型。",
+      "official-agent":
+        "用 invoke_subagent 派发，Model 参数留空，每位成员已绑定自己的模型。",
+      codex:
+        "用 multi_agent_v1.spawn_agent 派发，agent_type 填对照表右侧的英文名。成员执行时你可以继续做别的，用 multi_agent_v1.wait_agent 取回结果，等结果都交回后再结束本轮。",
+      "claude-code":
+        "用 Agent 工具派发，subagent_type 填成员的英文名。要同时进行时，在一次回复里发出多个 Agent 调用。成员在后台执行，完成后结果会自动交回，不用反复查询。",
+      pi: "用 subagent 工具派发，agent 填对照表右侧的英文名，task 填任务。要同时进行时，把多个任务放进 tasks。"
+    },
+    withTools: "可以读取和修改作品",
+    advisor: "以阅读和提建议为主",
+    withoutTools: "不用工具，只看派发时交给它的内容",
     memberTools:
-      "你可以用 DeepWrite 工具读取作品并提交提案：用 call_mcp_tool 调用，ServerName 填 deepwrite_work，ToolName 填规则里列出的工具名（如 read、edit）。也可以按具体文件路径读写映射目录里的素材、技能副本（无目录浏览工具，禁止对目录调用 read_file；素材具体路径见自动加载的素材索引规则或用 read_file 读取 materials/INDEX.md）。不运行命令。完成后把结果和已提交的提案交回主智能体。",
-    memberNoTools:
-      "你不能访问作品文档；所需正文或设定由主智能体在委派时附上。你只能用 read_file 按具体文件路径读取映射目录里的素材、技能副本（无目录浏览工具，禁止对目录调用 read_file；素材具体路径见自动加载的素材索引规则或用 read_file 读取 materials/INDEX.md），只依据委派内容工作，把结果交回主智能体。"
+      "你可以用 DeepWrite 工具读取作品并提交提案：用 call_mcp_tool 调用，ServerName 填 deepwrite_work，ToolName 填规则里列出的工具名（如 read、edit）。也可以按具体文件路径读写映射目录里的素材、技能副本（没有目录浏览工具，不要对目录调用 read_file；素材具体路径见自动加载的素材索引规则或用 read_file 读取 materials/INDEX.md）。不运行命令。完成后把结果和已提交的提案交回主智能体。",
+    memberAdvisor:
+      "你的工作以阅读和提建议为主，一般不直接改作品，把建议交回主智能体。",
+    memberNoTools: "依据主智能体交给你的内容完成任务，把结果交回主智能体。"
   },
   "en-US": {
-    single: "- Work as a single agent. Do not define or invoke subagents.",
-    main: "- Team members are native subagents. Delegate only to the members below and do not define new subagents. Leave the invoke_subagent Model parameter unset so each member uses its configured Antigravity tier or inherits your model. Members with DeepWrite tools read the work and submit proposals themselves, so describe the task and goal when delegating. Members without them cannot access work documents: include the needed manuscript or story notes in the delegation prompt, and submit the changes they return yourself through DeepWrite tools. Members:",
-    withTools: "has DeepWrite tools",
-    withoutTools: "no DeepWrite tools; returns results only",
+    single: "- Work as a single agent. Do not create or invoke subagents.",
+    main: (dispatch) =>
+      [
+        `- The members below are this work's team, available as native subagents. ${dispatch}`,
+        "- You decide who gets a task and whether members work at the same time. When the user mentions #name, that member is normally the one to ask.",
+        "- Members cannot see this conversation. Give them everything they need up front: the result you want, the relevant manuscript and story notes in full, the user's requirements, and what to return. Describe the result and leave the method to the member.",
+        "- Members return their results to you. Bring them together and carry on from there.",
+        "- Use only the members listed here. Do not create new members. Members:"
+      ].join("\n"),
+    dispatch: {
+      antigravity:
+        "Dispatch with invoke_subagent and leave Model unset, since each member already has its model.",
+      "official-agent":
+        "Dispatch with invoke_subagent and leave Model unset, since each member already has its model.",
+      codex:
+        "Dispatch with multi_agent_v1.spawn_agent, using the name on the right of the role list as agent_type. You can keep working while members run. Collect results with multi_agent_v1.wait_agent, and end the turn once they are all back.",
+      "claude-code":
+        "Dispatch with the Agent tool, using the member's English name as subagent_type. To run members at the same time, make several Agent calls in one reply. Members run in the background and their results come back on their own, so there is no need to poll.",
+      pi: "Dispatch with the subagent tool, using the name on the right of the role list as agent and the work as task. To run members at the same time, put several entries in tasks."
+    },
+    withTools: "can read and change the work",
+    advisor: "mainly reads and advises",
+    withoutTools: "uses no tools and sees only what you pass it",
     memberTools:
-      "You can use the DeepWrite tools to read the work and submit proposals: call them through call_mcp_tool with ServerName deepwrite_work and the tool name from the rules (such as read or edit) as ToolName. You may also read and write material and skill copies in the mapped directory by exact file path (there is no directory-listing tool—never call read_file on a directory; check the auto-loaded material index rule or read materials/INDEX.md for exact paths). Do not run commands. When done, return your results and the proposals you submitted to the main agent.",
+      "You can use the DeepWrite tools to read the work and submit proposals: call them through call_mcp_tool with ServerName deepwrite_work and the tool name from the rules (such as read or edit) as ToolName. You may also read and write material and skill copies in the mapped directory by exact file path (there is no directory-listing tool, so do not call read_file on a directory; check the auto-loaded material index rule or read materials/INDEX.md for exact paths). Do not run commands. When done, return your results and the proposals you submitted to the main agent.",
+    memberAdvisor:
+      "Your work is mainly reading and advising. You normally leave the work unchanged and return suggestions to the main agent.",
     memberNoTools:
-      "You cannot access work documents; the main agent will include the needed manuscript or story notes when delegating. You may only read material and skill copies in the mapped directory with read_file by exact file path (there is no directory-listing tool—never call read_file on a directory; check the auto-loaded material index rule or read materials/INDEX.md for exact paths). Work from the delegation and return your results to the main agent."
+      "Work from what the main agent gives you and return your result to it."
   }
 };
 
@@ -265,7 +334,7 @@ const dwPresetRules: Record<
     separator: "、",
     delegation: [
       "- 委派 DW 预设成员（掌世者）时：",
-      "  - 它没有任何工具，看不到作品文档、素材和对话历史，也不支持 `@引用` 自动展开；你必须先用 DeepWrite 工具或读素材拿到本次涉及的最新原文，再把内容直接组织进委派说明里。",
+      "  - 它没有任何工具，看不到作品文档、素材和对话历史，也不支持 `@引用` 自动展开；先用 DeepWrite 工具或读素材拿到本次涉及的最新原文，再把内容直接组织进委派说明里。",
       "  - 每次调用实时组织世界包，不沿用以前交过的世界包。只挑本次推演涉及的规则、人物、条目、世界状态和前文；必填项必须提供；需要原文的地方贴原文，不要转述，不要塞大段拆解分析。按下面结构传入：",
       "    〈世界〉",
       "    ### 规则",
@@ -361,7 +430,7 @@ export type ExternalAgentMappingPayload =
     };
 
 export type ExternalAgentMappingChannel =
-  "antigravity" | "official-agent" | "local-sdk" | LocalAgentProvider;
+  "antigravity" | "official-agent" | LocalAgentProvider;
 
 /**
  * Shared mapping instructions/rules/team-member builder for local Antigravity,
@@ -375,37 +444,20 @@ export function buildExternalAgentMappingPayload(
   channel: ExternalAgentMappingChannel = "antigravity",
   presetManagement?: PresetManagementRuntimeContext
 ): ExternalAgentMappingPayload {
-  const isCodex = channel === "codex";
   const local = channel !== "antigravity" && channel !== "official-agent";
   const english = promptLocale === "en-US";
   const team = { ...teamRules[promptLocale] };
   const documents = documentRules(work.workType, promptLocale);
-  if (local) {
-    team.main = isCodex
-      ? english
-        ? "Team delegation explicitly complements the DeepWrite work-document tools: use deepwrite MCP tools for reading works and submitting proposals, and use the native Codex multi-agent tools (multi_agent_v1.spawn_agent, multi_agent_v1.send_input, multi_agent_v1.wait_agent) to delegate only to the listed team members. When the user names or #mentions a member, you must invoke multi_agent_v1.spawn_agent with the exact mapped agent_type and wait for their real result via multi_agent_v1.wait_agent—never impersonate or write on their behalf; if delegation is unavailable or fails, report the failure. Otherwise let Codex decide whether to run members in parallel, wait for results, or continue delegation. Include needed excerpts for members without tools."
-        : "团队委派明确与 DeepWrite 作品工具并行生效：读写作品与提交提案用 deepwrite MCP 工具，委派团队成员必须使用 Codex 原生多智能体工具（multi_agent_v1.spawn_agent、multi_agent_v1.send_input、multi_agent_v1.wait_agent），只委派本轮列出的成员。用户点名或用 #成员名 指定成员时，必须按岗位映射表中的准确 agent_type 调用 multi_agent_v1.spawn_agent 委派并通过 multi_agent_v1.wait_agent 等待真实回执，禁止自行代写或冒充该成员；若委派不可用或失败，直接说明失败原因。其余情况由 Codex 自己决定并行、等待结果和继续委派。没有作品工具的成员需要你在任务中附上必要的正文和设定。"
-      : english
-        ? "Use the native Codex subagent tool to delegate only to the listed team members. Let Codex decide whether to run members in parallel, wait for results, or continue delegation. Include needed excerpts for members without tools."
-        : "使用 Codex 原生子智能体工具，只委派本轮列出的成员。由 Codex 自己决定并行、等待结果和继续委派。没有作品工具的成员需要你在任务中附上必要的正文和设定。";
-    team.memberTools = documents;
-    team.memberNoTools = english
-      ? "Use only the supplied task and references. Return suggestions to the lead."
-      : "仅依据委派内容及提供的参考资料工作，把建议交回主智能体。";
-  }
   if (channel === "pi") {
-    team.main = english
-      ? "Use subagent with the exact mapped agent name and task, async=false, to delegate only to the listed members. Always delegate #mentions and wait for their actual results. Never impersonate a member. Include the necessary excerpts for members without tools."
-      : "用 subagent 工具委派下列成员，agent 填映射名，task 填具体任务，async 设为 false。用户用 # 点名时必须委派给对应成员，等待真实回执，禁止代答。为无工具成员附上必要资料。";
-    team.withoutTools = english ? "Read only" : "只读";
-    team.memberNoTools = english
-      ? "Read the work through deepwrite_member and mapped references through deepwrite_files. Return suggestions without making changes."
-      : "只用 deepwrite_member 读取作品、deepwrite_files 读取绑定的副本，不做改动，将建议交回主智能体。";
     team.memberTools =
       documents +
       (english
-        ? "\nUse deepwrite_member for the work. Use deepwrite_files only for bound skill and material copies. Return results to the lead."
-        : "\n使用 deepwrite_member 操作作品，deepwrite_files 只读写绑定的技能和素材副本。将结果交回主智能体。");
+        ? "\nUse deepwrite_member for the work and deepwrite_files for bound skill and material copies. Return results to the lead."
+        : "\n用 deepwrite_member 操作作品，用 deepwrite_files 读写绑定的技能和素材副本。将结果交回主智能体。");
+  } else if (local) {
+    team.memberTools = `${documents}\n${localCopyRules[promptLocale]}`;
+  } else if (channel === "antigravity") {
+    team.memberTools = localMappingPaths(team.memberTools);
   }
   const presetText = dwPresetRules[promptLocale];
   const worldLabels = dwPresetWorldInputLabels[promptLocale];
@@ -459,20 +511,30 @@ export function buildExternalAgentMappingPayload(
           rosterSummary: presetText.roster(selection.value.modeName, required)
         };
       }
-      const mcp = (agentMode ?? "standard") === "standard";
+      const mcp = agentMode !== "pure-bare";
+      const advisor = agentMode === "pure-read";
+      const guidance = !mcp
+        ? team.memberNoTools
+        : advisor
+          ? `${team.memberTools}\n${team.memberAdvisor}`
+          : team.memberTools;
       return {
         id,
         name,
         description,
-        prompt: `${systemPrompt}\n\n${mcp ? team.memberTools : team.memberNoTools}`,
+        prompt: `${systemPrompt}\n\n${guidance}`,
         mcp,
-        tools: mcp ? ("full" as const) : ("read" as const),
+        tools: mcp ? ("full" as const) : ("none" as const),
         ...(modelTier ? { modelTier } : {}),
-        rosterSummary: mcp ? team.withTools : team.withoutTools
+        rosterSummary: !mcp
+          ? team.withoutTools
+          : advisor
+            ? team.advisor
+            : team.withTools
       };
     });
   const roster = members.length
-    ? `\n${team.main}\n${members
+    ? `\n${team.main(team.dispatch[channel])}\n${members
         .map(({ name, rosterSummary }) => `  - ${name}: ${rosterSummary}`)
         .join("\n")}${hasDwPreset ? `\n${presetText.delegation}` : ""}`
     : `\n${team.single}`;
@@ -482,11 +544,16 @@ export function buildExternalAgentMappingPayload(
         ? "Use deepwrite_work for manuscript documents and proposals. Only use read, edit and write on listed material and skill copies. Read the copy before editing. DeepWrite handles library writeback according to the user's approval setting."
         : "正文只能用 deepwrite_work 工具读取和提交提案。用 read、edit 和 write 按索引路径直接读写已绑定的素材与技能副本，修改前先读取。DeepWrite 按当前审批设置处理来源库回写。"
       : local
-        ? english
-          ? "Use the mapped references supplied in context. Never use native file or shell tools."
-          : "素材与技能副本由宿主自动加载。禁止使用原生文件、终端或命令工具。"
-        : copyRules[promptLocale];
-  const baseRules = `${copies}\n${documents}\n${restrictionRules[promptLocale]}\n${replyRules[promptLocale]}${roster}`;
+        ? localCopyRules[promptLocale]
+        : channel === "antigravity"
+          ? localMappingPaths(copyRules[promptLocale])
+          : copyRules[promptLocale];
+  const restrictions = local
+    ? localRestrictionRules[promptLocale]
+    : channel === "antigravity"
+      ? localMappingPaths(restrictionRules[promptLocale])
+      : restrictionRules[promptLocale];
+  const baseRules = `${copies}\n${documents}\n${restrictions}\n${replyRules[promptLocale]}${roster}`;
   const graphSkills = getWorkGraphBuiltinSkillsForWorkspace(work.workType);
   const graphSkillRules = graphSkills.length
     ? [
@@ -549,9 +616,9 @@ export function buildExternalAgentMappingPayload(
 
 /**
  * Short, script, wemedia, and long works map the same way. Enabled members become
- * native subagents; DW preset members compile to zero-tool pure subagents, other
- * pure-mode members read copies only, and standard members get the DeepWrite
- * MCP tools. Members use their Antigravity channel tier override when set,
+ * native subagents; DW preset and `pure-bare` members get no tools, and all
+ * others get the DeepWrite MCP tools. A `pure-read` member is only asked to
+ * read and advise, since not every agent can enforce it. Members use their Antigravity channel tier override when set,
  * otherwise inherit the main agent's Antigravity model.
  */
 function prepareMapping(

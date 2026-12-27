@@ -6,6 +6,7 @@ import {
 import { MODEL_PROVIDER_OPTIONS } from "../components/modelProviderPresets";
 import { createScopedTranslator } from "../i18n";
 import type { PopupSelectOption } from "../types/popupSelect";
+import type { ModelTokenPrices } from "./officialAgentMoney";
 
 const t = createScopedTranslator("workspace.conversationModelOptions");
 
@@ -53,6 +54,8 @@ export interface ModelSelectOption extends PopupSelectOption {
   value: string;
   provider?: string;
   modelId?: string;
+  siteAgent?: boolean;
+  prices?: ModelTokenPrices;
   group: { key: string; label: string };
 }
 
@@ -60,8 +63,16 @@ export interface ModelSelectOption extends PopupSelectOption {
 export function buildModelSelectOptions(
   models: readonly (Pick<
     ModelConfig,
-    "id" | "label" | "provider" | "managedBy"
-  > & { modelId?: string })[]
+    | "id"
+    | "label"
+    | "provider"
+    | "managedBy"
+    | "executionMode"
+    | "cnyPerUsdMicros"
+    | "input"
+    | "output"
+  > & { modelId?: string })[],
+  allowSiteAgent = false
 ): ModelSelectOption[] {
   const official: ModelSelectOption[] = [];
   const custom = new Map<string, ModelSelectOption[]>();
@@ -72,10 +83,17 @@ export function buildModelSelectOptions(
       ...(model.modelId ? { modelId: model.modelId } : {})
     };
     if (isDeepWriteSiteOfficialModel(model)) {
+      const { input, output, cnyPerUsdMicros } = model;
       official.push({
         value: model.id,
         label: model.label,
         ...metadata,
+        ...(input !== undefined || output !== undefined
+          ? { prices: { cny: { input, output, cnyPerUsdMicros } } }
+          : {}),
+        ...(model.executionMode === "official_agent"
+          ? { siteAgent: true, disabled: !allowSiteAgent }
+          : {}),
         group: { key: "official", label: t("officialSite") }
       });
     } else if (model.managedBy === "deepwrite-free") {

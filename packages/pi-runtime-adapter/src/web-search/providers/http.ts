@@ -1,3 +1,6 @@
+import { randomUUID } from "node:crypto";
+import type { WebSearchProviderId } from "@deepwrite/contracts";
+import { isRecord } from "@deepwrite/shared";
 import { isAbortLike } from "../abort";
 import {
   WebSearchProviderError,
@@ -5,6 +8,15 @@ import {
 } from "../types";
 
 const MAX_RETRY_AFTER_MS = 10_000;
+
+export function siteRequestContext(
+  providerId: WebSearchProviderId,
+  priceVersion?: string
+): Pick<WebSearchProviderContext, "site"> {
+  if (providerId !== "official-site") return {};
+  if (!priceVersion) throw new WebSearchProviderError("price_changed", false);
+  return { site: { priceVersion, idempotencyKey: randomUUID() } };
+}
 
 export function httpUrl(value: string): string | undefined {
   try {
@@ -107,6 +119,12 @@ export async function requestJson(
       redirect: "error",
       headers: {
         ...(options.headers ?? { authorization: `Bearer ${context.apiKey}` }),
+        ...(context.site
+          ? {
+              "X-Price-Version": context.site.priceVersion,
+              "Idempotency-Key": context.site.idempotencyKey
+            }
+          : {}),
         "content-type": "application/json"
       },
       ...(options.method === "GET" ? {} : { body: JSON.stringify(body) }),
@@ -117,7 +135,23 @@ export async function requestJson(
     throw new WebSearchProviderError("unavailable", true);
   }
   if (!response.ok) {
+    if (context.site && response.status === 409) {
+      // Only the stable code is meaningful. Never surface a duplicate's receipt or an error body.
+      const body = await readBoundedJson(response, 8192).catch(() => null);
+      const changed =
+        isRecord(body) &&
+        isRecord(body.error) &&
+        body.error.code === "price_changed";
+      throw new WebSearchProviderError(
+        changed ? "price_changed" : "unavailable",
+        false
+      );
+    }
     await response.body?.cancel().catch(() => undefined);
+    if (context.site && response.status === 401)
+      throw new WebSearchProviderError("site_auth", false);
+    if (context.site && response.status === 403)
+      throw new WebSearchProviderError("forbidden", false);
     throw options.statusFailure?.(response) ?? failureFor(response);
   }
   return readBoundedJson(response, options.limitBytes);

@@ -433,6 +433,27 @@
   white-space: nowrap;
 }
 
+.model-picker-price-unit {
+  flex: none;
+  color: var(--text-tertiary);
+  font-size: 0.75rem;
+}
+
+.model-picker-priced-option {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.model-picker-priced-name {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
 .model-picker-check {
   flex: 0 0 auto;
   color: var(--accent);

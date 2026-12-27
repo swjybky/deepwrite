@@ -50,7 +50,8 @@ async function writeJson(path: string, value: unknown): Promise<void> {
 }
 
 const MIGRATABLE_PROFILE_IDS: ReadonlySet<VoiceProfileId> = new Set([
-  "deepseek-api"
+  "deepseek-api",
+  "official-site"
 ]);
 
 export function migrateLegacyVoiceSettings(rawSettings: unknown): unknown {
@@ -130,6 +131,7 @@ export class VoicePersistence {
       migrateLegacyVoiceSettings(raw.settings)
     );
     if (!parsed.success) throw new Error("语音配置文件损坏，无法读取。");
+    delete raw.encryptedApiKeys["official-site"];
     return {
       version: 1 as const,
       settings: parsed.data,
@@ -196,7 +198,7 @@ export class VoicePersistence {
     });
   }
 
-  async resolve(profileId: VoiceProfileId) {
+  async resolve(profileId: Exclude<VoiceProfileId, "official-site">) {
     await this.writeChain;
     const { settings, encryptedApiKeys } = await this.readSettings();
     const profile = settings.profiles.find((entry) => entry.id === profileId);

@@ -21,6 +21,7 @@ export {
 export {
   WebSearchLimitError,
   createWebSearchSession,
+  invalidateSiteWebSearch,
   type CreateWebSearchSessionOptions,
   type WebFetchOutcome,
   type WebSearchOutcome,

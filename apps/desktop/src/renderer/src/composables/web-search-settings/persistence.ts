@@ -69,6 +69,9 @@ export function useWebSearchSettingsPersistence(context: PersistenceContext) {
                 enabled: settings.value!.enabled,
                 activeProviderId: submitted.activeProviderId,
                 perRunCallLimit: submitted.perRunCallLimit,
+                ...(submitted.activeProviderId === "official-site"
+                  ? { sitePriceVersion: submitted.sitePriceVersion }
+                  : {}),
                 profiles: [
                   {
                     providerId: submitted.activeProviderId,

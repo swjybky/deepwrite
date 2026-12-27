@@ -18,6 +18,13 @@ export const teamPlazaT = registerFeatureMessages(
 );
 const t = teamPlazaT;
 
+/** The server refuses teams of any other writing type. */
+export const TEAM_PLAZA_WORKSPACE_TYPES: readonly AgentTeamWorkspaceType[] = [
+  "short",
+  "script",
+  "long"
+];
+
 export function workspaceTypeLabel(type: AgentTeamWorkspaceType): string {
   return type === "short"
     ? t("short")

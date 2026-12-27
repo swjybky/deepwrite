@@ -74,6 +74,9 @@ export const VOICE_TTS_PROFILE_LABELS: Record<VoiceTtsProfileId, string> = {
   get "deepseek-api"() {
     return t("profileDeepSeekApi");
   },
+  get "official-site"() {
+    return t("profileOfficialSite");
+  },
   get "openai-compatible"() {
     return t("profileOpenAICompatible");
   },
@@ -208,7 +211,8 @@ export function ttsVoicePresets(
 export function ttsCloudProviderForProfile(
   profileId: VoiceTtsProfileId
 ): VoiceTtsCloudProvider | null {
-  if (profileId === "deepseek-api") return "deepseek";
+  if (profileId === "deepseek-api" || profileId === "official-site")
+    return "deepseek";
   if (profileId === "openai-compatible") return "openai-compatible";
   if (profileId.startsWith("mimo")) return "mimo";
   if (profileId.startsWith("aliyun")) return "aliyun";

@@ -35,6 +35,10 @@ export default {
 
   conflictsTitle: "Changed on both sides",
   problemsTitle: "Needs attention",
+  deletedInCloudTitle: "Deleted in the cloud ({count} items)",
+  deletedHereTitle: "Deleted here ({count} items)",
+  versionsTitle: "Multiple cloud versions ({count} items)",
+  problemsChanged: "Sync status changed. Please review your choice again.",
   changesTitle: "Changes",
   choose: "Choose",
   allUseLocal: "Use this device's for all",
@@ -43,6 +47,40 @@ export default {
     "Use this device's version for all {count} items?\nThe versions you don't choose stay in History and can be restored.",
   allUseCloudConfirm:
     "Use the cloud's version for all {count} items?\nThe versions you don't choose stay in History and can be restored.",
+  allKeep: "Keep all",
+  allKeepConfirm:
+    "Keep all {count} items on this device?\nTheir local versions will sync back to the cloud.",
+  allDeleteHere: "Delete all here",
+  allDeleteHereConfirm:
+    "Delete these {count} items from this device?\nYou can restore the local versions from History.",
+  allTakeBack: "Restore all",
+  allTakeBackConfirm:
+    "Restore these {count} items from the cloud?\nTheir cloud versions will be restored to this device.",
+  allDeleteInCloud: "Delete all in the cloud",
+  allDeleteInCloudConfirm:
+    "Delete these {count} items in the cloud?\nOther devices will receive the deletion requests the next time they sync.",
+  batchKeepBoth: "Keep both ({count} items)",
+  batchKeepBothConfirm:
+    "Keep both versions of these {count} items?\nEach local version will stay here alongside a copy of the latest non-deleted cloud version.",
+  allUseLatest: "Use latest for all",
+  allUseLatestConfirm:
+    "Use the latest non-deleted cloud version for all {count} items?\nYou can restore the other versions from History.",
+  batchRetry: "Retry {count} items",
+  batchRetryConfirm: "Retry syncing these {count} items?",
+  batchRetrySyncConfirm:
+    "Retry these {count} items?\nA whole category needs checking, so all enabled content will sync again.",
+  batchSkip: "Skip {count} items",
+  batchSkipConfirm:
+    "Skip these {count} items?\nThey will stop syncing on this device. You can turn them back on in Settings.",
+  batchFetch: "Fetch {count} items from the cloud",
+  batchFetchConfirm:
+    "Fetch these {count} items from the cloud?\nUnreadable local copies will be moved aside.",
+  batchRepair: "Repair {count} items",
+  batchRepairConfirm:
+    "Use this device’s versions to repair {count} incomplete items in the cloud?",
+  batchIgnore: "Ignore {count} devices",
+  batchIgnoreConfirm:
+    "Ignore these {count} devices?\nThey will be skipped until their sync records are readable again.",
   changedOnBoth: "Changed on both sides",
   changedHere: "This device",
   stateBoth: "To sync",
@@ -68,7 +106,6 @@ export default {
   problemCloudDamaged: "The cloud copy is incomplete",
   problemCloudNewer:
     "The cloud copy comes from a newer version. Update the app first.",
-  problemCloudUnreachable: "Couldn't read it from the cloud this time",
   problemLibraryUnavailable: "A library it uses isn't synced yet",
   problemNameTaken:
     "This device has another one with the same name. Rename it first.",

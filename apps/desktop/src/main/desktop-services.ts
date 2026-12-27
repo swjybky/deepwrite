@@ -1,7 +1,6 @@
 import {
   CatalogIndexSnapshotSchema,
   CatalogInstallMarketplaceSkillContentResultSchema,
-  MarketplaceMaterialInstallResultSchema,
   CommandEnvelopeSchema,
   createEnvelope,
   type CommandEnvelope,
@@ -18,6 +17,7 @@ import { AppAlertStore } from "./app-alert-store";
 import { AppearanceService } from "./appearance-service";
 import { createExtrasAgentService } from "../extras/agents";
 import { AgentTeamMarketplaceClient } from "../extras/agent-team-marketplace";
+import { PlazaClient, createPlazaPresetLibrary } from "../extras/plaza";
 import { FeedbackClient } from "../extras/feedback";
 import {
   RankRadarService,
@@ -27,6 +27,7 @@ import {
 import { electronRemoteFetch } from "./electron-remote-fetch";
 import { GeneralSettingsStore } from "./general-settings-store";
 import { VoiceService } from "./voice/voice-service";
+import type { SiteToolAccess } from "./deepwrite-site-tools";
 import { ImageService } from "./image/image-service";
 import { WebSearchService } from "./web-search/web-search-service";
 import { testWebSearch } from "./web-search/web-search-tester";
@@ -61,6 +62,8 @@ interface DesktopServiceOptions {
   installUpdate: () => void;
   confirmUpdateInstall: () => Promise<boolean>;
   cloudBackupWorkerPath?: string;
+  siteTools?: SiteToolAccess;
+  onSiteKeyInvalidated?: (generation: number) => void;
 }
 
 /** Construction has no network dependency; optional refreshes start separately. */
@@ -85,6 +88,8 @@ export function createDesktopServices(options: DesktopServiceOptions) {
   const webSearchService = new WebSearchService(configurationPath, {
     secureStorage: safeStorage,
     keySources: modelConfigStore,
+    siteTools: options.siteTools,
+    onSiteKeyInvalidated: options.onSiteKeyInvalidated,
     tester: testWebSearch
   });
   const agentTeamConfigStore = new AgentTeamConfigStore(configurationPath);
@@ -113,19 +118,6 @@ export function createDesktopServices(options: DesktopServiceOptions) {
       return CatalogInstallMarketplaceSkillContentResultSchema.parse(
         result.payload
       );
-    },
-    installMaterial: async (input) => {
-      const id = createId("cmd_marketplace_material_install");
-      const result = await command(
-        CommandEnvelopeSchema.parse(
-          createEnvelope("catalog.installMarketplaceMaterial", input, {
-            id,
-            correlationId: id
-          })
-        )
-      );
-      if (result.status === "rejected") throw new Error(result.error.message);
-      return MarketplaceMaterialInstallResultSchema.parse(result.payload);
     }
   });
   return {
@@ -150,6 +142,7 @@ export function createDesktopServices(options: DesktopServiceOptions) {
     appearanceService: new AppearanceService(configurationPath),
     generalSettingsStore: new GeneralSettingsStore(configurationPath),
     voiceService: new VoiceService(configurationPath, {
+      ...(options.siteTools ? { siteTools: options.siteTools } : {}),
       usageDataPath: userDataPath,
       ...(process.env.DEEPWRITE_SMOKE === "1" ? voiceSmokeOptions() : {})
     }),
@@ -178,6 +171,10 @@ export function createDesktopServices(options: DesktopServiceOptions) {
     agentTeamMarketplaceClient: new AgentTeamMarketplaceClient(
       marketplaceClient,
       agentTeamConfigStore
+    ),
+    plazaClient: new PlazaClient(
+      marketplaceClient,
+      createPlazaPresetLibrary(command, workspaceDirectory)
     ),
     feedbackClient: new FeedbackClient(marketplaceClient, {
       version: app.getVersion(),

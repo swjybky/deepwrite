@@ -133,6 +133,16 @@ describe("UtilitySupervisor internal command bridge", () => {
     return supervisor;
   }
 
+  it("revokes the old site search generation only in Agent and replays it after restart", async () => {
+    const supervisor = createSupervisor();
+    const notice = { kind: "utility.siteWebSearch.invalidate", generation: 2 };
+    supervisor.invalidateSiteWebSearch(2);
+    expect(processes.get("agent")!.posted).toContainEqual(notice);
+    expect(processes.get("core")!.posted).toHaveLength(0);
+    await supervisor.restartWorker("agent", "test");
+    expect(processes.get("agent")!.posted).toContainEqual(notice);
+  });
+
   it("starts utility workers with the current process environment", () => {
     createSupervisor();
     expect(electronMocks.fork).toHaveBeenCalled();

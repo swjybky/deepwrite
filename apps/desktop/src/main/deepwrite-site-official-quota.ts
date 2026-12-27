@@ -60,6 +60,7 @@ export function parseDeepWriteSiteOfficialQuota(
   if (payload.unlimited === true) {
     return SiteOfficialQuotaSchema.parse({
       queriedAt: resolvedQueriedAt,
+      allowedTools: payload.allowedTools,
       remaining: null,
       used,
       total: null,
@@ -73,6 +74,7 @@ export function parseDeepWriteSiteOfficialQuota(
   }
   return SiteOfficialQuotaSchema.parse({
     queriedAt: resolvedQueriedAt,
+    allowedTools: payload.allowedTools,
     remaining,
     used,
     total,
@@ -88,6 +90,7 @@ export async function queryDeepWriteSiteOfficialQuota(
   const response = await fetcher(quotaUrl, {
     method: "GET",
     cache: "no-store",
+    redirect: "error",
     signal: AbortSignal.timeout(SITE_QUOTA_TIMEOUT_MS),
     headers: {
       Accept: "application/json",

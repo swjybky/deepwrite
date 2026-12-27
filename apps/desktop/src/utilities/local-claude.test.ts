@@ -8,7 +8,6 @@ import type {
 import { createSdkMcpServer } from "@anthropic-ai/claude-agent-sdk";
 import type { LocalSdkContext, LocalSdkRun } from "./local-agent-sdk";
 import { inspectClaude, runClaude } from "./local-claude";
-import { claudeTools } from "./local-claude-tools";
 
 const sdk = vi.hoisted(() => ({
   exec: vi.fn(),
@@ -76,6 +75,7 @@ let controller: AbortController;
 let received: SDKUserMessage[];
 let options: Options;
 let events: () => AsyncGenerator<unknown>;
+let members: string[];
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -89,6 +89,7 @@ beforeEach(() => {
     env: { ANTHROPIC_API_KEY: "fake-key" }
   };
   received = [];
+  members = [];
   sdk.exec.mockResolvedValue({ stdout: JSON.stringify(loggedIn) });
   sdk.settings.mockResolvedValue({ effective: {} });
   sdk.account.mockResolvedValue({ ...api, tokenSource: "none" });
@@ -107,7 +108,8 @@ beforeEach(() => {
     (request: { options: Options; prompt: PassThrough }) => {
       options = request.options;
       request.prompt.on("data", (message) => received.push(message));
-      const agents = Object.keys(options.agents ?? {});
+      // The CLI finds the members in the book's own folder.
+      const agents = members;
       return {
         initializationResult: async () => ({
           hooks_applied: true,
@@ -140,7 +142,9 @@ beforeEach(() => {
             mcp_servers: options.mcpServers ? [server] : [],
             tools: [
               ...(agents.length ? ["Task"] : []),
-              ...(options.mcpServers ? ["mcp__deepwrite__read"] : [])
+              ...(options.mcpServers
+                ? server.tools.map((tool) => "mcp__deepwrite__" + tool.name)
+                : [])
             ]
           };
           yield* events();
@@ -150,6 +154,13 @@ beforeEach(() => {
   );
 });
 
+/** The real CLI reads a run's members from the book's folder. */
+function startClaude(run: LocalSdkRun) {
+  members = run.members.map((member) => member.nativeName);
+  server.tools = run.tools.map(({ name }) => ({ name }));
+  return runClaude(run);
+}
+
 async function request(): Promise<LocalSdkRun> {
   const probe = await inspectClaude(ctx);
   expect(probe.state).toBe("ready");
@@ -158,6 +169,7 @@ async function request(): Promise<LocalSdkRun> {
     identity: probe.identity!,
     prompt: "private work",
     rules: "private rules",
+    skills: [],
     model: "default",
     thoughtLevel: "high",
     members: [],
@@ -259,7 +271,7 @@ it("reads /usage on verified subscription probes only and exposes remaining wind
   expect(received).toEqual([]);
   const run = await request();
   sdk.usage.mockClear();
-  await runClaude(run);
+  await startClaude(run);
   expect(options.env?.CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC).toBe("1");
   expect(sdk.usage).not.toHaveBeenCalled();
 });
@@ -361,7 +373,7 @@ it("uses the installed CLI's existing Claude.ai sign-in for discovery and writin
   expect(received).toEqual([]);
   const run = await request();
   expect(run.identity).toBe(probe.identity);
-  await runClaude(run);
+  await startClaude(run);
   expect(received).toMatchObject([{ message: { content: run.prompt } }]);
   expect(options.env?.CLAUDE_CONFIG_DIR).toBe(ctx.tmp);
   expect(options.env?.CLAUDE_CODE_OAUTH_TOKEN).toBeUndefined();
@@ -412,7 +424,7 @@ it("withholds the work when a subscription account, organization, plan or billin
     sdk.exec.mockResolvedValueOnce({
       stdout: JSON.stringify({ ...subscription, ...change })
     });
-    await expect(runClaude(run)).rejects.toThrow();
+    await expect(startClaude(run)).rejects.toThrow();
   }
   sdk.exec.mockResolvedValueOnce({ stdout: JSON.stringify(loggedIn) });
   await expect(
@@ -429,7 +441,7 @@ it("withholds the work when a subscription account, organization, plan or billin
     { tokenSource: "CLAUDE_CODE_OAUTH_TOKEN" }
   ]) {
     sdk.account.mockResolvedValueOnce({ ...subscriptionInfo, ...change });
-    await expect(runClaude(run)).rejects.toThrow();
+    await expect(startClaude(run)).rejects.toThrow();
   }
   expect(received).toEqual([]);
   expect(run.call).not.toHaveBeenCalled();
@@ -474,15 +486,15 @@ it("withholds prompts on account, model, policy, endpoint or MCP changes", async
   ])
     await expect(runClaude({ ...run, ...change })).rejects.toThrow();
   sdk.account.mockResolvedValueOnce({ ...api, tokenSource: "claude.ai" });
-  await expect(runClaude(run)).rejects.toThrow();
+  await expect(startClaude(run)).rejects.toThrow();
   sdk.settings.mockResolvedValueOnce({ effective: { hooks: {} } });
-  await expect(runClaude(run)).rejects.toThrow();
+  await expect(startClaude(run)).rejects.toThrow();
   sdk.servers.mockResolvedValueOnce([
     { ...server, tools: [{ name: "write" }] }
   ]);
-  await expect(runClaude(run)).rejects.toThrow();
+  await expect(startClaude(run)).rejects.toThrow();
   sdk.servers.mockResolvedValueOnce([{ ...server, source: "plugin" }]);
-  await expect(runClaude(run)).rejects.toThrow();
+  await expect(startClaude(run)).rejects.toThrow();
   expect(received).toEqual([]);
   expect(run.call).not.toHaveBeenCalled();
 });
@@ -514,7 +526,7 @@ it("uses only the selected CLI and does not duplicate partial text or expose sub
     cwd: ctx.cwd,
     effort: "high",
     tools: [],
-    settingSources: [],
+    settingSources: ["project"],
     strictMcpConfig: true,
     verbatimPrompts: true,
     persistSession: false,
@@ -556,7 +568,7 @@ function call(id: string) {
   return spec.handler({ id: "doc" }, { _meta: { "claudecode/toolUseId": id } });
 }
 
-it("binds a single callback to a verified native member and blocks read-only, fork and forged calls", async () => {
+it("binds a single callback to a verified native member and blocks fork and forged calls", async () => {
   const run = await request();
   run.memberStarted = vi.fn();
   run.memberCompleted = vi.fn();
@@ -605,7 +617,7 @@ it("binds a single callback to a verified native member and blocks read-only, fo
     });
     yield result;
   };
-  await runClaude(run);
+  await startClaude(run);
   expect(run.memberStarted).toHaveBeenCalledWith("full", "full", "task");
   expect(run.memberCompleted).toHaveBeenCalledWith(
     "none",
@@ -613,15 +625,81 @@ it("binds a single callback to a verified native member and blocks read-only, fo
     "completed"
   );
   expect(options.tools).toEqual(["Agent"]);
-  expect(options.agents?.full?.tools).toEqual(["mcp__deepwrite__read"]);
-  expect(options.agents?.read?.tools).toEqual([]);
-  expect(options.agents?.none?.tools).toEqual([]);
-  expect(run.call).toHaveBeenCalledExactlyOnceWith(
-    "read",
-    { id: "doc" },
-    { agentId: "full" }
-  );
+  // One call each; repeats are refused.
+  expect(vi.mocked(run.call).mock.calls).toEqual([
+    ["read", { id: "doc" }, { agentId: "full" }],
+    ["read", { id: "doc" }, { agentId: "read" }],
+    ["read", { id: "doc" }, { agentId: "none" }]
+  ]);
   expect((await call("full")).isError).toBe(true);
+});
+
+it("shows a member's own text and waits for background members before finishing", async () => {
+  const run = await request();
+  const log: unknown[][] = [];
+  run.text = (delta) => log.push(["main", delta]);
+  run.memberMessage = (...args) => log.push(["says", ...args]);
+  run.memberThinking = (...args) => log.push(["thinks", ...args]);
+  run.memberCompleted = (...args) => log.push(["done", ...args]);
+  run.members = [
+    { nativeName: "plot", description: "Plot", prompt: "", tools: "full" }
+  ];
+  const task = {
+    type: "system",
+    tool_use_id: "agent-plot",
+    task_id: "task-plot",
+    subagent_type: "plot"
+  };
+  const idle = {
+    type: "system",
+    subtype: "session_state_changed",
+    state: "idle"
+  };
+  const main = (text: string) => ({
+    type: "assistant",
+    parent_tool_use_id: null,
+    message: { content: [{ type: "text", text }] }
+  });
+  events = async function* () {
+    await check("agent-plot", {
+      tool_name: "Agent",
+      tool_input: { subagent_type: "plot", description: "plan", prompt: "task" }
+    });
+    yield { ...task, subtype: "task_started", prompt: "task" };
+    yield main("已派发");
+    yield result;
+    yield idle;
+    yield {
+      type: "assistant",
+      parent_tool_use_id: "agent-plot",
+      message: {
+        content: [
+          { type: "thinking", thinking: "先看前文" },
+          { type: "text", text: "大纲" }
+        ]
+      }
+    };
+    yield {
+      ...task,
+      subtype: "task_notification",
+      status: "completed",
+      summary: "大纲"
+    };
+    yield main("汇总");
+    yield result;
+    yield idle;
+    yield main("late");
+  };
+  await startClaude(run);
+  expect(log).toEqual([
+    ["main", "已派发"],
+    ["thinks", "task-plot", "先看前文"],
+    ["says", "task-plot", "大纲"],
+    ["done", "task-plot", "大纲", "completed"],
+    ["main", "\n\n"],
+    ["main", "汇总"]
+  ]);
+  expect(run.usage).toHaveBeenCalledTimes(2);
 });
 
 it("reports a member that was still running when the run failed as aborted", async () => {
@@ -647,7 +725,7 @@ it("reports a member that was still running when the run failed as aborted", asy
     yield { ...result, is_error: true };
   };
   try {
-    await expect(runClaude(run)).rejects.toThrow("could not complete");
+    await expect(startClaude(run)).rejects.toThrow("could not complete");
     expect(run.memberCompleted).toHaveBeenCalledExactlyOnceWith(
       "task-plot",
       "",
@@ -669,9 +747,41 @@ it("keeps main-agent-only proposal tools off member tool lists", async () => {
   run.members = [
     { nativeName: "writer", description: "writer", prompt: "", tools: "full" }
   ];
-  const { options: built } = claudeTools(run);
-  expect(built.agents?.writer?.tools).toEqual(["mcp__deepwrite__read"]);
-  expect(built.allowedTools).toContain("mcp__deepwrite__graph_propose_network");
+  const decisions: unknown[] = [];
+  events = async function* () {
+    const task = {
+      type: "system",
+      tool_use_id: "agent-writer",
+      task_id: "writer-1",
+      subagent_type: "writer"
+    };
+    await check(task.tool_use_id, {
+      tool_name: "Agent",
+      tool_input: { subagent_type: "writer", description: "d", prompt: "p" }
+    });
+    yield { ...task, subtype: "task_started", prompt: "p" };
+    const propose = { tool_name: "mcp__deepwrite__graph_propose_network" };
+    decisions.push(
+      await check("member", {
+        ...propose,
+        agent_type: "writer",
+        agent_id: "writer-1"
+      }),
+      await check("main", propose)
+    );
+    yield {
+      ...task,
+      subtype: "task_notification",
+      status: "completed",
+      summary: ""
+    };
+    yield result;
+  };
+  await startClaude(run);
+  expect(decisions).toEqual([
+    expect.objectContaining({ hookSpecificOutput: expect.anything() }),
+    {}
+  ]);
 });
 
 it("revokes callbacks immediately on cancellation and closes the SDK", async () => {
@@ -682,7 +792,7 @@ it("revokes callbacks immediately on cancellation and closes the SDK", async () 
     await call("late");
     yield result;
   };
-  await expect(runClaude(run)).rejects.toThrow();
+  await expect(startClaude(run)).rejects.toThrow();
   expect(run.call).not.toHaveBeenCalled();
   expect(run.text).not.toHaveBeenCalled();
   expect(sdk.interrupt).toHaveBeenCalledOnce();
@@ -694,7 +804,7 @@ it("does not pass through CLI errors or accept a partial result", async () => {
   events = async function* () {
     yield { ...result, is_error: true, result: "sensitive" };
   };
-  await expect(runClaude(run)).rejects.toThrow(
+  await expect(startClaude(run)).rejects.toThrow(
     "Claude Code could not complete"
   );
   expect(run.text).not.toHaveBeenCalled();
@@ -745,7 +855,7 @@ it("strips harmless AgentInput overrides, rejects isolation, and handles ambient
         name: "plot-worker",
         team_name: "default",
         mode: "dontAsk",
-        run_in_background: true
+        run_in_background: false
       }
     });
     yield {
@@ -801,7 +911,7 @@ it("strips harmless AgentInput overrides, rejects isolation, and handles ambient
     });
     yield result;
   };
-  await runClaude(run);
+  await startClaude(run);
   expect(sanitized).toEqual({
     hookSpecificOutput: {
       hookEventName: "PreToolUse",
@@ -810,7 +920,7 @@ it("strips harmless AgentInput overrides, rejects isolation, and handles ambient
         subagent_type: "plot",
         description: "outline",
         prompt: "write outline",
-        run_in_background: false
+        run_in_background: true
       }
     }
   });
@@ -870,7 +980,7 @@ it("still fails closed when an approved Agent succeeds without task_started", as
       };
       yield result;
     };
-    await expect(runClaude(run)).rejects.toThrow(
+    await expect(startClaude(run)).rejects.toThrow(
       "Claude Code could not complete"
     );
     expect(warn).toHaveBeenCalledWith(

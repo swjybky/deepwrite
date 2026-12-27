@@ -8,6 +8,7 @@ export const webSearchT = createScopedTranslator(
 
 export interface WebSearchDraft {
   activeProviderId: WebSearchProviderId;
+  sitePriceVersion?: string | undefined;
   maxResults: number;
   baseUrl?: string;
   perRunCallLimit: number;
@@ -27,6 +28,7 @@ type MessageKey = Parameters<typeof webSearchT>[0];
 /** A new provider adds its messages and one entry to each table. */
 const PROVIDER_LABEL_KEYS: Record<WebSearchProviderId, MessageKey> = {
   deepseek: "providerDeepseek",
+  "official-site": "providerSite",
   tavily: "providerTavily",
   exa: "providerExa",
   brave: "providerBrave",
@@ -42,6 +44,7 @@ const PROVIDER_LABEL_KEYS: Record<WebSearchProviderId, MessageKey> = {
 };
 const PROVIDER_NAME_KEYS: Record<WebSearchProviderId, MessageKey> = {
   deepseek: "providerNameDeepseek",
+  "official-site": "providerSite",
   tavily: "providerNameTavily",
   exa: "providerNameExa",
   brave: "providerNameBrave",

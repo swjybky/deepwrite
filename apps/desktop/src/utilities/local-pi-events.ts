@@ -1,10 +1,5 @@
 import { record } from "./antigravity-permission";
-import {
-  isReadOnlyLocalTool,
-  LocalTeamDelegationError,
-  memberDisplayName,
-  resolveExplicitMembers
-} from "./local-agent-members";
+import { createJsonlTail } from "./jsonl-tail";
 import type { LocalSdkRun } from "./local-agent-sdk";
 
 type Child = {
@@ -13,6 +8,8 @@ type Child = {
   task: string;
   tools: number;
   current?: string;
+  readTranscript?: ReturnType<typeof createJsonlTail>;
+  said?: string;
 };
 const rows = (input: unknown) =>
   Array.isArray(input) ? input.map(record) : [];
@@ -26,22 +23,56 @@ const count = (value: unknown) =>
     ? value
     : 0;
 
+/** Parallel tasks report under `workflowChildren` as task-1, task-2 and so on. */
+const progressRows = (
+  details: Record<string, unknown>
+): Record<string, unknown>[] =>
+  details.progress
+    ? rows(details.progress)
+    : rows(record(details.workflowChildren).children).map((child) => ({
+        ...child,
+        index: Number(/^task-(\d+)$/u.exec(text(child.childId))?.[1]) - 1
+      }));
+
 export class PiAuthError extends Error {}
 
 export function piEvents(run: LocalSdkRun) {
   const roles = new Set(run.members.map((member) => member.nativeName));
-  const required = resolveExplicitMembers(
-    run.userPrompt ?? run.prompt,
-    run.members
-  );
-  const completed = new Set<string>();
   const active = new Map<string, Child[]>();
   let failed = false;
   let authError = false;
   let replied = false;
 
-  const missing = () =>
-    required.filter(({ nativeName }) => !completed.has(nativeName));
+  // Progress rows leave out prose, but name the child's session file, which
+  // also has each tool call.
+  function syncTranscript(child: Child, item: Record<string, unknown>) {
+    const path = text(item.sessionFile);
+    if (path) child.readTranscript ??= createJsonlTail(path);
+    for (const entry of child.readTranscript?.() ?? []) {
+      const message = record(entry.message);
+      if (message.role === "toolResult")
+        run.memberToolCompleted?.(
+          child.id,
+          text(message.toolCallId),
+          message.isError === true
+        );
+      if (message.role !== "assistant") continue;
+      for (const block of rows(message.content)) {
+        const thinking = text(block.thinking).trim();
+        if (thinking) run.memberThinking?.(child.id, thinking);
+        if (block.type === "toolCall")
+          run.memberToolStarted?.(
+            child.id,
+            text(block.id),
+            memberTool(block.name)
+          );
+        const said = text(block.text).trim();
+        if (!said) continue;
+        child.said = said;
+        run.memberMessage?.(child.id, said);
+      }
+    }
+  }
   function close(
     child: Child,
     status: "completed" | "error" | "aborted",
@@ -53,10 +84,9 @@ export function piEvents(run: LocalSdkRun) {
         child.current,
         status !== "completed"
       );
-    if (status === "completed") {
-      completed.add(child.agent);
+    syncTranscript(child, {});
+    if (status === "completed" && summary.trim() !== child.said)
       run.memberMessage?.(child.id, summary);
-    }
     run.memberCompleted?.(child.id, summary, status);
   }
 
@@ -122,13 +152,15 @@ export function piEvents(run: LocalSdkRun) {
     const end = frame.type === "tool_execution_end";
     const result = record(end ? frame.result : frame.partialResult);
     const details = record(result.details);
-    const updates = rows(end ? details.results : details.progress);
+    const updates = end ? rows(details.results) : progressRows(details);
     const handled = new Set<Child>();
     for (const [position, item] of updates.entries()) {
       const indexed =
         children[typeof item.index === "number" ? item.index : position];
       const child =
-        indexed && indexed.agent === item.agent && !handled.has(indexed)
+        indexed &&
+        indexed.agent === (item.agent ?? indexed.agent) &&
+        !handled.has(indexed)
           ? indexed
           : children.find((c) => c.agent === item.agent && !handled.has(c));
       if (!child) continue;
@@ -165,8 +197,9 @@ export function piEvents(run: LocalSdkRun) {
         continue;
       }
       // recentOutput mixes tool payloads, incomplete coding reports and
-      // assistant prose. Only the final result is a member's actual reply.
-      toolProgress(child, item);
+      // assistant prose, so take the member's words from its session file.
+      syncTranscript(child, item);
+      if (!child.readTranscript) toolProgress(child, item);
     }
     if (end) {
       for (const child of children)
@@ -175,9 +208,6 @@ export function piEvents(run: LocalSdkRun) {
     }
   }
   return {
-    required,
-    blockedWrite: (name: string) =>
-      !isReadOnlyLocalTool(name) && missing().length > 0,
     event(frame: Record<string, unknown>) {
       if (frame.toolName === "subagent") team(frame);
       if (frame.type === "message_update") {
@@ -203,14 +233,6 @@ export function piEvents(run: LocalSdkRun) {
       if (authError) throw new PiAuthError();
       if (!replied || failed || active.size)
         throw new Error("Incomplete Pi turn.");
-      const absent = missing();
-      if (absent.length)
-        throw new LocalTeamDelegationError(
-          absent.map((member) => ({
-            nativeName: member.nativeName,
-            displayName: memberDisplayName(member)
-          }))
-        );
     },
     dispose() {
       for (const list of active.values())

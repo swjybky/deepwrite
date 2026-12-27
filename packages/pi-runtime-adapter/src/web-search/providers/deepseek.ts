@@ -56,9 +56,12 @@ export const deepSeekWebSearchClient: WebSearchProviderClient = {
     const limit = WEB_SEARCH_PROVIDERS.deepseek.queryMaxChars;
     if (!request.query.trim() || [...request.query].length > limit)
       throw new WebSearchProviderError("bad_request", false);
-    const question = request.question?.trim().slice(0, limit);
+    // The site confirmation covers search terms and URLs, not the user's original message.
+    const question = context.site
+      ? undefined
+      : request.question?.trim().slice(0, limit);
     const body = await requestJson(
-      SEARCH_PATH,
+      context.site ? "/search" : SEARCH_PATH,
       {
         query: request.query,
         count: Math.min(Math.max(1, request.count), MAX_COUNT),

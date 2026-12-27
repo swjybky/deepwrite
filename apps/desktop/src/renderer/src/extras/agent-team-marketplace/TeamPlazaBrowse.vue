@@ -10,9 +10,13 @@ import type {
   PopupSelectOption,
   PopupSelectValue
 } from "../../types/popupSelect";
-import TeamPlazaPagination from "./TeamPlazaPagination.vue";
-import { teamPlazaT, workspaceTypeLabel } from "./teamPlazaLabels";
-import { TEAM_PLAZA_PAGE_SIZE, type TeamPlazaController } from "./useTeamPlaza";
+import PlazaPagination from "../plaza/shell/PlazaPagination.vue";
+import {
+  TEAM_PLAZA_WORKSPACE_TYPES,
+  teamPlazaT,
+  workspaceTypeLabel
+} from "./teamPlazaLabels";
+import type { TeamPlazaController } from "./useTeamPlaza";
 
 const t = teamPlazaT;
 
@@ -20,12 +24,10 @@ const props = defineProps<{ plaza: TeamPlazaController }>();
 
 const workspaceTypeOptions = computed<PopupSelectOption[]>(() => [
   { value: "", label: t("allWorkspaceTypes") },
-  ...(["short", "script", "long", "academic", "wemedia"] as const).map(
-    (value) => ({
-      value,
-      label: workspaceTypeLabel(value)
-    })
-  )
+  ...TEAM_PLAZA_WORKSPACE_TYPES.map((value) => ({
+    value,
+    label: workspaceTypeLabel(value)
+  }))
 ]);
 const sortOptions = computed<PopupSelectOption[]>(() => [
   { value: "latest", label: t("newest") },
@@ -57,6 +59,7 @@ function setQuery(event: Event): void {
         <input
           :value="plaza.filters.query"
           :placeholder="t('searchPlaceholder')"
+          :aria-label="t('searchPlaceholder')"
           maxlength="256"
           @input="setQuery"
         />
@@ -76,27 +79,18 @@ function setQuery(event: Event): void {
         @update:model-value="setSort"
       />
       <button
-        class="secondary-button compact"
-        type="button"
+        class="primary-button compact"
+        type="submit"
         :disabled="plaza.browse.loading"
-        @click="plaza.loadBrowse()"
       >
-        {{ plaza.browse.loading ? t("refreshing") : t("refresh") }}
-      </button>
-      <button class="primary-button compact" type="submit">
         {{ t("search") }}
       </button>
     </form>
 
-    <div
-      v-if="plaza.browse.loading && plaza.browse.items.length === 0"
-      class="plaza-empty"
-    >
-      <span>{{ t("loadingTeams") }}</span>
-    </div>
-    <div v-else-if="plaza.browse.items.length === 0" class="plaza-empty">
-      <strong>{{ t("noMatchingTeams") }}</strong>
-      <span>{{ t("tryDifferentFilters") }}</span>
+    <div v-if="plaza.browse.items.length === 0" class="plaza-empty">
+      <span>{{
+        plaza.browse.loading ? t("loadingTeams") : t("noMatchingTeams")
+      }}</span>
     </div>
     <div v-else class="team-grid">
       <article
@@ -155,11 +149,10 @@ function setQuery(event: Event): void {
         </div>
       </article>
     </div>
-    <TeamPlazaPagination
+    <PlazaPagination
       :page="plaza.browse.page"
       :total-pages="plaza.browse.totalPages"
       :total="plaza.browse.total"
-      :page-size="TEAM_PLAZA_PAGE_SIZE"
       :loading="plaza.browse.loading"
       @change="plaza.loadBrowse"
     />
@@ -167,95 +160,4 @@ function setQuery(event: Event): void {
 </template>
 
 <style scoped src="./team-plaza.css"></style>
-<style scoped>
-.plaza-filters {
-  display: grid;
-  grid-template-columns:
-    minmax(210px, 1fr) repeat(2, minmax(130px, auto))
-    auto auto;
-  gap: 9px;
-  margin-bottom: 18px;
-}
-.search-field {
-  position: relative;
-  display: flex;
-  align-items: center;
-}
-.search-field svg {
-  position: absolute;
-  left: 11px;
-  color: var(--text-tertiary);
-}
-.search-field input {
-  padding-left: 34px;
-}
-.team-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-  gap: 13px;
-}
-.team-card {
-  display: grid;
-  gap: 11px;
-  min-width: 0;
-  padding: 16px;
-  border: 1px solid var(--theme-line-soft);
-  border-radius: 12px;
-  background: var(--surface-main);
-}
-.team-card:hover {
-  border-color: var(--theme-line);
-  background: var(--surface-hover);
-}
-.card-tags {
-  justify-content: flex-start;
-}
-.card-title {
-  border: 0;
-  padding: 0;
-  overflow: hidden;
-  color: var(--text-primary);
-  background: transparent;
-  font-size: 16px;
-  font-weight: 700;
-  text-align: left;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  cursor: pointer;
-}
-.team-card p {
-  display: -webkit-box;
-  min-height: 3em;
-  margin: 0;
-  overflow: hidden;
-  color: var(--text-secondary);
-  font-size: 12px;
-  line-height: 1.5;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-}
-.card-meta,
-.card-actions {
-  color: var(--text-tertiary);
-  font-size: 12px;
-}
-.card-actions {
-  justify-content: flex-start;
-}
-.details-button {
-  margin-left: auto;
-}
-@media (max-width: 1180px) {
-  .plaza-filters {
-    grid-template-columns: repeat(2, minmax(0, 1fr)) auto auto;
-  }
-  .search-field {
-    grid-column: 1 / -1;
-  }
-}
-@media (max-width: 560px) {
-  .plaza-filters {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-</style>
+<style scoped src="./plaza-browse.css"></style>

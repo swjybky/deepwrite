@@ -32,11 +32,5 @@ export const marketplace: DeepWriteApi["marketplace"] = {
   like: (input) => invokeMarketplace({ operation: "like", input }),
   previewInstall: (ref) =>
     invokeMarketplace({ operation: "previewInstall", ref }),
-  install: (input) => invokeMarketplace({ operation: "install", input }),
-  listMaterials: (filter = {}) =>
-    invokeMarketplace({ operation: "listMaterials", filter }),
-  materialDetail: (id) =>
-    invokeMarketplace({ operation: "materialDetail", id }),
-  installMaterial: (ref) =>
-    invokeMarketplace({ operation: "installMaterial", ref })
+  install: (input) => invokeMarketplace({ operation: "install", input })
 };

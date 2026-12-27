@@ -79,6 +79,10 @@ export function device(name: string, dav: MemoryDav, initial: SyncItem[] = []) {
         },
         remove: async (name) => {
           localFiles.delete(name);
+        },
+        removeFolder: async (name) => {
+          for (const path of [...localFiles.keys()])
+            if (path.startsWith(`${name}/`)) localFiles.delete(path);
         }
       },
       {

@@ -1,25 +1,34 @@
 <script setup lang="ts">
 import { deepwriteApi } from "../api/deepwrite";
 import { createScopedTranslator, locale } from "../i18n";
-import { computed, ref, watch } from "vue";
+import { computed, onScopeDispose, ref, watch } from "vue";
 import {
   type ModelConfig,
   type ModelConfigInput,
   type ModelSettings,
-  type OfficialAgentHost,
-  type SiteOfficialQuota
+  type SiteOfficialQuota,
+  type SiteToolService
 } from "@deepwrite/contracts";
 import { isDeepWriteSiteOfficialModel } from "@deepwrite/contracts/renderer";
 import { uiMessage } from "../ui-feedback";
 import AppIcon from "./AppIcon.vue";
 import ModelTestStatusNote from "./ModelTestStatusNote.vue";
-import SiteOfficialAgentProjectsDialog from "./SiteOfficialAgentProjectsDialog.vue";
+import ModelTokenPrices from "./ModelTokenPrices.vue";
 import SiteOfficialAgentTab from "./SiteOfficialAgentTab.vue";
 import SiteOfficialAgentTransferDialog from "./SiteOfficialAgentTransferDialog.vue";
 import SiteOfficialMcpTab from "./SiteOfficialMcpTab.vue";
 import SiteOfficialQuotaMergeDialog from "./SiteOfficialQuotaMergeDialog.vue";
 import SiteOfficialTokenCard from "./SiteOfficialTokenCard.vue";
+import SiteOfficialToolsTab from "./SiteOfficialToolsTab.vue";
+import { siteToolsT, useSiteTools } from "../composables/useSiteTools";
 import { useSettingsStore } from "../stores/settingsStore";
+import {
+  beginSiteOfficialQuotaRequest,
+  siteKeyRevision,
+  siteToolActivity
+} from "../composables/siteOfficialQuotaRequests";
+import { useWebSearchStatusStore } from "../stores/webSearchStatus";
+import { useVoiceTtsState } from "../composables/useVoiceTtsState";
 import { useOfficialAgentSetup } from "../composables/useOfficialAgentSetup";
 import { officialAgentPanelT } from "../composables/officialAgentPanelLabels";
 import { useSiteOfficialQuotaMerge } from "../composables/useSiteOfficialQuotaMerge";
@@ -32,6 +41,7 @@ import {
 import { formatUsdAmount } from "../utils/officialAgentMoney";
 
 const t = createScopedTranslator("components.siteOfficialModelsPanel");
+const modelT = createScopedTranslator("workspace.conversationModelOptions");
 
 const props = withDefaults(
   defineProps<{
@@ -50,6 +60,7 @@ const props = withDefaults(
 );
 
 const emit = defineEmits<{
+  toolSettings: [service: SiteToolService];
   saveToken: [apiKey: string];
   clearToken: [];
   refresh: [];
@@ -58,7 +69,8 @@ const emit = defineEmits<{
   cancelTest: [modelId: string];
 }>();
 
-const activeTab = ref<"models" | "agent" | "mcp">(props.initialTab);
+const { catalog: toolCatalog, refreshCatalog } = useSiteTools();
+const activeTab = ref<"models" | "tools" | "agent" | "mcp">(props.initialTab);
 watch(
   () => props.initialTab,
   (next) => {
@@ -66,9 +78,10 @@ watch(
   }
 );
 
+const settingsStore = useSettingsStore();
 const quotaMerge = useSiteOfficialQuotaMerge({
   api: () => deepwriteApi(),
-  settingsStore: useSettingsStore(),
+  settingsStore,
   notifications: uiMessage
 });
 const agentSetup = useOfficialAgentSetup(
@@ -82,7 +95,6 @@ const agentSetup = useOfficialAgentSetup(
 
 const quotaMergeTrigger = ref<HTMLButtonElement | null>(null);
 const transferOpen = ref(false);
-const projectsDialogHost = ref<OfficialAgentHost | null>(null);
 
 const {
   open: mergeOpen,
@@ -103,6 +115,14 @@ const enabledModelCount = computed(
   () => configuredModels.value.filter((model) => model.enabled !== false).length
 );
 
+const searchStatus = useWebSearchStatusStore();
+const tts = useVoiceTtsState();
+watch(siteKeyRevision, () => {
+  if (searchStatus.settings?.activeProviderId === "official-site")
+    void searchStatus.refresh();
+  if (tts.settings.value.activeProfileId === "official-site") void tts.reload();
+});
+
 const combinedRefreshing = computed(
   () => props.refreshing || agentSetup.refreshing.value
 );
@@ -114,6 +134,35 @@ const controlsBusy = computed(
     mergePending.value ||
     agentSetup.transferring.value
 );
+
+// Re-entering the panel already queries the balance. While it stays open,
+// batch background completions without reloading models or polling audio chunks.
+let refreshTimer: ReturnType<typeof setTimeout> | undefined;
+function refreshAfterTool() {
+  clearTimeout(refreshTimer);
+  refreshTimer = setTimeout(async () => {
+    const api = deepwriteApi();
+    if (!api || !tokenConfigured.value || controlsBusy.value) return;
+    const current = beginSiteOfficialQuotaRequest(settingsStore);
+    const quota = await api.models.querySiteOfficialQuota().catch(() => null);
+    if (quota && current() && !controlsBusy.value)
+      settingsStore.siteOfficialQuota = quota;
+  }, 500);
+}
+watch(siteToolActivity, refreshAfterTool);
+const stopListening = deepwriteApi()?.events.subscribe((event) => {
+  if (
+    event.type === "tool.execution_completed" &&
+    (event.payload.toolName === "web_search" ||
+      event.payload.toolName === "web_fetch") &&
+    searchStatus.settings?.activeProviderId === "official-site"
+  )
+    refreshAfterTool();
+});
+onScopeDispose(() => {
+  stopListening?.();
+  clearTimeout(refreshTimer);
+});
 
 const quotaUsedPercentage = computed(() => {
   if (!props.quota || props.quota.unlimited || !props.quota.total) return 0;
@@ -166,6 +215,7 @@ watch(activeTab, (tab) => {
 });
 
 function handleRefreshAll(): void {
+  void refreshCatalog();
   emit("refresh");
   if (tokenConfigured.value) {
     void agentSetup.refresh({ silent: activeTab.value !== "agent" });
@@ -211,10 +261,6 @@ function toggleModel(model: ModelConfig): void {
     modelId: model.id,
     enabled: model.enabled === false
   });
-}
-
-function formatPrice(value: number | undefined): string {
-  return value === undefined ? "--" : `¥${value}`;
 }
 
 function formatQuota(value: number | null | undefined): string {
@@ -306,6 +352,19 @@ function quotaSummary(): string {
         <span v-if="modelsTabBadge" class="site-official-tab-badge">
           {{ modelsTabBadge }}
         </span>
+      </button>
+      <button
+        v-if="toolCatalog || activeTab === 'tools'"
+        id="official-site-tab-tools"
+        type="button"
+        role="tab"
+        class="site-official-tab"
+        :class="{ 'is-active': activeTab === 'tools' }"
+        :aria-selected="activeTab === 'tools'"
+        aria-controls="official-site-panel-tools"
+        @click="activeTab = 'tools'"
+      >
+        {{ siteToolsT("tab") }}
       </button>
       <button
         id="official-site-tab-agent"
@@ -408,13 +467,13 @@ function quotaSummary(): string {
 
       <section class="site-model-card" aria-labelledby="site-model-list-title">
         <header>
-          <div>
-            <span>{{ t("modelCatalog") }}</span>
-            <h3 id="site-model-list-title">
-              {{ t("modelsFromTheOfficialSite") }}
-            </h3>
-          </div>
+          <h3 id="site-model-list-title">
+            {{ t("modelsFromTheOfficialSite") }}
+          </h3>
           <span>
+            <template v-if="configuredModels.length"
+              >{{ modelT("priceUnit") }} ·
+            </template>
             {{
               configuredModels.length
                 ? t("valueModels", {
@@ -435,8 +494,10 @@ function quotaSummary(): string {
           }}</span>
           <div class="site-model-details">
             <div class="site-model-title-row">
-              <strong :title="model.label">{{ model.label }}</strong>
-              <span class="site-model-available">{{ t("available") }}</span>
+              <span class="site-model-name">
+                <strong :title="model.label">{{ model.label }}</strong>
+                <span class="site-model-available">{{ t("available") }}</span>
+              </span>
               <span
                 v-if="model.description?.trim()"
                 class="site-model-description"
@@ -445,25 +506,27 @@ function quotaSummary(): string {
                 {{ model.description }}
               </span>
             </div>
+            <ModelTokenPrices
+              :prices="{ cny: model }"
+              :policy="agentSetup.state.value?.transferPolicy"
+            />
             <small>
-              {{ model.provider }} · {{ model.modelId }} · {{ model.api }}
-            </small>
-            <small>
-              {{
-                t("inputOutputCachePerMillionTokensMessage", {
-                  arg0: formatPrice(model.input) ?? "",
-                  arg1: formatPrice(model.output) ?? "",
-                  arg2: formatPrice(model.cache) ?? ""
-                })
+              {{ model.provider }} · {{ model.modelId
+              }}{{
+                model.executionMode === "official_agent"
+                  ? ""
+                  : ` · ${model.api}`
               }}
             </small>
             <ModelTestStatusNote
+              v-if="model.executionMode !== 'official_agent'"
               :entry="modelTestEntry(model.id)"
               :current-signature="modelTestConfigSignature(model)"
             />
           </div>
           <div class="site-model-actions">
             <button
+              v-if="model.executionMode !== 'official_agent'"
               class="site-model-test"
               type="button"
               :disabled="
@@ -477,7 +540,10 @@ function quotaSummary(): string {
               }}
             </button>
             <button
-              v-if="isModelTesting(model.id)"
+              v-if="
+                model.executionMode !== 'official_agent' &&
+                isModelTesting(model.id)
+              "
               class="site-model-test"
               type="button"
               :disabled="controlsBusy || isModelCancelling(model.id)"
@@ -512,6 +578,14 @@ function quotaSummary(): string {
       </section>
     </div>
 
+    <SiteOfficialToolsTab
+      v-else-if="activeTab === 'tools'"
+      :configured="tokenConfigured"
+      :quota="quota"
+      :busy="saving || refreshing"
+      @settings="emit('toolSettings', $event)"
+    />
+
     <div
       v-else-if="activeTab === 'agent'"
       id="official-site-panel-agent"
@@ -531,7 +605,6 @@ function quotaSummary(): string {
         @open-transfer="openTransferDialog"
         @select-host="agentSetup.selectHost($event)"
         @test-connection="agentSetup.testConnection($event)"
-        @manage-projects="projectsDialogHost = $event"
         @set-model-enabled="
           agentSetup.setModelEnabled($event.modelId, $event.enabled)
         "
@@ -571,14 +644,6 @@ function quotaSummary(): string {
       :policy="agentSetup.state.value.transferPolicy"
       @close="transferOpen = false"
       @submit="handleTransferSubmit"
-    />
-
-    <SiteOfficialAgentProjectsDialog
-      v-if="projectsDialogHost"
-      :host="projectsDialogHost"
-      :list-projects="agentSetup.listHostProjects"
-      :delete-project="agentSetup.deleteHostProject"
-      @close="projectsDialogHost = null"
     />
   </section>
 </template>

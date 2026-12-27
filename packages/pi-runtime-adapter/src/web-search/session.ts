@@ -11,6 +11,7 @@ import {
   normalizePageText
 } from "./format";
 import { fauxWebSearchClient } from "./providers/faux";
+import { siteRequestContext } from "./providers/http";
 import { webSearchClient } from "./registry";
 import {
   sharedWebSearchRateLimiter,
@@ -103,6 +104,50 @@ interface Lane {
   retryDelays: readonly number[];
 }
 
+function emptyCache() {
+  return {
+    searches: new Map<string, Promise<WebSearchHit[]>>(),
+    pages: new Map<string, Promise<WebPageExcerpt>>()
+  };
+}
+
+// Main sends a generation number, not an AbortSignal, across the Utility boundary.
+let revokedThrough = 0;
+let siteController = new AbortController();
+let siteCaches = new WeakMap<object, ReturnType<typeof emptyCache>>();
+
+export function invalidateSiteWebSearch(generation: number): void {
+  if (generation <= revokedThrough) return;
+  revokedThrough = generation;
+  siteCaches = new WeakMap();
+  siteController.abort(new WebSearchProviderError("site_key_changed", false));
+  siteController = new AbortController();
+}
+
+function sessionCache(config: WebSearchRuntimeConfig) {
+  if (config.providerId !== "official-site") {
+    const cache = emptyCache();
+    return { signal: undefined, read: () => cache };
+  }
+  const generation = config.siteKeyGeneration ?? 0;
+  if (generation > revokedThrough + 1) invalidateSiteWebSearch(generation - 1);
+  const signal =
+    generation <= revokedThrough
+      ? AbortSignal.abort(new WebSearchProviderError("site_key_changed", false))
+      : siteController.signal;
+  // A completed run leaves no listeners or strong references behind. On key change
+  // the whole generation's caches disappear, including those of still-live runs.
+  const token = {};
+  siteCaches.set(token, emptyCache());
+  return {
+    signal,
+    read() {
+      signal.throwIfAborted();
+      return siteCaches.get(token)!;
+    }
+  };
+}
+
 function cacheKey(request: WebSearchRequest): string {
   return `${request.query.trim().replace(/\s+/gu, " ").toLowerCase()}|${request.count}`;
 }
@@ -145,12 +190,13 @@ export function createWebSearchSession(
     timeoutMs: options.fetchTimeoutMs ?? DEFAULT_FETCH_TIMEOUT_MS,
     retryDelays: options.retryDelaysMs ?? DEFAULT_FETCH_RETRY_DELAYS_MS
   };
-  const searches = new Map<string, Promise<WebSearchHit[]>>();
-  const pages = new Map<string, Promise<WebPageExcerpt>>();
+  const cache = sessionCache(config);
   let calls = 0;
 
   function aborted(signal?: AbortSignal): AbortSignal | undefined {
-    return [options.signal, signal].find((entry) => entry?.aborted);
+    return [options.signal, signal, cache.signal].find(
+      (entry) => entry?.aborted
+    );
   }
 
   async function attempt<T>(
@@ -158,7 +204,11 @@ export function createWebSearchSession(
     send: (context: WebSearchProviderContext) => Promise<T>,
     signal?: AbortSignal
   ): Promise<T> {
-    const outer = [options.signal, signal].filter(
+    const billing = siteRequestContext(
+      config.providerId,
+      config.sitePriceVersion
+    );
+    const outer = [options.signal, signal, cache.signal].filter(
       (entry): entry is AbortSignal => entry !== undefined
     );
     for (let tried = 0; ; tried += 1) {
@@ -171,7 +221,9 @@ export function createWebSearchSession(
           lane.qps,
           outer.length ? AbortSignal.any(outer) : undefined
         );
-        return await send({
+        cache.signal?.throwIfAborted();
+        const result = await send({
+          ...billing,
           apiKey: config.apiKey,
           baseUrl: config.baseUrl,
           fetch: options.fetch ?? fetch,
@@ -180,6 +232,8 @@ export function createWebSearchSession(
             AbortSignal.timeout(lane.timeoutMs)
           ])
         });
+        cache.signal?.throwIfAborted();
+        return result;
       } catch (error) {
         const stoppedNow = aborted(signal);
         if (stoppedNow) throw abortReason(stoppedNow);
@@ -189,7 +243,13 @@ export function createWebSearchSession(
         else throw error;
       }
       const delay = lane.retryDelays[tried];
-      if (!failure.retryable || delay === undefined) throw failure;
+      // A lost response may already have been billed. Only a pre-forward rate limit is safe to retry.
+      if (
+        !failure.retryable ||
+        delay === undefined ||
+        (billing.site && failure.kind !== "rate_limit")
+      )
+        throw failure;
       await sleep(
         Math.min(
           MAX_RETRY_DELAY_MS,
@@ -243,7 +303,7 @@ export function createWebSearchSession(
     fetchUrlMaxChars: descriptor.fetchUrlMaxChars,
     async search(request, signal) {
       const { value, ...counts } = await counted(
-        searches,
+        cache.read().searches,
         cacheKey(request),
         () =>
           attempt(
@@ -252,25 +312,30 @@ export function createWebSearchSession(
             signal
           ).then((hits) => hits.slice(0, request.count))
       );
+      cache.signal?.throwIfAborted();
       return { hits: value, ...counts };
     },
     async fetchPage(request, signal) {
       if (!fetchCapability)
         throw new Error("This search provider cannot read pages.");
-      const { value, ...counts } = await counted(pages, request.url, () =>
-        attempt(
-          fetchLane,
-          (context) => fetchCapability.page(request, context),
-          signal
-        ).then((page) => {
-          // Only what the model can read is kept for the run.
-          const { head, total } = cutCharacters(
-            normalizePageText(page.content),
-            WEB_FETCH_CONTENT_MAX
-          );
-          return { ...page, content: head.trimEnd(), totalChars: total };
-        })
+      const { value, ...counts } = await counted(
+        cache.read().pages,
+        request.url,
+        () =>
+          attempt(
+            fetchLane,
+            (context) => fetchCapability.page(request, context),
+            signal
+          ).then((page) => {
+            // Only what the model can read is kept for the run.
+            const { head, total } = cutCharacters(
+              normalizePageText(page.content),
+              WEB_FETCH_CONTENT_MAX
+            );
+            return { ...page, content: head.trimEnd(), totalChars: total };
+          })
       );
+      cache.signal?.throwIfAborted();
       return { page: value, ...counts };
     }
   };

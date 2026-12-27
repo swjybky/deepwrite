@@ -49,3 +49,12 @@ const t = createScopedTranslator("components.plotStructureDialog");
     </div>
   </Teleport>
 </template>
+
+<style scoped>
+.dialog-actions {
+  flex: none;
+  margin: 0;
+  padding: 14px 22px 18px;
+  border-top: 1px solid var(--theme-line-soft);
+}
+</style>

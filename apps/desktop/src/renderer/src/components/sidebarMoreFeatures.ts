@@ -28,7 +28,7 @@ export const moreFeatures: Array<{
       return t("marketplace");
     },
     get description() {
-      return t("discoverSkillsAndTeams");
+      return t("discoverPlazaResources");
     },
     icon: "globe"
   },

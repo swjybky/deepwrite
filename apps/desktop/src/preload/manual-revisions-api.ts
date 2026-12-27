@@ -42,6 +42,10 @@ export const manualRevisions: ManualRevisionsApi = {
     callCommand("manualRevisions.exportRecords", input, {
       resourceId: input.bookId
     }),
+  publicRecords: (input) =>
+    callCommand("manualRevisions.publicRecords", input, {
+      resourceId: input.bookId
+    }),
   importRecords: (input) =>
     callCommand("manualRevisions.importRecords", input, {
       resourceId: input.bookId

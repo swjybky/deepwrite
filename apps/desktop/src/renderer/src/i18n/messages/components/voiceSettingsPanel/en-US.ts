@@ -1,4 +1,10 @@
 export default {
+  chooseService: "Select a voice service",
+  missingSiteKey: "Set a key in Official site first",
+  confirmPrice: "Confirm price",
+  siteTest: "Tests are billed at the official site rate.",
+  deepSeekRecordingLimit:
+    "Allow microphone access before recording. Each recording can last up to 120 seconds.",
   tabSpeechRecognition: "Speech recognition",
   tabReadAloud: "Read aloud",
   enterAnAPIKeyForTheCurrentVoiceConfiguration:

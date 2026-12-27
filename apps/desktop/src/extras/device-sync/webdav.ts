@@ -2,6 +2,7 @@ import {
   syncPathSchema,
   webdavSyncConfigSchema,
   type SyncTransport,
+  type SyncTransportOptions,
   type WebdavSyncConfig
 } from "@deepwrite/contracts";
 import { parseDavNames } from "./webdav-directory";
@@ -17,7 +18,8 @@ export class WebDavSyncTransport implements SyncTransport {
   constructor(
     config: WebdavSyncConfig,
     password: string,
-    request: DavFetch = fetch
+    request: DavFetch = fetch,
+    options?: SyncTransportOptions
   ) {
     const checked = webdavSyncConfigSchema.parse(config);
     const endpoint = checked.endpoint.replace(/\/+$/, "");
@@ -29,7 +31,8 @@ export class WebDavSyncTransport implements SyncTransport {
       this.endpoint,
       this.base,
       `Basic ${Buffer.from(`${checked.username}:${password}`, "utf8").toString("base64")}`,
-      request
+      request,
+      options?.patient
     );
   }
   private url(path: string): URL {

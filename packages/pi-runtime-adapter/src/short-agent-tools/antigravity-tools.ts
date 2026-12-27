@@ -10,11 +10,19 @@ import {
   buildScriptWorkspaceTools,
   buildShortWorkspaceTools,
   createScriptWorkspaceToolSharedState,
-  createShortWorkspaceToolSharedState
+  createShortWorkspaceToolSharedState,
+  createWritingWorkspaceToolSharedState
 } from "./index";
 import { createWritingReader } from "./core-reader";
 import { settleWritingMutations } from "./settlement";
-import { textResult } from "./shared";
+import { withCoreWritingView } from "./core-tool-view";
+import { shortSearchDocuments } from "./search-documents";
+import { textResult, type BuildWritingWorkspaceToolsInput } from "./shared";
+import {
+  matchingLines,
+  searchQueryParameter,
+  searchWholeWork
+} from "../whole-work-search";
 
 export function buildAntigravityShortTools(
   input: AgentRunInput,
@@ -35,17 +43,18 @@ export function buildAntigravityShortTools(
   const sharedState = isScript
     ? createScriptWorkspaceToolSharedState(scriptWorkspace!)
     : createShortWorkspaceToolSharedState(shortWorkspace!);
+  const writingReader = createWritingReader(
+    input,
+    workspace.id,
+    isScript ? "script" : "short"
+  );
   const workspaceTools = isScript
     ? buildScriptWorkspaceTools({
         workspace: scriptWorkspace!,
         profile: input.scriptAgentProfile!,
         promptLocale: input.promptLocale,
         writeApprovalMode: input.writeApprovalMode ?? "request-approval",
-        writingReader: createWritingReader(
-          input,
-          scriptWorkspace!.id,
-          "script"
-        ),
+        writingReader,
         manualRevisionReader,
         requestUserInput,
         sharedState,
@@ -56,7 +65,7 @@ export function buildAntigravityShortTools(
         profile: input.agentProfile!,
         promptLocale: input.promptLocale,
         writeApprovalMode: input.writeApprovalMode ?? "request-approval",
-        writingReader: createWritingReader(input, shortWorkspace!.id, "short"),
+        writingReader,
         manualRevisionReader,
         requestUserInput,
         sharedState,
@@ -85,19 +94,50 @@ export function buildAntigravityShortTools(
     execute: (id, _args, signal) =>
       read.execute(id, { kind: "workspace", id: "workspace" }, signal)
   };
+  const searchInput: BuildWritingWorkspaceToolsInput = {
+    workspaceType: isScript ? "script" : "short",
+    workspace,
+    profile,
+    promptLocale: input.promptLocale,
+    writingReader
+  };
+  const searchWork = withCoreWritingView(
+    {
+      ...read,
+      name: "search",
+      execute: async (_id, args, signal) =>
+        textResult(
+          await searchWholeWork(
+            writingReader,
+            shortSearchDocuments(
+              sharedState,
+              searchInput.workspace.stages.find(
+                ({ stageId }) => stageId === "character_design"
+              )?.title ?? ""
+            ),
+            (args as { query: string }).query,
+            input.promptLocale,
+            signal
+          )
+        )
+    },
+    searchInput,
+    sharedState,
+    createWritingWorkspaceToolSharedState
+  );
   const search: AgentTool = {
     ...read,
     name: "search",
-    label: "Search a document",
-    description: `Find exact text in a single ${workLabel} work document. First use list for its stable identifier.`,
+    label: "Search the work",
+    description: `Find text in the ${workLabel} work. With query alone, search the whole work (characters, plot stages and every section's body and state, ignoring case) and get the kind and id of each matching document. Add kind and id to list every matching line of one document exactly, including agents_md. Results do not replace a full read before editing.`,
     parameters: Type.Object(
       {
-        kind: Type.String(),
-        id: Type.String(),
+        query: searchQueryParameter,
+        kind: Type.Optional(Type.String()),
+        id: Type.Optional(Type.String()),
         document: Type.Optional(
           Type.Union([Type.Literal("body"), Type.Literal("state")])
         ),
-        query: Type.String({ minLength: 1, maxLength: 500 }),
         offset: Type.Optional(Type.Integer({ minimum: 0 }))
       },
       { additionalProperties: false }
@@ -105,39 +145,22 @@ export function buildAntigravityShortTools(
     execute: async (id, args, signal) => {
       const { query, ...target } = args as {
         query: string;
-        kind: string;
-        id: string;
+        kind?: string;
+        id?: string;
         document?: "body" | "state";
         offset?: number;
       };
+      if (!Object.keys(target).length)
+        return searchWork.execute(id, { query }, signal);
       const readArgs = { ...target, offset: target.offset ?? 0, limit: 50_000 };
       if (!Check(read.parameters, readArgs))
         throw new Error(`Invalid ${workLabel} work document.`);
-      const result = await read.execute(id, readArgs, signal);
-      const matches = result.content
-        .flatMap((part) =>
-          part.type === "text"
-            ? part.text
-                .split("\n")
-                .filter((line) => line.includes(query))
-                .map((line) => line.slice(0, 500))
-            : []
-        )
-        .slice(0, 50);
       return textResult(
-        matches.length
-          ? matches.join("\n")
-          : "No matches in this document slice."
+        matchingLines(await read.execute(id, readArgs, signal), query)
       );
     }
   };
-  const write: AgentTool = {
-    ...edit,
-    name: "write",
-    label: "Write document",
-    description: `Submit new or replacement text for an existing document via the edit proposal tool. ${edit.description}`
-  };
-  const tools = [list, ...documentTools, search, write];
+  const tools = [list, ...documentTools, search];
   return {
     tools: tools.map(({ name, description, parameters }) => ({
       name,
@@ -149,7 +172,7 @@ export function buildAntigravityShortTools(
       if (!tool) throw new Error("Invalid DeepWrite tool arguments.");
       let prepared = repairStructuredToolArguments(args, tool.parameters);
       if (
-        (name === "read" || name === "edit" || name === "write") &&
+        (name === "read" || name === "edit") &&
         isRecord(prepared) &&
         prepared.kind === "agents_md" &&
         prepared.id === undefined

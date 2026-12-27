@@ -17,7 +17,6 @@ import type { buildSettingsFeatureModule } from "./settingsFeatureModule";
 import { dwPresetLeaveGuard } from "../stores/dwPresetLeaveGuard";
 import { dwPresetWorkbenchTarget } from "../stores/dwPresetWorkbenchTarget";
 import { longMaterialPackLaunchBookId } from "../stores/longMaterialPackActivity";
-import { requireMarketplaceLogin } from "../stores/marketplaceLoginPrompt";
 
 const t = createScopedTranslator("workspace.workspaceFeatureHostCoordinator");
 export type {
@@ -265,21 +264,7 @@ export function useWorkspaceFeatureHostCoordinator(
     }
   }
 
-  /** Signed-out users sign in first; the page opens once they have. */
-  async function openSignedInFeature(open: () => Promise<void>): Promise<void> {
-    if (marketplaceSignedIn.value) return open();
-    requireMarketplaceLogin(false, () => issueBackground(open));
-  }
-
-  function openMarketplace(): Promise<void> {
-    return openSignedInFeature(showMarketplace);
-  }
-
-  function openAgentTeamMarketplace(): Promise<void> {
-    return openSignedInFeature(showAgentTeamMarketplace);
-  }
-
-  async function showMarketplace(): Promise<void> {
+  async function openMarketplace(): Promise<void> {
     const generation = beginNavigation();
     if (!(await canApplyNavigation(generation))) return;
     options.view.workspaceMain.value = "marketplace";
@@ -291,7 +276,7 @@ export function useWorkspaceFeatureHostCoordinator(
     }
   }
 
-  async function showAgentTeamMarketplace(): Promise<void> {
+  async function openAgentTeamMarketplace(): Promise<void> {
     const generation = beginNavigation();
     if (!(await canApplyNavigation(generation))) return;
     options.view.workspaceMain.value = "agent-team-marketplace";
@@ -356,16 +341,6 @@ export function useWorkspaceFeatureHostCoordinator(
     marketplaceRevision += 1;
     knownMarketplaceSession.value = session;
     applyDisplayName(session);
-  }
-
-  function signedOutOfMarketplace(session: MarketplaceSession): void {
-    applyMarketplaceSession(session);
-    if (
-      activeFeature.value === "marketplace" ||
-      activeFeature.value === "agent-team-marketplace"
-    ) {
-      showConversation();
-    }
   }
 
   async function loadMarketplaceSession(): Promise<void> {
@@ -456,7 +431,6 @@ export function useWorkspaceFeatureHostCoordinator(
     resetWorkspaceDirectory,
     closeSettings,
     applyMarketplaceSession,
-    signedOutOfMarketplace,
     loadMarketplaceSession,
     ensureActiveFeatureDependencies,
     dispose

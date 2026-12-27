@@ -1,14 +1,14 @@
 import {
   DEFAULT_AGENT_TEAM_SETTINGS,
   type AgentTeamCatalogSnapshot,
-  type AgentTeamMarketplaceSummary,
-  type MarketplaceSession
+  type AgentTeamMarketplaceSummary
 } from "@deepwrite/contracts";
 import { describe, expect, it, vi } from "vitest";
 import { shallowRef } from "vue";
 import { useTeamPlaza, type TeamPlazaApi } from "./useTeamPlaza";
 import { useTeamPlazaPublish } from "./useTeamPlazaPublish";
 import { uiMessage } from "../../ui-feedback";
+import { signedInTestAccount } from "../plaza/shell/testAccount";
 
 function deferred<Value>() {
   let resolve!: (value: Value) => void;
@@ -19,21 +19,6 @@ function deferred<Value>() {
   });
   return { promise, resolve, reject };
 }
-
-const session: MarketplaceSession = {
-  authenticated: true,
-  user: {
-    id: "user",
-    username: "writer",
-    displayName: "作者",
-    avatarUrl: "",
-    bio: "",
-    createdAt: "2030-01-01T00:00:00Z"
-  },
-  expiresAt: "2030-02-01T00:00:00Z",
-  persistent: true,
-  insecureTransport: false
-};
 
 function summary(
   overrides: Partial<AgentTeamMarketplaceSummary> = {}
@@ -72,8 +57,7 @@ function catalog(
 function harness(initialCatalog = catalog([])) {
   const currentCatalog = shallowRef(initialCatalog);
   const agentTeamMarketplace = {
-    list: vi.fn(),
-    listMine: vi.fn(async () => ({
+    list: vi.fn(async () => ({
       items: [summary()],
       page: 1,
       total: 1,
@@ -91,61 +75,38 @@ function harness(initialCatalog = catalog([])) {
     like: vi.fn(),
     install: vi.fn()
   };
-  const marketplace = { session: vi.fn(async () => session), logout: vi.fn() };
-  const api = () =>
-    ({ agentTeamMarketplace, marketplace }) as unknown as TeamPlazaApi;
+  const api = () => ({ agentTeamMarketplace }) as unknown as TeamPlazaApi;
   const onCatalogChange = vi.fn((next: AgentTeamCatalogSnapshot) => {
     currentCatalog.value = next;
   });
   const plaza = useTeamPlaza({
     api,
     catalog: () => currentCatalog.value,
-    initialSession: session,
-    onSessionChange: vi.fn(),
+    account: signedInTestAccount(),
     onCatalogChange
   });
   return { plaza, api, agentTeamMarketplace, onCatalogChange };
 }
 
 describe("agent team plaza", () => {
-  it("switches visibility optimistically and lets the newest request decide", async () => {
-    const { plaza, agentTeamMarketplace } = harness();
-    await plaza.loadMine(1);
-    const item = plaza.mine.items[0]!;
-    const first = deferred<AgentTeamMarketplaceSummary>();
-    const second = deferred<AgentTeamMarketplaceSummary>();
-    agentTeamMarketplace.setEnabled
-      .mockReturnValueOnce(first.promise)
-      .mockReturnValueOnce(second.promise);
-
-    const disabling = plaza.setEnabled(item, false);
-    expect(item.enabled).toBe(false);
-    const enabling = plaza.setEnabled(item, true);
-    expect(item.enabled).toBe(true);
-    second.resolve(summary({ enabled: true }));
-    await enabling;
-    first.resolve(summary({ enabled: false }));
-    await disabling;
-    expect(item.enabled).toBe(true);
-
-    agentTeamMarketplace.setEnabled.mockRejectedValueOnce(new Error("offline"));
-    await plaza.setEnabled(item, false);
-    expect(item.enabled).toBe(true);
-  });
-
   it("restores the like state when the request fails", async () => {
     const { plaza, agentTeamMarketplace } = harness();
-    await plaza.loadMine(1);
-    const item = plaza.mine.items[0]!;
+    await plaza.loadBrowse(1);
+    const item = plaza.browse.items[0]!;
     agentTeamMarketplace.like.mockRejectedValueOnce(new Error("offline"));
-    await plaza.toggleLike(item);
-    expect(item).toMatchObject({ likedByMe: false, likeCount: 1 });
+    plaza.toggleLike(item);
+    expect(item).toMatchObject({ likedByMe: true, likeCount: 2 });
+    await vi.waitFor(() =>
+      expect(item).toMatchObject({ likedByMe: false, likeCount: 1 })
+    );
     agentTeamMarketplace.like.mockResolvedValueOnce({
       liked: true,
       likeCount: 7
     });
-    await plaza.toggleLike(item);
-    expect(item).toMatchObject({ likedByMe: true, likeCount: 7 });
+    plaza.toggleLike(item);
+    await vi.waitFor(() =>
+      expect(item).toMatchObject({ likedByMe: true, likeCount: 7 })
+    );
   });
 
   it("offers install, update and installed states from local plaza origins", async () => {

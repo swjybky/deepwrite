@@ -7,6 +7,8 @@ import {
 } from "@deepwrite/contracts";
 import type { DiskModelSecrets } from "./model-config-persistence";
 import { ModelNotFoundError } from "./model-config-errors";
+import { nativeLocale } from "./native-i18n";
+import { siteAgentMessages } from "../localization/site-agent";
 import {
   synchronizeManagedModel,
   type ModelConfigSnapshot
@@ -28,9 +30,14 @@ function storedKey(model: ModelConfigInput, secrets: DiskModelSecrets): string {
   return decryptModelKey(secrets.encryptedApiKeys[model.id]);
 }
 
+function workRequired(): never {
+  throw new Error(siteAgentMessages[nativeLocale()].work_required);
+}
+
 export function resolveSavedModel(
   state: ModelConfigSnapshot,
-  modelId?: string
+  modelId?: string,
+  purpose?: "session"
 ): AgentProviderRuntimeConfig | undefined {
   const enabledModels = state.settings.models.filter(
     (model) => !isDeepWriteSiteOfficialModel(model) || model.enabled !== false
@@ -44,6 +51,14 @@ export function resolveSavedModel(
   const stored = state.settings.models.find((model) => model.id === id);
   if (!stored) throw new ModelNotFoundError();
   const model = synchronizeManagedModel(stored, state.freeCatalog, true);
+  if (model.executionMode === "official_agent") {
+    if (purpose !== "session" || !isDeepWriteSiteOfficialModel(model))
+      workRequired();
+    if (model.enabled === false || !state.secrets.encryptedApiKeys[model.id])
+      throw new ModelNotFoundError();
+    // Only Main's ticket issuer may use the site key. Never put it in agent.prompt.
+    return AgentProviderRuntimeConfigSchema.parse({ ...model, apiKey: "" });
+  }
   return AgentProviderRuntimeConfigSchema.parse({
     ...model,
     apiKey: storedKey(model, state.secrets)
@@ -54,6 +69,14 @@ export function resolveDraftModel(
   parsedModel: ModelConfigInput,
   state: ModelConfigSnapshot
 ): AgentProviderRuntimeConfig {
+  if (
+    parsedModel.executionMode === "official_agent" ||
+    state.settings.models.some(
+      (model) =>
+        model.id === parsedModel.id && model.executionMode === "official_agent"
+    )
+  )
+    workRequired();
   const model = synchronizeManagedModel(parsedModel, state.freeCatalog, true);
   let apiKey = model.managedBy ? "" : (model.apiKey ?? "");
   if (!apiKey && !model.clearApiKey) apiKey = storedKey(model, state.secrets);

@@ -197,57 +197,64 @@ describe("useAgentConversation official agent queue state machine", () => {
     expect(controller.pendingRemoteStopRunId.value).toBeNull();
   });
 
-  it("clears queue status on cancelled and exposes actionable error CTAs for balance/project limits", async () => {
-    const { controller } = createTestConversation(60_000);
-    controller.draft.value = "继续";
-    await controller.sendMessage({
-      id: "doc-1",
-      title: "正文",
-      path: [],
-      domain: "creation",
-      workspaceType: "short",
-      workspaceId: "work-1",
-      content: ""
-    } as never);
+  it.each([
+    ["insufficient_balance", "transfer"],
+    ["site_insufficient_balance", null],
+    ["all_projects_busy", null],
+    ["project_limit_exceeded", null]
+  ] as const)(
+    "clears the queue and offers USD transfer only for wallet errors (%s)",
+    async (code, action) => {
+      const { controller } = createTestConversation(60_000);
+      controller.draft.value = "继续";
+      await controller.sendMessage({
+        id: "doc-1",
+        title: "正文",
+        path: [],
+        domain: "creation",
+        workspaceType: "short",
+        workspaceId: "work-1",
+        content: ""
+      } as never);
 
-    const sessionId = controller.sessionId.value;
-    const runId = controller.activeRunId.value!;
+      const sessionId = controller.sessionId.value;
+      const runId = controller.activeRunId.value!;
 
-    controller.handleEvent(
-      createEnvelope(
-        "agent.queue_status",
-        {
-          sessionId,
-          runId,
-          status: "queued" as const,
-          hostId: "ah_hk01",
-          hostName: "香港节点 01",
-          position: 1,
-          queueLength: 1,
-          queueTimeoutSeconds: 300,
-          queuedAt: "2026-12-03T12:00:01Z"
-        },
-        { id: "evt-q4" }
-      )
-    );
-    expect(controller.officialAgentQueueStatus.value?.position).toBe(1);
+      controller.handleEvent(
+        createEnvelope(
+          "agent.queue_status",
+          {
+            sessionId,
+            runId,
+            status: "queued" as const,
+            hostId: "ah_hk01",
+            hostName: "香港节点 01",
+            position: 1,
+            queueLength: 1,
+            queueTimeoutSeconds: 300,
+            queuedAt: "2026-12-03T12:00:01Z"
+          },
+          { id: "evt-q4" }
+        )
+      );
+      expect(controller.officialAgentQueueStatus.value?.position).toBe(1);
 
-    // Error insufficient_balance clears queue & sets transfer CTA
-    controller.handleEvent(
-      createEnvelope(
-        "agent.error",
-        {
-          sessionId,
-          runId,
-          code: "official_agent.insufficient_balance",
-          message: "余额不足"
-        },
-        { id: "evt-e1" }
-      )
-    );
-    expect(controller.officialAgentQueueStatus.value).toBeNull();
-    expect(controller.officialAgentErrorAction.value).toBe("transfer");
-  });
+      controller.handleEvent(
+        createEnvelope(
+          "agent.error",
+          {
+            sessionId,
+            runId,
+            code: `official_agent.${code}`,
+            message: "余额不足"
+          },
+          { id: "evt-e1" }
+        )
+      );
+      expect(controller.officialAgentQueueStatus.value).toBeNull();
+      expect(controller.officialAgentErrorAction.value).toBe(action);
+    }
+  );
 
   it("replays remote subagent tool calls, thinking, output, and completion into subagentRuns", async () => {
     const { controller } = createTestConversation(60_000);

@@ -1,0 +1,866 @@
+<!doctype html>
+<html lang="zh-CN" data-platform="darwin">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+  <title>官方小站 · 语音与搜索 | DeepWrite 交互原型</title>
+  <style>
+    :root{color: var(--text-primary, #202226);background: var(--surface-main, #ffffff);font-size: var(--ui-font-size, 14px);font-family: var( --ui-font, Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif );font-synthesis: none;text-rendering: optimizeLegibility;--center-pane-min: 320px;--line: var(--theme-line, #dedfdf);--line-soft: var(--theme-line-soft, #e9e9e7);--text: var(--text-primary, #202226);--text-soft: var(--text-secondary, #60646b);--text-faint: var(--text-tertiary, #8b8f94);--hover: var(--surface-hover, #e9e9e7);--selected: var(--surface-selected, #e3e3e1);--sidebar: var(--sidebar-surface, #f5f5f3);--editor: var(--surface-raised, #fbfbfa);--focus: var(--accent, #5b82b8);--danger: #a94f47;--danger-soft: #f8eae8;--danger-text: #8f3e37;--success: #40845a;--success-soft: color-mix(in srgb, #40845a 13%, transparent);--warning: #c28b35;--warning-soft: color-mix(in srgb, #c28b35 14%, transparent);--neutral-solid: #292c30;--shadow-color: color-mix( in srgb, var(--theme-foreground, #1a1c1f) 18%, transparent );--ui-font-size: 14px;--code-font-size: 13px;--ui-font: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;--editor-font: "Songti SC", "SimSun", "Noto Serif SC", Georgia, serif;--code-font: ui-monospace, "SFMono-Regular", Menlo, Monaco, Consolas, "Liberation Mono", monospace;}
+*{box-sizing: border-box;}
+html, body, #app{width: 100%;height: 100%;margin: 0;overflow: hidden;}
+body{min-width: 1000px;min-height: 680px;background: var(--surface-main, #ffffff);}
+button, input, textarea{color: inherit;font: inherit;}
+button{border: 0;}
+button:focus-visible, input:focus-visible, textarea:focus-visible{outline: 2px solid color-mix(in srgb, var(--focus) 55%, transparent);outline-offset: 1px;}
+button:disabled{cursor: not-allowed;}
+ul, ol, h1, h2, p{margin: 0;padding: 0;}
+ul, ol{list-style: none;}
+::-webkit-scrollbar{width: 8px;height: 8px;}
+::-webkit-scrollbar-thumb{border: 2px solid transparent;border-radius: 8px;background: var(--theme-line);background-clip: padding-box;}
+::-webkit-scrollbar-track{background: transparent;}
+.settings-page{display: grid;grid-template-columns: 256px 1fr;width: 100vw;height: 100%;min-height: 0;background: var(--surface-main);color: var(--text-primary);font-family: var(--ui-font);}
+.settings-sidebar{display: flex;flex-direction: column;gap: 14px;min-height: 0;padding: 18px 14px;overflow-y: auto;border-right: 1px solid var(--theme-line-soft);background: var(--sidebar-surface);}
+.settings-sidebar{padding-top: 40px;-webkit-app-region: drag;}
+html[data-platform="darwin"] .settings-sidebar :is(button, input, a, .settings-search, .settings-nav){-webkit-app-region: no-drag;}
+html[data-translucent-sidebar="true"] .settings-sidebar{backdrop-filter: blur(22px) saturate(1.25);}
+.settings-back, .settings-category{border: 0;background: transparent;color: var(--text-secondary);cursor: pointer;}
+.settings-back{display: flex;align-items: center;gap: 8px;width: fit-content;padding: 5px 8px;border-radius: 7px;font-size: 0.928571rem;font-weight: 560;}
+.settings-back:hover, .settings-category:hover{background: var(--surface-hover);color: var(--text-primary);}
+.settings-back svg{transform: rotate(180deg);}
+.settings-search{display: flex;align-items: center;gap: 8px;padding: 7px 10px;border-radius: 8px;background: var(--surface-muted);color: var(--text-tertiary);}
+.settings-search input{min-width: 0;flex: 1;border: 0;outline: 0;background: transparent;color: var(--text-primary);font-size: 0.928571rem;}
+.settings-search input::placeholder{color: var(--text-tertiary);}
+.settings-nav{display: flex;flex-direction: column;gap: 18px;}
+.settings-section{display: flex;flex-direction: column;gap: 2px;}
+.settings-section-label{padding: 0 8px 6px;color: var(--text-tertiary);font-size: 0.821429rem;font-weight: 620;letter-spacing: 0.03em;}
+.settings-category{display: flex;align-items: center;gap: 10px;width: 100%;min-height: 34px;padding: 6px 8px;border-radius: 7px;font-size: 0.964286rem;font-weight: 540;text-align: left;}
+.settings-category.is-active{background: var(--surface-selected);color: var(--text-primary);}
+.settings-category-spacer{width: 15px;}
+.settings-search-empty{padding: 16px 8px;color: var(--text-tertiary);font-size: 0.928571rem;}
+.settings-content{min-height: 0;overflow-y: auto;padding: 52px clamp(42px, 7vw, 112px) 80px;}
+.settings-content-inner{width: min(100%, 1060px);margin: 0 auto;}
+.settings-title{margin: 0 0 60px;color: var(--text-primary);font-size: 2.57143rem;font-weight: 520;letter-spacing: -0.035em;}
+.custom-models-notice{margin-bottom: 20px;}
+.settings-group{max-width: 760px;}
+.settings-group-title{margin: 0 0 14px;color: var(--text-primary);font-size: 1.07143rem;font-weight: 640;}
+.settings-card{display: flex;flex-direction: column;margin-bottom: 28px;padding: 6px 0;border: 1px solid var(--theme-line-soft);border-radius: 13px;background: var(--surface-raised);}
+.settings-item{display: flex;align-items: center;gap: 16px;padding: 14px 18px;cursor: pointer;}
+.settings-item:not(:last-child){border-bottom: 1px solid var(--theme-line-soft);}
+.settings-item-text{display: flex;min-width: 0;flex: 1;flex-direction: column;gap: 3px;}
+.settings-item-text strong{color: var(--text-primary);font-size: 1rem;font-weight: 590;}
+.settings-item-text small{color: var(--text-secondary);font-size: 0.892857rem;line-height: 1.45;}
+.settings-toggle input{position: relative;width: 42px;height: 24px;margin: 0;appearance: none;border-radius: 12px;background: var(--surface-selected);cursor: pointer;transition: background-color 150ms ease;}
+.settings-toggle input::after{position: absolute;top: 2px;left: 2px;width: 20px;height: 20px;border-radius: 50%;background: var(--surface-main);box-shadow: 0 1px 3px rgb(0 0 0 / 22%);content: "";transition: transform 150ms ease;}
+.settings-toggle input:checked{background: var(--accent);}
+.settings-toggle input:checked::after{transform: translateX(18px);}
+.settings-placeholder{padding: 24px 18px;color: var(--text-secondary);font-size: 0.964286rem;}
+@media (max-width: 1100px){.settings-page{grid-template-columns: 230px 1fr;}
+.settings-content{padding-right: 36px;padding-left: 36px;}
+}
+.site-token-card{overflow: hidden;border: 1px solid var(--theme-line);border-radius: 13px;background: var(--surface-raised);padding: 16px;}
+.site-token-card.is-configured{border-color: color-mix(in srgb, var(--accent) 35%, var(--theme-line));}
+.site-token-status{display: grid;grid-template-columns: 40px minmax(0, 1fr) auto;align-items: center;gap: 12px;}
+.site-token-status > div{display: grid;min-width: 0;gap: 4px;}
+.site-token-status small{overflow: hidden;color: var(--text-tertiary);font-size: 0.785714rem;text-overflow: ellipsis;white-space: nowrap;}
+.site-token-icon{display: grid;place-items: center;border: 1px solid var(--theme-line-soft);border-radius: 10px;background: var(--surface-muted);color: var(--text-secondary);width: 40px;height: 40px;}
+.site-token-badge{padding: 3px 8px;border-radius: 999px;background: var(--accent-soft);color: var(--accent);font-size: 0.714286rem;}
+.site-token-form{display: grid;gap: 12px;margin-top: 16px;padding-top: 16px;border-top: 1px solid var(--theme-line-soft);}
+.site-token-form label{display: grid;gap: 7px;color: var(--text-secondary);font-size: 0.857143rem;}
+.site-token-form textarea{width: 100%;box-sizing: border-box;min-height: 110px;padding: 10px 11px;font: inherit;line-height: 1.6;resize: vertical;border: 1px solid var(--theme-line);border-radius: 9px;outline: 0;background: var(--surface-main);color: var(--text-primary);}
+.site-token-form textarea:focus{border-color: var(--accent);box-shadow: 0 0 0 2px var(--accent-soft);}
+.site-token-actions, .site-token-form-actions{display: flex;justify-content: flex-end;gap: 8px;margin-top: 14px;}
+.site-token-form-actions{margin-top: 0;}
+.site-token-actions button, .site-token-form-actions button{display: inline-flex;align-items: center;justify-content: center;gap: 6px;min-height: 32px;padding: 0 11px;border: 1px solid var(--theme-line);border-radius: 8px;background: var(--surface-raised);color: var(--text-secondary);font: inherit;cursor: pointer;}
+.site-token-actions .is-primary, .site-token-form-actions .is-primary{border-color: color-mix(in srgb, var(--text-primary) 82%, transparent);background: var(--text-primary);color: var(--surface-main);}
+.site-token-actions .is-remove{color: var(--text-secondary);}
+.site-token-actions button:disabled, .site-token-form-actions button:disabled{cursor: default;opacity: 0.55;}
+.site-token-form > small{color: var(--text-tertiary);font-size: 0.857143rem;line-height: 1.6;}
+.site-models-panel{display: grid;gap: 18px;color: var(--text-primary);}
+.site-models-header{display: flex;align-items: flex-start;justify-content: space-between;gap: 20px;}
+.site-models-header h2, .site-model-card h3{margin: 0;font-weight: 650;}
+.site-models-header h2{margin-top: 6px;font-size: 22px;}
+.site-models-header p{max-width: 680px;margin: 8px 0 0;color: var(--text-secondary);font-size: 13px;line-height: 1.65;}
+.site-models-kicker{display: inline-flex;align-items: center;gap: 6px;color: var(--text-tertiary);font-size: 12px;}
+.site-models-header-actions{display: flex;flex: 0 0 auto;flex-wrap: wrap;justify-content: flex-end;gap: 8px;}
+.site-quota-card, .site-model-card{overflow: hidden;border: 1px solid var(--theme-line);border-radius: 13px;background: var(--surface-raised);}
+.site-quota-card{padding: 17px;}
+.site-quota-heading{display: flex;align-items: end;justify-content: space-between;gap: 18px;}
+.site-quota-heading > div{display: grid;gap: 5px;}
+.site-quota-heading > div:last-child{text-align: right;}
+.site-quota-heading span, .site-quota-card > small{color: var(--text-tertiary);font-size: 11px;}
+.site-quota-heading + small{display: block;margin-top: 12px;}
+.site-quota-heading strong{font-size: 17px;font-variant-numeric: tabular-nums;}
+.site-quota-track{height: 7px;margin: 14px 0 10px;overflow: hidden;border-radius: 999px;background: var(--surface-muted);}
+.site-quota-track span{display: block;height: 100%;border-radius: inherit;background: var(--accent);transition: width 0.2s ease;}
+.site-model-details{display: grid;min-width: 0;gap: 4px;}
+.site-model-details small{overflow: hidden;color: var(--text-tertiary);font-size: 11px;text-overflow: ellipsis;white-space: nowrap;}
+.site-model-logo{display: grid;place-items: center;border: 1px solid var(--theme-line-soft);border-radius: 10px;background: var(--surface-muted);color: var(--text-secondary);width: 36px;height: 36px;font-size: 13px;font-weight: 700;}
+.site-model-available{flex-shrink: 0;padding: 3px 8px;border-radius: 999px;background: var(--accent-soft);color: var(--accent);font-size: 10px;}
+.site-model-test, .site-models-refresh, .site-shop-button{display: inline-flex;align-items: center;justify-content: center;gap: 6px;min-height: 32px;padding: 0 11px;border: 1px solid var(--theme-line);border-radius: 8px;background: var(--surface-raised);color: var(--text-secondary);font: inherit;cursor: pointer;}
+.site-shop-button{min-height: 36px;padding: 0 13px;text-decoration: none;}
+.site-shop-button:hover{opacity: 0.9;}
+.site-model-test:disabled, .site-models-refresh:disabled, .site-model-toggle:disabled{cursor: default;opacity: 0.55;}
+.site-models-refresh{flex: 0 0 auto;min-height: 36px;padding: 0 13px;}
+.site-model-card > header{display: flex;align-items: center;justify-content: space-between;gap: 16px;padding: 15px 17px;border-bottom: 1px solid var(--theme-line-soft);}
+.site-model-card > header span{color: var(--text-tertiary);font-size: 11px;}
+.site-model-card h3{font-size: 15px;}
+.site-model-row{display: grid;grid-template-columns: 38px minmax(0, 1fr) auto;align-items: center;gap: 12px;padding: 11px 17px;}
+.site-model-row + .site-model-row{border-top: 1px solid var(--theme-line-soft);}
+.site-model-title-row, .site-model-name{display: flex;align-items: center;min-width: 0;gap: 8px;}
+.site-model-title-row{flex-wrap: wrap;gap: 4px 14px;}
+.site-model-title-row strong, .site-model-description{min-width: 0;overflow: hidden;text-overflow: ellipsis;white-space: nowrap;}
+.site-model-description{flex: 1 1 auto;color: var(--text-secondary);font-size: 0.86rem;line-height: 1.5;}
+.site-model-actions{display: flex;align-items: center;gap: 9px;}
+.site-model-toggle{position: relative;width: 38px;height: 22px;padding: 0;border: 0;border-radius: 999px;background: var(--surface-muted);cursor: pointer;transition: background 0.18s ease;}
+.site-model-toggle span{position: absolute;top: 3px;left: 3px;width: 16px;height: 16px;border-radius: 50%;background: var(--text-tertiary);transition: transform 0.18s ease, background 0.18s ease;}
+.site-model-toggle[aria-checked="true"]{background: var(--accent-soft);}
+.site-model-toggle[aria-checked="true"] span{background: var(--accent);transform: translateX(16px);}
+.site-model-toggle:focus-visible{outline: 0;box-shadow: 0 0 0 3px var(--accent-soft);}
+.site-model-empty{margin: 0;padding: 24px 17px;color: var(--text-tertiary);font-size: 12px;text-align: center;}
+@media (max-width: 720px){.site-models-header{display: grid;}
+.site-models-header-actions{justify-self: start;justify-content: flex-start;}
+.site-quota-heading{display: grid;}
+.site-quota-heading > div:last-child{text-align: left;}
+.site-model-row{grid-template-columns: 38px minmax(0, 1fr);}
+.site-model-actions{grid-column: 2;justify-self: start;}
+}
+.site-quota-footer{display: flex;flex-wrap: wrap;align-items: center;justify-content: space-between;gap: 12px;margin-top: 12px;}
+.site-quota-footer small{color: var(--text-tertiary);line-height: 1.6;}
+.site-official-tabs{display: inline-flex;align-items: center;gap: 6px;padding: 4px;border: 1px solid var(--theme-line);border-radius: 11px;background: var(--surface-raised);justify-self: start;}
+.site-official-tab{display: inline-flex;align-items: center;gap: 8px;min-height: 34px;padding: 6px 14px;border: 1px solid transparent;border-radius: 8px;background: transparent;color: var(--text-secondary);font: inherit;font-size: 13px;font-weight: 550;cursor: pointer;transition: background-color 0.16s ease, color 0.16s ease, border-color 0.16s ease;}
+.site-official-tab:hover{color: var(--text-primary);}
+.site-official-tab.is-active{border-color: color-mix(in srgb, var(--accent) 30%, var(--theme-line));background: var(--surface-main);color: var(--text-primary);}
+.site-official-tab-badge{padding: 1px 7px;border-radius: 999px;background: var(--surface-muted);color: var(--text-tertiary);font-size: 11px;font-weight: 500;font-variant-numeric: tabular-nums;}
+.site-official-tab.is-active .site-official-tab-badge{background: color-mix(in srgb, var(--accent) 14%, transparent);color: var(--accent);}
+.site-official-tab-panel{display: grid;gap: 18px;}
+.site-quota-footer-actions{display: flex;flex-wrap: wrap;gap: 8px;}
+.popup-select{position: relative;display: inline-flex;width: 100%;min-width: 0;vertical-align: middle;}
+.popup-select.is-compact{width: auto;}
+.popup-select-trigger{display: flex;align-items: center;width: 100%;min-width: 0;height: 34px;gap: 7px;padding: 0 10px;border: 1px solid var(--theme-line, #d9d9d6);border-radius: 8px;outline: 0;background: var(--surface-main, #ffffff);color: var(--text-primary, #303338);font-family: var(--ui-font);font-size: 0.785714rem;text-align: left;cursor: pointer;transition: border-color 120ms ease, background-color 120ms ease, box-shadow 120ms ease;}
+.popup-select.is-small .popup-select-trigger{height: 30px;}
+.popup-select.is-large .popup-select-trigger{height: 38px;padding-right: 11px;padding-left: 11px;font-size: 0.857143rem;}
+.popup-select.is-preset .popup-select-trigger{height: 38px;border-radius: 11px;font-size: 1rem;}
+.popup-select.is-compact .popup-select-trigger{width: auto;height: 29px;gap: 5px;padding: 0 7px;border: 0;border-radius: 7px;background: transparent;color: var(--text-secondary, #666a70);font-size: 0.75rem;white-space: nowrap;}
+.popup-select-trigger:hover:not(:disabled), .popup-select.is-open .popup-select-trigger{border-color: color-mix( in srgb, var(--accent, #5b82b8) 55%, var(--theme-line, #d9d9d6) );background: var(--surface-hover, #f0f0ee);}
+.popup-select:not(.is-compact):not(.is-menu).is-open .popup-select-trigger, .popup-select:not(.is-compact):not(.is-menu) .popup-select-trigger:focus-visible{box-shadow: 0 0 0 3px var(--accent-soft, rgb(90 105 120 / 10%));}
+.popup-select.is-compact .popup-select-trigger:focus-visible{outline: 2px solid color-mix(in srgb, var(--accent, #5b82b8) 55%, transparent);outline-offset: 1px;}
+.popup-select-trigger:disabled{cursor: not-allowed;opacity: 0.5;}
+.popup-select-prefix{display: inline-flex;flex: 0 0 auto;align-items: center;gap: 4px;color: currentColor;}
+.popup-select-footer{margin-top: 4px;padding-top: 6px;border-top: 1px solid var(--theme-line-soft, #e8e8e4);}
+.popup-select-label{overflow: hidden;min-width: 0;flex: 1 1 auto;text-overflow: ellipsis;white-space: nowrap;}
+.popup-select-label.is-placeholder{color: var(--text-tertiary, #8b8f94);}
+.popup-select-chevron{flex: 0 0 auto;color: var(--text-tertiary, #8b8f94);transform: rotate(90deg);transition: transform 140ms ease;}
+.popup-select.is-open .popup-select-chevron{transform: rotate(-90deg);}
+.popup-select-menu{position: fixed;z-index: 1000;overflow-x: hidden;overflow-y: auto;padding: 6px;border: 1px solid var(--theme-line, #dededb);border-radius: 13px;background: color-mix( in srgb, var(--surface-raised, #fbfbfa) 96%, transparent );box-shadow: 0 18px 46px color-mix(in srgb, var(--theme-foreground) 16%, transparent), 0 3px 10px color-mix(in srgb, var(--theme-foreground) 10%, transparent);backdrop-filter: blur(18px) saturate(1.15);}
+.popup-select-option{display: grid;grid-template-columns: minmax(0, 1fr) 18px;align-items: center;gap: 10px;width: 100%;min-height: 40px;padding: 8px 10px;border-radius: 8px;outline: 0;background: transparent;color: var(--text-primary, #303338);font-size: 0.928571rem;font-weight: 560;line-height: 1.35;text-align: left;white-space: nowrap;cursor: pointer;}
+.popup-select-option-row{position: relative;display: grid;grid-template-columns: minmax(0, 1fr);align-items: center;}
+.popup-select-option-row.has-action{grid-template-columns: minmax(0, 1fr) 34px;}
+.popup-select-option-action{display: grid;place-items: center;width: 30px;height: 30px;padding: 0;border: 0;border-radius: 8px;background: transparent;color: var(--text-tertiary, #8b8f94);cursor: pointer;}
+.popup-select-option-action:hover:not(:disabled), .popup-select-option-action:focus-visible{outline: 0;background: var(--surface-hover, #ececea);color: var(--text-primary, #17191c);}
+.popup-select-option-action:disabled{cursor: not-allowed;opacity: 0.45;}
+.popup-select-option-copy{display: flex;overflow: hidden;min-width: 0;flex-direction: column;gap: 2px;}
+.popup-select-option-copy > span{overflow: hidden;min-width: 0;text-overflow: ellipsis;}
+.popup-select-option-copy > small{overflow: hidden;color: var(--text-tertiary, #8b8f94);font-size: 0.785714rem;font-weight: 430;text-overflow: ellipsis;}
+.popup-select-option:hover:not(:disabled), .popup-select-option:focus-visible{background: var(--surface-hover, #ececea);color: var(--text-primary, #17191c);}
+.popup-select-option.is-selected{background: var(--surface-selected, #e7e7e4);}
+.popup-select-option:disabled{color: var(--text-tertiary, #8b8f94);cursor: not-allowed;opacity: 0.62;}
+.popup-select-check{color: var(--accent, #5b82b8);}
+.voice-panel-tabs{display: inline-flex;gap: 3px;margin-bottom: 26px;padding: 3px;border: 1px solid var(--theme-line-soft);border-radius: 999px;background: var(--surface-muted);}
+.voice-panel-tab{min-height: 30px;padding: 5px 18px;border: 0;border-radius: 999px;background: transparent;color: var(--text-secondary);font: inherit;font-size: 0.928571rem;font-weight: 560;cursor: pointer;transition: background-color 170ms ease, color 170ms ease, box-shadow 170ms ease;}
+.voice-panel-tab:hover:not(.is-active){background: color-mix(in srgb, var(--surface-main) 55%, transparent);color: var(--text-primary);}
+.voice-panel-tab.is-active{background: var(--surface-main);color: var(--text-primary);box-shadow: 0 1px 3px rgb(0 0 0 / 0.12);}
+.voice-panel-tab:focus-visible{outline: 2px solid var(--accent);outline-offset: 2px;}
+@media (prefers-reduced-motion: reduce){.voice-panel-tab{transition: none;}
+}
+.settings-select-item{flex-wrap: wrap;}
+.settings-select-item .settings-item-text{min-width: min(240px, 100%);}
+.general-select-control{width: 210px;min-width: 160px;max-width: 210px;flex: 0 1 210px;}
+.voice-model-actions{display: flex;flex-wrap: wrap;gap: 8px;}
+.voice-profile-fieldset{min-width: 0;margin: 0;padding: 0;border: 0;border-bottom: 1px solid var(--theme-line-soft);}
+.voice-input{box-sizing: border-box;width: 280px;min-width: 160px;max-width: 100%;flex: 0 1 280px;min-height: 38px;padding: 9px 11px;border: 1px solid var(--theme-line);border-radius: 8px;outline: none;background: var(--surface-main);color: var(--text-primary);font: inherit;font-size: 0.928571rem;}
+.voice-input:focus, .voice-test-result textarea:focus-visible{border-color: var(--accent);box-shadow: 0 0 0 2px var(--accent-soft);}
+.voice-input::placeholder, .voice-test-result textarea::placeholder{color: var(--text-tertiary);}
+.voice-button, .voice-text-button{display: inline-flex;align-items: center;justify-content: center;flex-shrink: 0;gap: 7px;padding: 8px 12px;border: 1px solid var(--theme-line);border-radius: 8px;background: var(--surface-main);color: var(--text-primary);font: inherit;font-size: 0.928571rem;cursor: pointer;}
+.voice-text-button{padding: 2px 0;border: 0;background: transparent;color: var(--text-secondary);font-size: 0.857143rem;}
+.voice-button:hover:not(:disabled){background: var(--surface-hover);}
+.voice-text-button:hover:not(:disabled){color: var(--text-primary);}
+.voice-button.is-primary{border-color: var(--neutral-solid);background: var(--neutral-solid);color: var(--surface-main);}
+.voice-button.is-primary:hover:not(:disabled){background: color-mix(in srgb, var(--neutral-solid) 88%, #fff);}
+.voice-button:focus-visible, .voice-text-button:focus-visible{outline: 2px solid var(--accent);outline-offset: 3px;}
+.settings-group button:disabled, .settings-group input:disabled{cursor: default;opacity: 0.55;}
+.voice-test-result{padding: 14px 18px;}
+.voice-test-result textarea{box-sizing: border-box;display: block;width: 100%;min-height: 100px;padding: 10px 12px;resize: vertical;border: 1px solid var(--theme-line);border-radius: 8px;outline: none;background: var(--surface-main);color: var(--text-primary);font: inherit;line-height: 1.6;}
+.voice-usage-value{flex-shrink: 0;color: var(--text-secondary);font-size: 0.928571rem;}
+.voice-table-wrap{display: block;padding: 0;overflow-x: auto;}
+.voice-usage-table{width: 100%;border-collapse: collapse;font-size: 0.857143rem;text-align: left;}
+.voice-usage-table caption{padding: 16px;color: var(--text-primary);font-weight: 600;text-align: left;}
+.voice-usage-table th, .voice-usage-table td{padding: 12px 16px;border-top: 1px solid var(--theme-line-soft);line-height: 1.6;}
+.voice-usage-table th{background: var(--surface-muted);color: var(--text-secondary);font-weight: 500;white-space: nowrap;}
+.voice-usage-table td{overflow-wrap: anywhere;}
+.voice-usage-table small{display: block;color: var(--text-tertiary);}
+.voice-empty{padding: 24px 16px;color: var(--text-tertiary);font-size: 0.928571rem;text-align: center;}
+.web-search-intro{max-width: 760px;margin: -4px 0 22px;color: var(--text-secondary);font-size: 0.928571rem;line-height: 1.6;}
+.web-search-row{flex-wrap: wrap;cursor: default;}
+.web-search-panel.is-pending .settings-card{visibility: hidden;}
+.web-search-row .settings-item-text{min-width: min(240px, 100%);}
+.web-search-key-row{align-items: stretch;flex-direction: column;gap: 10px;cursor: default;}
+.web-search-key-heading{display: flex;align-items: center;justify-content: space-between;gap: 16px;}
+.web-search-key-input{width: 100%;min-width: 0;flex: none;}
+.web-search-key-source{color: var(--text-secondary);font-size: 0.892857rem;line-height: 1.5;overflow-wrap: anywhere;}
+.web-search-key-actions{display: flex;flex-wrap: wrap;justify-content: flex-end;gap: 8px;margin-top: 4px;}
+.web-search-number{width: 88px;min-width: 88px;flex: 0 0 88px;text-align: right;}
+.web-search-panel .settings-card:last-of-type{margin-bottom: 0;}
+.tts-local-card{display: flex;flex-direction: column;gap: 12px;padding: 18px;border: 1px solid var(--theme-line-soft);border-radius: 13px;background: var(--surface-raised);}
+.tts-local-header{display: flex;align-items: flex-start;justify-content: space-between;gap: 16px;}
+.tts-local-heading{display: flex;min-width: 0;flex-direction: column;gap: 3px;}
+.tts-local-heading strong{color: var(--text-primary);font-size: 1rem;font-weight: 590;}
+.tts-local-heading small{color: var(--text-secondary);font-size: 0.892857rem;line-height: 1.45;}
+.tts-local-description{margin: 0;color: var(--text-tertiary);font-size: 0.892857rem;line-height: 1.55;}
+.tts-local-status{display: inline-flex;align-items: center;flex-shrink: 0;gap: 6px;min-height: 24px;padding: 3px 10px;border-radius: 999px;font-size: 0.821429rem;font-weight: 560;white-space: nowrap;}
+.tts-local-status::before{width: 6px;height: 6px;border-radius: 50%;background: currentColor;content: "";}
+.tts-local-status.is-not-installed{background: var(--surface-muted);color: var(--text-tertiary);}
+.tts-local-fields{overflow: hidden;border: 1px solid var(--theme-line-soft);border-radius: 10px;background: var(--surface-main);}
+.tts-local-fields > .settings-item{padding: 11px 14px;}
+.tts-local-actions{display: flex;flex-wrap: wrap;align-items: center;gap: 8px;}
+.tts-test-card{display: flex;flex-direction: column;gap: 11px;padding: 16px 18px;}
+.tts-test-header{display: flex;align-items: center;justify-content: space-between;gap: 16px;}
+.tts-test-card textarea{box-sizing: border-box;display: block;width: 100%;min-height: 96px;padding: 10px 12px;resize: vertical;border: 1px solid var(--theme-line);border-radius: 8px;outline: none;background: var(--surface-main);color: var(--text-primary);font: inherit;line-height: 1.65;}
+.tts-test-card textarea:focus-visible{border-color: var(--accent);box-shadow: 0 0 0 2px var(--accent-soft);}
+.tts-test-card textarea::placeholder{color: var(--text-tertiary);}
+.agent-team-switch{position: relative;flex: none;width: 36px;height: 20px;margin: 0;appearance: none;border-radius: 999px;background: var(--surface-selected);box-shadow: inset 0 0 0 1px var(--theme-line);cursor: pointer;transition: background-color 150ms ease;}
+.agent-team-switch::after{position: absolute;top: 3px;left: 3px;width: 14px;height: 14px;border-radius: 50%;background: var(--surface-main);box-shadow: 0 1px 3px rgb(0 0 0 / 0.22);content: "";transition: transform 150ms ease;}
+.agent-team-switch:checked{background: var(--accent);box-shadow: none;}
+.agent-team-switch:checked::after{transform: translateX(16px);}
+.agent-team-switch:disabled{cursor: not-allowed;opacity: 0.5;}
+.agent-team-switch:focus-visible{outline: 2px solid color-mix(in srgb, var(--accent) 45%, transparent);outline-offset: 2px;}
+.ui-confirm-backdrop{position: fixed;inset: 0;z-index: 2500;display: grid;place-items: center;padding: 24px;background: color-mix(in srgb, var(--text-primary) 24%, transparent);}
+.ui-confirm-dialog{width: min(460px, 100%);max-height: calc(100vh - 48px);overflow: auto;padding: 24px;border: 1px solid var(--theme-line);border-radius: 16px;color: var(--text-primary);background: var(--surface-raised);font-family: var(--ui-font);}
+.ui-confirm-dialog p{margin: 0 0 24px;line-height: 1.6;white-space: pre-line;overflow-wrap: anywhere;}
+.ui-confirm-dialog footer{display: flex;justify-content: flex-end;gap: 10px;}
+.ui-confirm-dialog button{min-width: 86px;min-height: 36px;padding: 7px 14px;border: 1px solid var(--theme-line);border-radius: 9px;background: var(--surface-main);color: var(--text-primary);font: inherit;cursor: pointer;}
+.ui-confirm-dialog button:hover{background: var(--surface-hover);}
+.ui-confirm-dialog button.is-danger{background: var(--danger);border-color: var(--danger);color: #fff;}
+.ui-confirm-dialog button.is-danger:hover{background: color-mix(in srgb, var(--danger) 86%, var(--text-primary));}
+.ui-confirm-dialog button:focus-visible{outline: 2px solid var(--accent);outline-offset: 3px;}
+    @scope (#app, #layer) {
+      .admin-shell, .admin-overlay{--paper: #f5f5f5;--paper-deep: #ececec;--surface: #ffffff;--surface-raised: #fbfbfb;--ink: #1a1c1f;--ink-soft: #666769;--ink-faint: #8d8e8f;--sidebar: #f5f5f5;--sidebar-soft: #ececec;--line: #dfdfe0;--line-strong: #c9cbd0;--accent: #339cff;--accent-strong: #247dd0;--accent-soft: #e7f3ff;--coral: var(--accent);--coral-deep: var(--accent-strong);--coral-soft: var(--accent-soft);--green: #40845a;--green-soft: #edf6f0;--amber: #9c702a;--amber-soft: #fff7e8;--red: #a94f47;--red-soft: #f8eae8;--shadow: 0 8px 28px rgb(26 28 31 / 0.05);}
+.eyebrow{display: block;margin-bottom: 8px;color: var(--coral-deep);font-size: 11px;font-weight: 760;letter-spacing: 0.14em;line-height: 1.2;text-transform: uppercase;}
+.login-brand, .sidebar-brand{display: flex;align-items: center;gap: 12px;}
+.brand-seal{display: grid;width: 38px;height: 38px;place-items: center;border-radius: 10px;color: white;background: var(--coral);box-shadow: 0 5px 16px rgb(51 156 255 / 0.25);font-family: inherit;font-size: 20px;font-weight: 700;}
+.login-brand div, .sidebar-brand div{display: flex;flex-direction: column;gap: 2px;}
+.login-brand strong, .sidebar-brand strong{font-size: 15px;letter-spacing: 0.01em;}
+.login-brand small, .sidebar-brand small{color: rgb(247 241 231 / 0.58);font-size: 10px;letter-spacing: 0.11em;}
+.form-field{display: flex;min-width: 0;flex-direction: column;gap: 8px;}
+.login-field > span, .form-field > span{font-size: 12px;font-weight: 700;}
+.login-field input, .form-field input, .form-field select, .form-field textarea, .compact-select select{width: 100%;border: 1px solid var(--line);border-radius: 10px;background: var(--surface-raised);transition: border-color 160ms ease, box-shadow 160ms ease;}
+.login-field input, .form-field input, .form-field select, .compact-select select{height: 44px;padding: 0 13px;}
+.form-field textarea{min-height: 90px;resize: vertical;padding: 12px 13px;line-height: 1.55;}
+.form-field input[type="file"]{height: auto;padding: 10px;}
+.login-field input:focus, .form-field input:focus, .form-field select:focus, .form-field textarea:focus{border-color: var(--coral);box-shadow: 0 0 0 4px rgb(51 156 255 / 0.08);outline: none;}
+.form-field small{color: var(--ink-faint);font-size: 10px;line-height: 1.5;}
+.button{display: inline-flex;min-height: 42px;align-items: center;justify-content: center;gap: 7px;padding: 0 17px;border: 1px solid transparent;border-radius: 10px;font-size: 12px;font-weight: 720;line-height: 1;transition: transform 150ms ease, border-color 150ms ease, background 150ms ease;}
+.button:not(:disabled):active{transform: translateY(1px);}
+.button-primary{color: white;background: var(--coral);box-shadow: 0 8px 20px rgb(51 156 255 / 0.18);}
+.button-primary:hover:not(:disabled){background: var(--coral-deep);}
+.button-secondary{border-color: var(--line-strong);background: var(--surface-raised);}
+.button-secondary:hover:not(:disabled){border-color: var(--coral);color: var(--coral-deep);}
+.button-ghost{min-height: auto;padding: 5px 2px;color: var(--coral-deep);background: transparent;box-shadow: none;}
+.button-danger{color: white;background: var(--red);}
+.button-small{min-height: 32px;padding: 0 11px;border-radius: 10px;font-size: 11px;}
+.admin-shell{display: grid;grid-template-columns: 238px minmax(0, 1fr);height: 100dvh;overflow: hidden;background: var(--paper);}
+.sidebar{position: relative;z-index: 30;display: flex;min-height: 0;flex-direction: column;padding: 25px 18px 18px;color: #1a1c1f;background: radial-gradient(circle at 14% 3%, rgb(51 156 255 / 0.12), transparent 25%), var(--sidebar);}
+.sidebar-brand{padding: 0 8px 26px;}
+.sidebar-nav{display: flex;min-height: 0;flex: 1;flex-direction: column;gap: 22px;overflow-y: auto;padding: 4px 0 18px;}
+.sidebar-nav section{display: flex;flex-direction: column;gap: 4px;}
+.sidebar-nav h2{margin: 0 10px 7px;color: rgb(26 28 31 / 0.4);font-size: 9px;font-weight: 720;letter-spacing: 0.15em;}
+.sidebar-nav button{display: flex;width: 100%;height: 39px;align-items: center;gap: 11px;padding: 0 10px;border: 1px solid transparent;border-radius: 10px;color: rgb(26 28 31 / 0.66);background: transparent;font-size: 12px;text-align: left;}
+.sidebar-nav button > span{display: grid;width: 23px;height: 23px;place-items: center;border: 1px solid rgb(255 255 255 / 0.08);border-radius: 10px;color: rgb(26 28 31 / 0.58);background: rgb(255 255 255 / 0.035);font-size: 10px;}
+.sidebar-nav button:hover, .sidebar-nav button.active{color: white;background: var(--sidebar-soft);}
+.sidebar-nav button.active{border-color: rgb(51 156 255 / 0.28);box-shadow: inset 3px 0 var(--coral);}
+.sidebar-nav button.active > span{border-color: rgb(51 156 255 / 0.42);color: #247dd0;background: rgb(51 156 255 / 0.12);}
+.sidebar-footer{display: flex;align-items: center;justify-content: space-between;gap: 8px;padding: 15px 8px 0;border-top: 1px solid rgb(255 255 255 / 0.08);}
+.api-location{display: flex;min-width: 0;align-items: center;gap: 8px;}
+.api-location div{display: flex;min-width: 0;flex-direction: column;gap: 2px;}
+.api-location strong{font-size: 10px;}
+.api-location small{color: rgb(26 28 31 / 0.4);font-family: var(--font-geist-mono), monospace;font-size: 9px;}
+.api-pulse{width: 7px;height: 7px;border-radius: 50%;background: #78c49e;box-shadow: 0 0 0 4px rgb(120 196 158 / 0.1);}
+.sidebar-footer > button{padding: 5px;border: 0;color: rgb(26 28 31 / 0.45);background: transparent;font-size: 10px;}
+.sidebar-footer > button:hover{color: white;}
+.main-column{display: flex;min-width: 0;min-height: 0;flex-direction: column;}
+.topbar{position: relative;z-index: 20;display: flex;min-height: 64px;align-items: center;justify-content: space-between;padding: 0 32px;border-bottom: 1px solid var(--line);background: rgb(255 255 255 / 0.84);backdrop-filter: blur(14px);}
+.topbar-left, .topbar-right{display: flex;align-items: center;gap: 12px;}
+.topbar-left > div{display: flex;align-items: baseline;gap: 9px;}
+.topbar-left span{color: var(--ink-faint);font-size: 10px;}
+.topbar-left strong{font-size: 12px;}
+.menu-button{display: none;width: 36px;height: 36px;border: 1px solid var(--line);border-radius: 8px;background: var(--surface);}
+.admin-avatar{display: grid;width: 31px;height: 31px;place-items: center;border-radius: 50%;color: #ffffff;background: var(--ink);font-size: 11px;}
+.content-area{min-height: 0;flex: 1;overflow-y: auto;padding: 30px clamp(24px, 3.2vw, 48px) 60px;}
+.content-area > *{width: min(1420px, 100%);margin-right: auto;margin-left: auto;}
+.page-heading{display: flex;align-items: flex-end;justify-content: space-between;gap: 24px;margin-bottom: 24px;}
+.page-heading > div:first-child{max-width: 780px;}
+.page-heading h1{margin: 0;font-family: inherit;font-size: clamp(28px, 3vw, 42px);font-weight: 590;letter-spacing: -0.035em;line-height: 1.08;}
+.page-heading p{margin: 10px 0 0;color: var(--ink-soft);font-size: 12px;line-height: 1.7;}
+.page-actions{display: flex;flex: 0 0 auto;align-items: center;gap: 9px;}
+.panel, .metric-card, .table-frame, .empty-state, .state-panel, .library-card, .group-card{border: 1px solid var(--line);background: var(--surface);box-shadow: 0 1px 1px rgb(64 48 33 / 0.02);}
+.panel{border-radius: 10px;padding: 22px;}
+.panel-heading{display: flex;align-items: flex-start;justify-content: space-between;gap: 18px;margin-bottom: 17px;}
+.panel-heading h2, .quick-panel h2, .library-card h2, .group-card h2{margin: 0;font-family: inherit;font-size: 19px;font-weight: 620;letter-spacing: -0.02em;}
+.toolbar, .plaza-toolbar{display: flex;min-height: 54px;align-items: center;justify-content: space-between;gap: 16px;margin-bottom: 14px;padding: 8px 10px;border: 1px solid var(--line);border-radius: 10px;background: rgb(255 255 255 / 0.64);}
+.toolbar-count, .muted-text{color: var(--ink-faint);font-size: 10px;}
+.table-frame{overflow-x: auto;border-radius: 10px;}
+table{width: 100%;border-collapse: collapse;font-size: 11px;}
+th, td{padding: 13px 14px;border-bottom: 1px solid #eeeeee;text-align: left;vertical-align: middle;}
+th{color: var(--ink-faint);background: #fbfbfb;font-size: 9px;font-weight: 750;letter-spacing: 0.07em;white-space: nowrap;}
+tbody tr:last-child td{border-bottom: 0;}
+tbody tr:hover{background: rgb(245 245 245 / 0.8);}
+td strong, td small, td > span{display: block;}
+td strong{max-width: 260px;overflow: hidden;margin-bottom: 4px;text-overflow: ellipsis;white-space: nowrap;}
+td small{color: var(--ink-faint);font-size: 9px;line-height: 1.5;}
+.mono-text, code{font-family: var(--font-geist-mono), "SFMono-Regular", Consolas, monospace;}
+.cell-actions{text-align: right;}
+.cell-actions .button{display: inline-flex;}
+.price-cell{color: var(--ink);font-weight: 650;white-space: nowrap;}
+.price-cell small{margin-top: 3px;font-weight: 400;}
+.soft-tag{display: inline-flex;width: fit-content;margin-bottom: 4px;padding: 4px 7px;border: 1px solid #dfdfe0;border-radius: 5px;color: #666769;background: #f5f5f5;font-size: 9px;}
+.status-badge{display: inline-flex;width: fit-content;align-items: center;gap: 6px;padding: 5px 8px;border-radius: 999px;font-size: 9px;font-weight: 680;white-space: nowrap;}
+.model-enable-control{display: inline-flex;align-items: center;gap: 8px;white-space: nowrap;}
+.model-enable-switch{display: inline-flex;flex-shrink: 0;align-items: center;width: 32px;height: 20px;padding: 3px;border: 0;border-radius: 999px;background: var(--ink-faint);cursor: pointer;}
+.model-enable-switch[aria-checked="true"]{background: var(--green);}
+.model-enable-switch > span{width: 14px;height: 14px;border-radius: 50%;background: white;}
+.model-enable-switch[aria-checked="true"] > span{transform: translateX(12px);}
+.model-enable-switch:focus-visible{outline: 2px solid var(--green);outline-offset: 3px;}
+.model-enable-switch:disabled{opacity: .55;cursor: not-allowed;}
+.status-dot{width: 5px;height: 5px;border-radius: 50%;background: currentColor;}
+.status-positive{color: var(--green);background: var(--green-soft);}
+.status-negative{color: var(--red);background: var(--red-soft);}
+.status-pending{color: var(--amber);background: var(--amber-soft);}
+.status-neutral{color: var(--ink-soft);background: #f0f0f0;}
+.segmented-control{display: flex;align-items: center;gap: 3px;overflow-x: auto;padding: 3px;border: 1px solid var(--line);border-radius: 8px;background: #dfdfe0;}
+.segmented-control button{height: 28px;padding: 0 10px;border: 0;border-radius: 6px;color: var(--ink-soft);background: transparent;font-size: 9px;white-space: nowrap;}
+.segmented-control button.active{color: var(--ink);background: var(--surface-raised);box-shadow: 0 2px 8px rgb(70 51 34 / 0.08);}
+.modal-backdrop{position: fixed;inset: 0;z-index: 100;display: grid;place-items: center;overflow-y: auto;padding: 24px;background: rgb(32 29 25 / 0.58);backdrop-filter: blur(5px);}
+.modal-card{width: min(520px, 100%);max-height: calc(100dvh - 48px);overflow-y: auto;border: 1px solid #dfdfe0;border-radius: 10px;background: var(--surface);box-shadow: 0 30px 80px rgb(32 25 19 / 0.25);}
+.modal-wide{width: min(760px, 100%);}
+.modal-header{position: sticky;top: 0;z-index: 2;display: flex;align-items: flex-start;justify-content: space-between;gap: 18px;padding: 21px 22px 16px;border-bottom: 1px solid var(--line);background: rgb(255 255 255 / 0.94);backdrop-filter: blur(10px);}
+.modal-header h2{margin: 0;font-family: inherit;font-size: 22px;font-weight: 620;}
+.icon-button{display: grid;width: 31px;height: 31px;place-items: center;border: 1px solid var(--line);border-radius: 8px;background: white;font-size: 18px;}
+.modal-form{display: flex;flex-direction: column;gap: 17px;padding: 21px 22px 23px;}
+.form-grid{display: grid;grid-template-columns: repeat(2, minmax(0, 1fr));gap: 15px;}
+.check-row{display: flex;flex-wrap: wrap;align-items: center;gap: 15px;padding: 11px 13px;border: 1px solid var(--line);border-radius: 9px;background: #fbfbfb;}
+.check-row label{display: flex;align-items: center;gap: 7px;font-size: 10px;}
+.check-row input, .member-picker input{accent-color: var(--coral);}
+.modal-actions{display: flex;align-items: center;justify-content: flex-end;gap: 9px;padding-top: 3px;}
+.sidebar{background: var(--sidebar);border-right: 1px solid var(--line);}
+.sidebar-brand{padding-bottom: 26px;}
+.brand-seal{border-radius: 10px;color: var(--accent-strong);background: var(--accent-soft);box-shadow: none;font-family: inherit;font-size: 13px;letter-spacing: -0.5px;}
+.sidebar-brand small, .login-brand small{color: var(--ink-faint);}
+.sidebar-nav h2{color: var(--ink-faint);font-size: 10px;letter-spacing: .06em;}
+.sidebar-nav button{height: 42px;color: var(--ink-soft);font-size: 13px;transition: background 140ms ease, color 140ms ease;}
+.sidebar-nav button > span{border: 0;background: transparent;color: inherit;}
+.sidebar-nav button:hover{color: var(--ink);background: var(--sidebar-soft);}
+.sidebar-nav button.active{color: var(--accent-strong);border-color: transparent;background: var(--accent-soft);box-shadow: none;font-weight: 650;}
+.sidebar-nav button.active > span{border: 0;color: inherit;background: transparent;}
+.sidebar-footer{border-color: var(--line);}
+.sidebar-footer > button{color: var(--ink-soft);}
+.sidebar-footer > button:hover{color: var(--accent-strong);}
+.topbar{min-height: 64px;background: var(--surface);backdrop-filter: none;padding-inline: 32px;}
+.content-area{background: var(--surface);padding-top: 30px;scrollbar-gutter: stable;overflow-anchor: none;}
+.console-page{min-height: 100%;}
+.page-heading{align-items: center;padding-bottom: 22px;margin-bottom: 22px;border-bottom: 1px solid var(--line);}
+.page-heading h1{font-family: inherit;font-size: clamp(25px, 2.4vw, 32px);font-weight: 650;line-height: 1.25;}
+.page-heading p{max-width: 720px;color: var(--ink-soft);font-size: 13px;}
+.eyebrow{color: var(--ink-faint);font-size: 10px;letter-spacing: .1em;font-weight: 600;}
+.button{border-radius: 8px;font-size: 13px;font-weight: 550;box-shadow: none;transition: color 140ms ease, background 140ms ease, border-color 140ms ease;}
+.button-primary{background: var(--accent-strong);box-shadow: none;}
+.button-primary:hover:not(:disabled){background: #1b6fbe;}
+.button-small{border-radius: 7px;font-size: 12px;}
+.button-secondary{border-color: var(--line);background: var(--surface);}
+.button-secondary:hover:not(:disabled){color: var(--ink);border-color: var(--line-strong);background: var(--paper);}
+.button-ghost{color: var(--accent-strong);}
+.button-danger{color: var(--red);background: var(--red-soft);}
+.login-field input, .form-field input, .form-field select, .form-field textarea, .compact-select select{border-radius: 8px;}
+.panel, .metric-card, .table-frame, .library-card, .group-card, .state-panel{border-radius: 12px;box-shadow: none;}
+.panel-heading h2, .quick-panel h2, .library-card h2, .group-card h2, .modal-header h2{font-family: inherit;font-weight: 600;}
+.toolbar, .plaza-toolbar{border-radius: 10px;background: var(--surface-raised);}
+.table-frame{background: var(--surface);}
+.modal-backdrop{background: rgb(26 28 31 / .34);backdrop-filter: blur(3px);}
+.modal-card{border-color: var(--line);border-radius: 14px;box-shadow: 0 20px 70px rgb(26 28 31 / .14);}
+.modal-header{background: var(--surface);}
+    }
+    [hidden]{display:none!important}
+    .settings-page{grid-template-columns:256px minmax(0,1fr)}
+    .settings-content-inner,.site-models-panel,.site-official-tab-panel,.site-model-card,.settings-content{min-width:0}
+    .site-official-tabs{max-width:100%;flex-wrap:wrap}
+    .site-token-status small{white-space:normal}
+    .site-model-test:hover:not(:disabled),.site-models-refresh:hover,.site-token-actions button:not(.is-primary):hover{background:var(--surface-hover)}
+    .site-model-test{min-width:78px;font-size:13px}
+    .site-model-details small{white-space:normal;line-height:1.45}
+    .tool-price,.key-usage{font-size:13px;font-variant-numeric:tabular-nums}
+    .tool-price{font-weight:560;color:var(--text-secondary)}
+    .tool-row{padding-block:14px}
+    .tool-row .site-model-logo{background:var(--surface-main)}
+    .tool-row .site-model-available{color:color-mix(in srgb,var(--accent) 68%,var(--text-primary))}
+    .tool-row .inactive{color:var(--text-secondary);background:var(--surface-muted)}
+    .key-usage{display:grid;grid-template-columns: minmax(92px,1fr) minmax(100px,1fr) minmax(140px,1.6fr) 100px;align-items:center;gap:10px;padding:12px 17px}
+    .key-usage + .key-usage{border-top:1px solid var(--theme-line-soft)}
+    .key-usage>span{color:var(--text-secondary);font-size:12px}
+    .key-usage>strong{text-align:right;font-weight:590}
+    .site-model-card .key-usage>time{font-size:12px;color:var(--text-tertiary)}
+    .site-model-card>header span{font-size:12px;color:var(--text-secondary)}
+    .settings-item{cursor:default}
+    .site-model-title-row strong{font-weight:630}
+    .site-model-details small{font-size:12px;color:var(--text-secondary)}
+    .site-token-form select{font:inherit;color:var(--text-primary);padding:10px;border:1px solid var(--theme-line);border-radius:8px;background:var(--surface-main)}
+    .settings-sidebar button[inert],button[inert]{cursor:default}
+    .site-models-refresh:active,.site-model-test:active,.voice-button:active{transform:translateY(1px)}
+    .admin-shell,.admin-overlay{--font-geist-mono:ui-monospace;font:14px/1.5 'PingFang SC','Microsoft YaHei',Arial,sans-serif;color:var(--ink);color-scheme:light}
+    .admin-shell button,.admin-overlay button{cursor:pointer}
+    .admin-shell button[inert]{cursor:default}
+    .admin-shell td{font-size:13px;padding:18px 15px}
+    .admin-shell th,.admin-shell td small,.admin-shell .toolbar-count,.admin-shell .status-badge,.admin-shell .sidebar-brand small{font-size:11px}
+    .admin-shell td small{margin-top:4px}
+    .admin-shell td b{font-weight:600}
+    .admin-shell .segmented-control button{font-size:12px}
+    .admin-shell .segmented-control{background:var(--paper)}
+    .admin-shell .segmented-control button.active{background:var(--surface)}
+    .admin-shell .toolbar,.admin-shell .page-heading{flex-wrap:wrap}
+    .admin-shell .page-heading h1{color:var(--ink)}
+    .admin-shell .sidebar-nav button,.admin-shell .sidebar-nav h2{flex-shrink:0}
+    .admin-shell .mono-text{font-family:var(--font-geist-mono),monospace}
+    .tts-local-status.is-installed{color:var(--accent);background:var(--accent-soft)}
+    .admin-overlay select{font:inherit;color:inherit}
+    .admin-overlay .form-field small,.admin-overlay .check-row label{font-size:12px}
+    .admin-overlay .modal-form .check-row{gap:14px}
+    .admin-shell .check-row{flex-wrap:wrap}
+    .admin-shell .fee{font-variant-numeric:tabular-nums;white-space:nowrap}
+    .admin-shell .model-enable-control{padding:4px 0}
+    .admin-shell .status-badge{display:inline-flex}
+    .admin-overlay .icon-button{color:var(--ink-soft)}
+    @media(max-width:1100px){.settings-page{grid-template-columns:230px minmax(0,1fr)}}
+    @media(max-width:999px){
+      body{min-width:0;min-height:0}
+      .settings-page{grid-template-columns:184px minmax(0,1fr)}
+      .settings-content{padding:28px 24px 60px}
+      .settings-title{margin-bottom:28px;font-size:28px}
+      .settings-sidebar{padding:24px 10px}
+      .site-models-header{flex-wrap:wrap;gap:10px}
+      .key-usage{grid-template-columns:1fr 1fr}
+      .key-usage>span{grid-row:2}.key-usage>strong{grid-area:2/2}.key-usage>time{grid-area:1/2;text-align:right}
+      #app .admin-shell{grid-template-columns:180px minmax(0,1fr)}
+      .admin-shell .content-area{padding-inline:18px}
+    }
+    @media(max-width:760px){
+      .settings-page,#app .admin-shell{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
+      .settings-sidebar,.admin-shell .sidebar{padding:8px 10px;border-bottom:1px solid var(--theme-line-soft)}
+      .settings-back,.settings-search,.settings-section-label,.settings-category[inert],.admin-shell .sidebar-brand,.admin-shell .sidebar-footer,.admin-shell .sidebar-nav h2,.admin-shell .sidebar-nav button[inert],.admin-shell .sidebar-nav button>span,.admin-shell .topbar{display:none}
+      .settings-nav,.admin-shell .sidebar-nav{flex-direction:row;gap:2px;overflow:auto;white-space:nowrap;padding:0}
+      .settings-section,.admin-shell .sidebar-nav section{display:contents}
+      .settings-category,.admin-shell .sidebar-nav button{width:auto;gap:5px;font-size:12px}
+      .settings-content{padding:22px 14px 48px}
+      .site-models-header p,.site-models-kicker,.site-models-header h2,.site-official-tab-badge,.site-token-badge{display:none}
+      .site-models-header{display:block}.site-models-header-actions{justify-content:flex-start}
+      .site-model-row{grid-template-columns:36px minmax(0,1fr) auto;gap:8px;padding:12px}
+      .site-model-name{flex-wrap:wrap}.site-model-actions{grid-column:auto}.site-model-test{min-width:0;padding-inline:8px}
+      .site-official-tab{padding:6px;font-size:12px}.site-official-tabs{gap:2px}
+      .site-token-status{grid-template-columns:40px 1fr}.settings-title{margin-bottom:20px}
+      .settings-item{flex-wrap:wrap}.settings-item-text{min-width:145px}
+      .settings-group .general-select-control{max-width:100%;flex-basis:100%}
+      .tts-test-header{flex-wrap:wrap}.admin-overlay .form-grid{grid-template-columns:1fr}
+      .admin-shell .table-frame table{min-width:640px}.admin-shell .content-area{padding:20px 12px}
+      #app .admin-shell .sidebar-nav button{height:34px;font-size:12px;padding-inline:6px}
+    }
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+  <div id="layer"></div>
+  <script>
+    'use strict';
+    // 本原型的示例凭据仅为内存索引，所有测试都只演算账单。
+    const icons = {
+  "dashboard": "<path d=\"M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z\"/>",
+  "sources": "<path d=\"M8 12h8 M9 5H6a4 4 0 0 0-4 4v6a4 4 0 0 0 4 4h3 M15 5h3a4 4 0 0 1 4 4v6a4 4 0 0 1-4 4h-3\"/>",
+  "models": "<path d=\"m12 3 10 5-10 5L2 8z M2 12l10 5 10-5 M2 16l10 5 10-5\"/>",
+  "keys": "<path d=\"M14 8a5 5 0 1 1-10 0 5 5 0 0 1 10 0Z M12 12l9 9 M18 18l3-3 M15 15l3-3\"/>",
+  "usage": "<path d=\"M4 3v17h17 M8 14l4-4 4 2 5-7\"/>",
+  "daily-cost": "<path d=\"M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Z M9 7l3 4 3-4 M8.5 11.5h7 M8.5 14.5h7 M12 11.5v6.5\"/>",
+  "users": "<path d=\"M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z M17 3a4 4 0 0 1 0 8 M22 21v-2a4 4 0 0 0-3-3.87\"/>",
+  "skills": "<path d=\"m12 3 2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5z\"/>",
+  "agent-teams": "<path d=\"M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z M17 8h5 M19.5 5.5v5\"/>",
+  "dw-presets": "<path d=\"M4 6h10 M18 6h2 M4 12h2 M10 12h10 M4 18h8 M16 18h4 M16 4v4 M8 10v4 M14 16v4\"/>",
+  "experiences": "<path d=\"M4 5a2 2 0 0 1 2-2h13v15H6a2 2 0 0 0-2 2z M4 20a2 2 0 0 0 2 1h13v-3 M9 8h6 M9 12h4\"/>",
+  "writing-samples": "<path d=\"M12 20h9 M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z\"/>",
+  "writing-models": "<path d=\"M8 6h13 M8 12h13 M8 18h13 M3 6h.01 M3 12h.01 M3 18h.01\"/>",
+  "feedback": "<path d=\"M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z M7 8h10 M7 12h7\"/>",
+  "network-proxy": "<path d=\"M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z M3 12h18 M12 3c5 5 5 13 0 18 M12 3c-5 5-5 13 0 18\"/>",
+  "software-usage": "<path d=\"M4 3v17h17 M8 17v-5 M13 17V7 M18 17V4\"/>",
+  "public-data": "<path d=\"M4 6h16 M4 12h16 M4 18h16 M8 3v6 M16 9v6 M10 15v6\"/>",
+  "agent-hosts": "<path d=\"M4 4h16v6H4z M4 14h16v6H4z M8 7h.01 M8 17h.01\"/>",
+  "agent-billing": "<path d=\"M12 2v20 M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6\"/>",
+  "agent-usage": "<path d=\"M3 3v18h18 M7 15l4-4 3 3 5-6\"/>",
+  "official-mcp": "<path d=\"M9 7V3 M15 7V3 M6 7h12v4a6 6 0 0 1-12 0z M12 17v4\"/>",
+  "plus": "<path d=\"M12 5v14M5 12h14\" />",
+  "close": "<path d=\"m6 6 12 12M18 6 6 18\" />",
+  "directory": "<path d=\"M3.5 6.5h6l2 2h9v9.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z\" /> <path d=\"M3.5 9h17\" />",
+  "model": "<path d=\"m12 3 7 4v10l-7 4-7-4V7z\" /> <path d=\"m5 7 7 4 7-4M12 11v10\" />",
+  "wand": "<path d=\"m15 4 5 5L9 20H4v-5zM13 6l5 5\" /> <path d=\"M6 3v3M4.5 4.5h3M19 15v4M17 17h4\" />",
+  "chevron": "<path d=\"m9 6 6 6-6 6\" />",
+  "archive": "<path d=\"M4 7h16v13H4zM3 4h18v3H3zM9 11h6\" />",
+  "image": "<rect x=\"3\" y=\"4\" width=\"18\" height=\"16\" rx=\"2\" /> <circle cx=\"8.5\" cy=\"9\" r=\"1.5\" /> <path d=\"m5 18 5-5 3 3 2-2 4 4\" />",
+  "globe": "<circle cx=\"12\" cy=\"12\" r=\"9\" /> <path d=\"M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18\" />",
+  "ledger": "<path d=\"M5 3.5h14V21H5zM8 3.5v17M11 8h5M11 12h5M11 16h4\" />",
+  "sparkles": "<path d=\"m12 3 1.2 3.8L17 8l-3.8 1.2L12 13l-1.2-3.8L7 8l3.8-1.2zM18.5 14l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8zM5 13l.8 2.2 2.2.8-2.2.8L5 19l-.8-2.2L2 16l2.2-.8z\" />",
+  "history": "<path d=\"M4 6v5h5M4.8 10A8 8 0 1 1 6 17.5\" /> <path d=\"M12 8v5l3 2\" />",
+  "brain": "<path d=\"M9.5 5.5A3 3 0 0 0 4.8 8a3.2 3.2 0 0 0 .2 6 3 3 0 0 0 4.5 3.5M14.5 5.5A3 3 0 0 1 19.2 8a3.2 3.2 0 0 1-.2 6 3 3 0 0 1-4.5 3.5M12 4v16M8 10h4M12 14h4\" />",
+  "mic": "<rect x=\"9\" y=\"3\" width=\"6\" height=\"12\" rx=\"3\" /> <path d=\"M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3M9 21h6\" />",
+  "stop": "<rect x=\"6.5\" y=\"6.5\" width=\"11\" height=\"11\" rx=\"1.5\" fill=\"currentColor\" stroke=\"none\" />",
+  "volume": "<path d=\"M11.2 5.2 6.8 8.8H3.4v6.4h3.4l4.4 3.6z\" /> <path d=\"M15 9.4a3.8 3.8 0 0 1 0 5.2M17.8 6.7a7.6 7.6 0 0 1 0 10.6\" />",
+  "play": "<path d=\"M8.2 5.6v12.8L18 12z\" />",
+  "search": "<circle cx=\"10.5\" cy=\"10.5\" r=\"6.5\" /> <path d=\"m15.5 15.5 4 4\" />",
+  "settings": "<circle cx=\"12\" cy=\"12\" r=\"3\" /> <path d=\"M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z\" />",
+  "check": "<path d=\"m5 12 4 4L19 6\" />"
+};
+    const icon = (name,size=15,cls='') => `<svg width="${size}" height="${size}" class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[name]}</svg>`;
+    const $ = selector => document.querySelector(selector);
+    const escapeText = value => String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    const fmt = (micros,min=2) => '¥'+(micros/1e6).toLocaleString('zh-CN',{minimumFractionDigits:min,maximumFractionDigits:6});
+    const quota = micros => '¥'+(micros/1e6).toFixed(2);
+    const persisted = ['官方小站 · DeepSeek','DeepSeek · 开放平台'];
+    const meters = {
+      asr:{name:'语音识别',per:3600,unit:'小时',price:390000,tag:'限时五折'},
+      tts:{name:'语音朗读',per:10000,unit:'万计费字符',price:1500000,tag:'限时五折'},
+      search:{name:'网页搜索',per:1000,unit:'千次成功请求',price:5000000},
+      fetch:{name:'网页抓取',per:1000,unit:'千次成功请求',price:5000000}
+    };
+    const services = {
+      asr:{name:'语音识别',icon:'mic',data:'录音',rule:'按秒计费，不足 1 秒按 1 秒计。',options:[...persisted,'MiMo · 开放平台']},
+      tts:{name:'语音朗读',icon:'volume',data:'朗读文本',rule:'每个汉字算 2 个计费字符，其他字符算 1 个。',options:[...persisted,'本地 · Kokoro']},
+      search:{name:'联网搜索',icon:'globe',data:'搜索词、相关问题和待读取的网址',rule:'搜索和抓取分别计费。搜不到结果或未获取正文不扣费。',options:[persisted[0],'DeepSeek 搜索','Tavily']}
+    };
+    const state = {
+      key:'A',editingKey:false, enabled:true,voice:0,speed:2,editor:false,selection:true,results:8,calls:20,
+      text:'夜色落在书桌上，字句像一盏小灯，把漫长的故事慢慢照亮。',
+      route:{asr:2,tts:0,search:0},online:{asr:true,tts:true,search:true},accepted:{asr:1,tts:1,search:1},
+      source:'DeepSeek · 开放平台',version:1,notes:{},filter:''
+    };
+    const wallets = {
+      A:{balance:20000000,total:20000000,entries:[],carry:{},grants:['asr','tts','search']},
+      B:{balance:3000,total:3000,entries:[],carry:{},grants:['asr','tts','search']}
+    };
+    const wallet = () => wallets[state.key];
+    const current = id => state.route[id]===0;
+    const live = id => current(id) && state.online[id] && wallet()?.grants.includes(id);
+    const price = id => id==='search'
+      ? meters.search.price===meters.fetch.price ? `${fmt(meters.search.price/1000)} / 次` : `搜索 ${fmt(meters.search.price/1000)} / 次 · 抓取 ${fmt(meters.fetch.price/1000)} / 次`
+      : `${fmt(meters[id].price)} / ${meters[id].unit}`;
+    const quantity = (id,n) => n.toLocaleString('zh-CN')+({asr:' 秒',tts:' 计费字符',search:' 次',fetch:' 次'})[id];
+    const countText = text => Array.from(text.trim()).reduce((sum,c)=>sum+(/\p{Script=Han}/u.test(c)?2:1),0);
+    function charge(id,n,at) {
+      const {balance,carry,entries} = wallet(), m=meters[id];
+      if(Math.ceil(n*m.price/m.per)>balance) return null;
+      const raw=n*m.price+(carry[id]||0), cost=Math.floor(raw/m.per);
+      carry[id]=raw%m.per;
+      wallet().balance-=cost;
+      const time=at||new Date().toLocaleTimeString('zh-CN',{hour12:false});
+      entries.unshift({id,n,time,cost,version:state.version,source:state.source,rate:m.price,ref:`DW-${state.key}-${String(entries.length+1).padStart(4,'0')}`});
+      return cost;
+    }
+    charge('asr',60,'09:10:11');charge('tts',2000,'09:12:26');charge('search',1,'09:15:20');
+    charge('fetch',1,'09:15:23');charge('fetch',1,'09:15:25');
+
+    function theme() {
+      const dark=matchMedia('(prefers-color-scheme:dark)').matches;
+      const root=document.documentElement, bg=dark?[23,25,28]:[255,255,255],fg=dark?[243,244,246]:[26,28,31];
+      const mix=n=>bg.map((v,i)=>Math.round(v*(1-n)+fg[i]*n)).join(' ');
+      const accent=dark?'94 172 255':'51 156 255';
+      root.dataset.theme=dark?'dark':'light';root.style.colorScheme=dark?'dark':'light';
+      const props={'accent':`rgb(${accent})`,'accent-soft':`rgb(${accent} / ${dark?.18:.12})`,'accent-contrast':dark?'#17191c':'#fff','neutral-solid':dark?'#f3f4f6':'#292c30'};
+      for(const [key,value] of Object.entries({'surface-main':0,'theme-background':0,'theme-foreground':1,'text-primary':1,'text-secondary':dark?.72:.67,'text-tertiary':dark?.52:.5,'theme-line':dark?.2:.14,'theme-line-soft':dark?.13:.075,'surface-raised':dark?.055:.018,'surface-muted':dark?.09:.045,'surface-hover':dark?.14:.085,'surface-selected':dark?.2:.12,'sidebar-surface':dark?.08:.035})) props[key]=`rgb(${mix(value)})`;
+      for(const [key,value] of Object.entries(props)) root.style.setProperty('--'+key,value);
+    }
+    theme();matchMedia('(prefers-color-scheme:dark)').addEventListener('change',theme);
+    const nav = [
+      ['个人',['常规','settings'],['存储与备份','directory'],['正文文本','wand'],['外观','sparkles'],['上下文','model'],['联网搜索','globe','search'],['外部智能体','brain']],
+      ['模型与用量',['用量','ledger'],['免费模型','model'],['自定义模型','model'],['官方小站','model','site'],['语音模型','brain','asr'],['图片模型','image']],
+      ['创作设置',['创作空间','brain'],['技能库','wand'],['素材库','archive'],['更多功能','settings']],
+      ['已归档',['已归档的聊天','archive']],['实验性功能',['Antigravity','brain'],['Codex','brain'],['Claude Code','brain'],['Pi','brain'],['Gemini APP','directory'],['DW 预设','wand']]
+    ];
+    let page='site';
+    function sidebar() {
+      const active=page==='tts'?'asr':page==='models'?'site':page;
+      return `<aside class="settings-sidebar"><button class="settings-back" inert>${icon('chevron',14)}返回应用</button>
+        <label class="settings-search">${icon('search',14)}<input type="search" placeholder="搜索设置…" value="${escapeText(state.filter)}"></label>
+        <nav class="settings-nav" aria-label="设置分类">${nav.map(([title,...rows])=>`<div class="settings-section"><strong class="settings-section-label">${title}</strong>${rows.map(([label,i,go])=>`<button class="settings-category ${active===go?'is-active':''}" ${go?`data-go="${go}"`:'inert'}>${icon(i)}${label}</button>`).join('')}</div>`).join('')}<p class="settings-search-empty" hidden>没有匹配的设置</p></nav></aside>`;
+    }
+    function filterSidebar() {
+      let count=0;
+      for(const section of document.querySelectorAll('.settings-section')) {
+        let visible=false;
+        for(const item of section.querySelectorAll('button')) {
+          item.hidden=!item.textContent.toLowerCase().includes(state.filter.trim().toLowerCase());
+          if(!item.hidden){visible=true;count++}
+        }
+        section.hidden=!visible;
+      }
+      $('.settings-search-empty').hidden=!!count;
+    }
+    const act=(id,text,cls='voice-button',attrs='')=>`<button type="button" class="${cls}" data-action="${id}" ${attrs}>${text}</button>`;
+    const go=(id,text,cls='voice-button')=>`<button type="button" class="${cls}" data-go="${id}">${text}</button>`;
+    function keyCard() {
+      const active=!!wallet();
+      return `<section class="site-token-card ${active?'is-configured':''}">
+        <div class="site-token-status"><span class="site-token-icon">${icon('model',20)}</span><div><strong>${active?'官方小站密钥已添加':'添加你的官方小站密钥'}</strong>
+        <small>${active?'已启用 10 个模型，密钥明文不会回传到页面。':'可直接浏览服务与价格，添加密钥后即可使用。'}</small></div>
+        <span class="site-token-badge">${active?'已配置':'未配置'}</span></div>
+        ${state.editingKey?`<div class="site-token-form"><label>模型密钥<select id="demo-key"><option value="A">示例密钥 A · ${fmt(wallets.A.balance)}</option><option value="B" ${state.key==='A'?'selected':''}>示例密钥 B · ${fmt(wallets.B.balance)}</option></select></label><div class="site-token-form-actions">${act('cancelKey','取消','')}${act('saveKey',active?'更新密钥':'添加密钥','is-primary')}</div></div>`:
+          `<div class="site-token-actions">${act('editKey',icon('plus')+(active?'更换密钥':'添加密钥'),'is-primary')}${active?act('removeKey','移除密钥','is-remove'):''}</div>`}
+      </section>`;
+    }
+    function stateOf(id) {
+      if(!state.online[id]) return '暂停服务';
+      if(!wallet()) return '未配置';
+      if(!wallet().grants.includes(id)) return '无权限';
+      if(!wallet().balance) return '额度已用完';
+      if(!current(id)) return '';
+      return id==='search' && !state.enabled ? '未启用':'使用中';
+    }
+    function serviceRow(id) {
+      const s=services[id],status=stateOf(id),ready=state.online[id]&&wallet()?.grants.includes(id)&&wallet().balance>0;
+      return `<article class="site-model-row tool-row" aria-label="${s.name}"><span class="site-model-logo">${icon(s.icon,18)}</span>
+        <div class="site-model-details"><div class="site-model-title-row"><span class="site-model-name"><strong>${s.name}</strong>${status?`<span class="site-model-available ${status==='使用中'?'':'inactive'}">${status}</span>`:''}</span>
+        <span class="tool-price">${price(id)}${meters[id].tag?' · '+meters[id].tag:''}</span></div><small>${s.rule}</small></div>
+        <div class="site-model-actions">${current(id)?go(id,'设置','site-model-test'):act('use:'+id,'使用小站','site-model-test',ready?'':'disabled')}</div></article>`;
+    }
+    function tools() {
+      return `<section class="site-model-card"><header><h3>语音与搜索</h3><span>由 DeepSeek 提供 · 与模型共用余额</span></header>
+        ${Object.keys(services).map(serviceRow).join('')}</section>
+        ${wallet()?`<section class="site-model-card"><header><h3>最近用量</h3><span>当前密钥 · 可用 ${fmt(wallet().balance)}</span></header>
+          ${wallet().entries.slice(0,10).map(e=>`<div class="key-usage" title="${e.ref} · ${fmt(e.rate)} / ${meters[e.id].unit}"><b>${meters[e.id].name}</b><time>${e.time}</time><span>${quantity(e.id,e.n)}</span><strong>${fmt(e.cost)}</strong></div>`).join('')||'<p class="site-model-empty">暂无使用记录</p>'}</section>`:''}`;
+    }
+    function models() {
+      const w=wallet(),usage=w?(w.total-w.balance)/w.total*100:0;
+      return `<section class="site-quota-card"><div class="site-quota-heading"><div><span>当前密钥剩余额度</span><strong>${w?quota(w.balance):'—'}</strong></div><div><span>已使用 / 总额度</span><strong>${w?quota(w.total-w.balance)+' / '+quota(w.total):'—'}</strong></div></div>
+        <div class="site-quota-track"><span style="width:${usage}%"></span></div><div class="site-quota-footer"><small>${w?'额度已使用 '+usage.toFixed(1)+'%':'添加密钥后可查看额度。'}</small><div class="site-quota-footer-actions"><button class="site-models-refresh" inert>转入智能体</button><button class="site-models-refresh" inert>增加额度</button></div></div></section>
+        <section class="site-model-card"><header><h3>官方小站提供模型</h3><span>每百万 Token · 10 个模型</span></header>${['Kimi-k3.2-flash','Gemini-4-Hydrogen','Gemini-4-Neon','DeepSeek-Flash'].map(name=>`<article class="site-model-row"><span class="site-model-logo">${name[0]}</span><div class="site-model-details"><strong>${name}</strong><small>${name.toLowerCase()}</small></div><div class="site-model-actions"><button class="site-model-test" inert>测试联通</button><button class="site-model-toggle" aria-checked="${!!w}" role="switch" inert><span></span></button></div></article>`).join('')}</section>`;
+    }
+    function site() {
+      return `<div class="site-models-panel"><header class="site-models-header"><div><span class="site-models-kicker">${icon('model')}DeepWrite 官方小站</span><h2>官方小站</h2>
+        <p>一份小站密钥，可用于模型、语音、联网搜索和智能体。</p></div><div class="site-models-header-actions"><button class="site-shop-button" inert>${icon('globe')}小站店铺</button>${act('refresh',icon('history')+'刷新页面','site-models-refresh')}</div></header>
+        ${keyCard()}<div class="site-official-tabs" role="tablist" aria-label="官方小站功能切换">
+        ${[['models','模型',wallet()?quota(wallet().balance):''],['site','语音与搜索'],['','智能体',wallet()?'$8.00 · 节点001':''],['','官方 MCP']].map(([id,name,badge])=>`<button role="tab" ${id?`data-go="${id}"`:'inert'} class="site-official-tab ${page===id?'is-active':''}" aria-selected="${page===id}">${name}${badge?`<span class="site-official-tab-badge">${badge}</span>`:''}</button>`).join('')}</div>
+        <div role="tabpanel" class="site-official-tab-panel">${page==='site'?tools():models()}</div></div>`;
+    }
+    const choices = {voice:['海星 · 女声 (stella)','暗潮 · 男声 (tide)'],speed:['0.5×','0.75×','1.0×','1.25×','1.5×','2.0×'],language:['自动识别','中文','英语'],mic:['系统默认麦克风']};
+    function select(id,label) {
+      const labels=services[id]?.options||choices[id],index=services[id]?state.route[id]:(state[id]??0);
+      return `<div class="popup-select general-select-control"><button class="popup-select-trigger" role="combobox" aria-expanded="false" aria-label="${label}" aria-haspopup="listbox" data-select="${id}"><span class="popup-select-label">${labels[index]}</span>${icon('chevron',13,'popup-select-chevron')}</button></div>`;
+    }
+    const toggle=(id,label)=>`<input class="agent-team-switch" type="checkbox" role="switch" data-toggle="${id}" aria-label="${label}" ${state[id]?'checked':''}>`;
+    const item=(name,note,value)=>`<div class="settings-item settings-select-item"><span class="settings-item-text"><strong>${name}</strong>${note?`<small>${note}</small>`:''}</span>${value}</div>`;
+    const group=(name,inner)=>`<h2 class="settings-group-title">${name}</h2><div class="settings-card">${inner}</div>`;
+    const siteLink=()=>go('site',wallet()?'官方小站':'添加密钥');
+    const note=id=>current(id)?`${price(id)} · ${live(id)?'小站余额 '+fmt(wallet().balance):stateOf(id)}`:'';
+    const testButton=(id,label)=>act('test:'+id,label,'voice-button',current(id)&&!live(id)?'disabled':'');
+    function voice() {
+      const tts=page==='tts',isSite=current(page),model=tts?'朗读':'语音',direct=state.route[page]===2?(tts?'Kokoro':'mimo-v2.5-asr'):(tts?'deepseek-tts':'deepseek-asr');
+      const settings=item(`当前${model}模型`,isSite?note(page):direct,select(page,`当前${model}模型配置`))+
+        (tts&&(isSite||state.route.tts===1)?item('朗读音色',isSite?services.tts.rule:'',select('voice','朗读音色')):'')+
+        item('模型配置',isSite?'使用官方小站密钥':`管理服务密钥、接口地址与${tts?'朗读音色':'识别模型'}`,`<div class="voice-model-actions">${isSite?siteLink():'<button class="voice-button" inert>编辑</button>'}<button class="voice-button is-primary" inert>新增配置</button></div>`);
+      const automatic=isSite||state.route.asr===1;
+      const recording=()=>group('录音选项',item('识别语言',automatic?'由 DeepSeek 自动识别':'选择语音识别使用的语言，切换后自动生效',automatic?'<span class="voice-usage-value">自动识别</span>':select('language','语音识别语言'))+
+        item('麦克风','选择录音设备，切换后自动生效',select('mic','录音麦克风'))+item('录音设备',`首次录音需允许麦克风访问，每次最多录制 ${automatic?'120 秒':'10 分钟'}`,act('refresh','刷新麦克风')))+
+        group('录音测试',item('测试识别效果',state.notes.asr||(isSite?'录音测试按小站价格计费。':'使用当前配置录音，测试消耗计入语音用量'),testButton('asr',icon('mic')+'开始录音测试'))+`<div class="voice-test-result"><textarea readonly aria-label="语音识别测试结果" placeholder="识别结果将显示在这里">${state.notes.asr?.startsWith('已识别')?'天色渐暗，最后一艘渡轮离开了码头。':''}</textarea></div>`);
+      const speech=()=>group('朗读语速',item('朗读语速','选择朗读语速，正文朗读与试听会立即应用',select('speed','朗读语速')))+
+        `<h2 class="settings-group-title">本地流式语音引擎</h2><section class="tts-local-card"><div class="tts-local-header"><div class="tts-local-heading"><strong>本地流式语音引擎</strong><small>Sherpa-ONNX + Kokoro 中英双语离线流式 TTS · 24 kHz · 103 音色</small></div><span class="tts-local-status is-installed">已安装</span></div><p class="tts-local-description">无需联网即可朗读，语音数据全程留在本机。</p><div class="tts-local-actions">${state.route.tts===2?'<span class="tts-local-active">使用中</span>':act('local','使用本地语音')}</div></section>`+
+        group('正文编辑框朗读按钮',item('在正文编辑框启用动态朗读按钮','在正文工具栏显示朗读控件，点击即可流式朗读当前正文',toggle('editor','在正文编辑框启用动态朗读按钮'))+item('有选中文本时仅朗读选中内容','关闭后将始终朗读整篇正文',toggle('selection','有选中文本时仅朗读选中内容')))+
+        `<h2 class="settings-group-title">流式朗读试听</h2><div class="settings-card tts-test-card"><div class="tts-test-header"><span class="settings-item-text"><strong>流式朗读试听</strong><small id="estimate">${state.notes.tts||estimate()}</small></span>${testButton('tts',icon('volume')+'试听')}</div><textarea id="sample" aria-label="试听文本" maxlength="5000">${escapeText(state.text)}</textarea></div>`;
+      return `<div class="voice-panel-tabs" role="tablist" aria-label="语音识别">${['asr','tts'].map(id=>`<button role="tab" class="voice-panel-tab ${page===id?'is-active':''}" data-go="${id}" aria-selected="${page===id}">${services[id].name}</button>`).join('')}</div><section class="settings-group">${group(tts?'朗读模型配置':'语音识别',settings)}${tts?speech():recording()}</section>`;
+    }
+    function estimate() {
+      const n=countText(state.text);
+      return current('tts')?`${quantity('tts',n)} · 预计 ${fmt(Math.floor(n*meters.tts.price/10000))}`:'编辑下方示例文字，立即试听云端或本地流式朗读';
+    }
+    function callLimitNote(){
+      return current('search')?`主智能体与子智能体共享，含网页抓取。每轮最多 ${fmt(state.calls*Math.max(meters.search.price,meters.fetch.price)/1000)}。`:'主智能体与子智能体合计，1–100 次';
+    }
+    function search() {
+      const id='search',isSite=current(id),s=services.search,label=s.options[state.route.search];
+      const status=(!state.enabled?'已关闭':isSite&&!live(id)?stateOf(id):'已启用')+' · '+label;
+      const number=(key,title,max)=>`<input class="voice-input web-search-number" type="number" min="1" max="${max}" step="1" data-number="${key}" aria-label="${title}" value="${state[key]}">`;
+      const receipt=state.notes.search||'';
+      const direct=`<label class="settings-item web-search-key-row"><span class="settings-item-text"><strong>接口地址</strong><small>留空使用默认地址。兼容的第三方服务需填写基础地址（不含搜索路径），密钥会发送至此地址。</small></span><input class="voice-input web-search-key-input" readonly placeholder="${state.route.search===1?'https://api.deepseek.com':'https://api.tavily.com'}"></label>
+        <div class="settings-item web-search-key-row"><span class="settings-item-text"><strong>API Key</strong></span><input class="voice-input web-search-key-input" readonly placeholder="已配置，输入新密钥可替换"><small class="web-search-key-source">${receipt||'已保存'}</small><div class="web-search-key-actions">${testButton('search','测试搜索')}</div></div>`;
+      return `<section class="settings-group web-search-panel"><p class="web-search-intro">为创作空间、素材库、技能库的智能体及其子智能体提供联网搜索工具。搜索词会发送到所选搜索服务，并按该服务计费。</p>
+        ${group('搜索服务',item('启用联网搜索',status,toggle('enabled','启用联网搜索'))+item('搜索源',note(id),select('search','搜索源'))+
+          (isSite?item('搜索与网页抓取',receipt||s.rule,`<div class="voice-model-actions">${siteLink()}${testButton('search','测试搜索')}</div>`):direct))}
+        ${group('搜索参数',item('单次最多结果','1–20 条',number('results','单次最多结果',20))+item('每轮最多搜索',callLimitNote(),number('calls','每轮最多搜索',100)))}</section>`;
+    }
+
+    const adminNav = [
+      ['运营',['dashboard','仪表盘']],['模型中转',['sources','模型来源','sources'],['models','模型定价','admin'],['keys','API Key','keys'],['usage','用量与额度','usage'],['daily-cost','每日花费']],
+      ['云端智能体',['agent-hosts','主机纳管'],['agent-billing','定价与转额'],['agent-usage','用量与结算']],
+      ['内容生态',['users','用户管理'],['skills','技能广场'],['agent-teams','团队广场'],['dw-presets','预设广场'],['experiences','经验广场'],['writing-samples','试笔审核'],['writing-models','试笔模型'],['feedback','用户反馈']],
+      ['客户端服务',['official-mcp','官方 MCP'],['network-proxy','代理出网'],['software-usage','软件统计'],['public-data','公共数据配置']]
+    ];
+    const adminTitles = {admin:'模型定价',chat:'模型定价',keys:'API Key',usage:'用量与额度',sources:'模型来源'};
+    const table=(labels,rows)=>`<div class="table-frame"><table><thead><tr>${labels.map(label=>`<th>${label}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>`;
+    const heading=(title,scope,desc,action='')=>`<header class="page-heading"><div><span class="eyebrow">${scope}</span><h1>${title}</h1><p>${desc}</p></div><div class="page-actions">${action}</div></header>`;
+    const switchService=id=>`<div class="model-enable-control"><button class="model-enable-switch" role="switch" aria-checked="${state.online[id]}" aria-label="${services[id].name}" data-action="service:${id}"><span></span></button>${state.online[id]?'已启用':'已停用'}</div>`;
+    function adminPricing() {
+      const chat=page==='chat';
+      const rows=Object.entries(meters).map(([id,m])=>`<tr>
+        <td><strong>${m.name}</strong><small class="mono-text">/v1/tools/${id}</small></td>
+        <td>${state.source}<small>直连 API</small></td><td class="price-cell">${fmt(m.price)}<small>每${id==='asr'?'小时音频':m.unit}${m.tag?' · '+m.tag:''}</small></td>
+        <td>${['按秒，不足 1 秒按 1 秒','汉字计 2，其他字符计 1','返回非空搜索结果','返回网页正文'][Object.keys(meters).indexOf(id)]}</td>
+        ${id==='fetch'?'':`<td ${id==='search'?'rowspan="2"':''}>${switchService(id)}${id==='search'?'<small>搜索与抓取</small>':''}</td>`}</tr>`).join('');
+      return heading('模型与定价','定价目录',chat?'配置模型运行参数与分时定价。':'语音与搜索共用一个上游来源，费用从调用方的 API Key 人民币额度扣除。',chat?'':act('editPrice','编辑来源与定价','button button-primary'))+
+        `<div class="toolbar"><div class="segmented-control">${go('chat','对话模型',chat?'active':'')}${go('admin','语音与搜索',chat?'':'active')}</div><span class="toolbar-count">${chat?'每百万 Token':'人民币 · 当前价格版本 r'+state.version}</span></div>`+
+        (chat?table(['公开模型','来源 / 协议','状态'],'<tr><td><strong>DeepSeek-Flash</strong><small>deepseek-flash</small></td><td>DeepSeek · 开放平台<small>openai-completions</small></td><td>已启用</td></tr>'):table(['服务','模型来源','当前单价','计费条件','状态'],rows));
+    }
+    const sources=['DeepSeek · 开放平台','DeepSeek · 备用账号'];
+    function adminContent() {
+      if(page==='sources')return heading('模型来源','接入上游','每个来源绑定一个账号。上游密钥加密保存，不会回显。',go('admin','模型定价','button button-primary'))+table(['来源名称','接口地址','上游 API Key','绑定服务'],sources.map(name=>`<tr><td><strong>${name}</strong><small>直连 API</small></td><td class="mono-text">https://api.deepseek.com</td><td>已配置</td><td>${name===state.source?'语音与搜索':'—'}</td></tr>`).join(''));
+      if(page==='keys')return heading('API Key','访问管理','全部模型 Key 可使用已上线的服务。指定模型 Key 需单独授权。')+table(['名称','剩余额度','语音与搜索','操作'],Object.entries(wallets).map(([id,w])=>`<tr><td><strong>示例密钥 ${id}</strong><small>指定模型</small></td><td>${fmt(w.balance)}</td><td>${w.grants.map(k=>services[k].name).join('、')||'无'}</td><td>${act('grant:'+id,'编辑授权','button button-secondary button-small')}</td></tr>`).join(''));
+      if(page==='usage')return heading('用量与额度','调用记录','按请求开始时的单价结算。')+table(['请求号 / 时间','密钥','服务 / 来源','计费用量','单价','费用'],Object.entries(wallets).flatMap(([key,w])=>w.entries.map(e=>`<tr><td>${e.ref}<small>${e.time}</small></td><td>示例密钥 ${key}</td><td><strong>${meters[e.id].name}</strong><small>${e.source}</small></td><td>${quantity(e.id,e.n)}</td><td>${fmt(e.rate)} / ${meters[e.id].unit}<small>r${e.version}</small></td><td class="fee">${fmt(e.cost)}</td></tr>`)).join(''));
+      return adminPricing();
+    }
+    function admin() {
+      return `<div class="admin-shell"><aside class="sidebar"><div class="sidebar-brand"><span class="brand-seal">DW</span><div><strong>Write Relay</strong><small>模型与内容中转站</small></div></div>
+        <nav class="sidebar-nav" aria-label="管理台导航">${adminNav.map(([title,...rows])=>`<section><h2>${title}</h2>${rows.map(([i,label,id])=>`<button ${id?`data-go="${id}"`:'inert'} class="${label===adminTitles[page]?'active':''}"><span>${icon(i,18)}</span>${label}</button>`).join('')}</section>`).join('')}</nav>
+        <div class="sidebar-footer"><div class="api-location"><span class="api-pulse"></span><div><strong>同源 API</strong><small>/api/v1</small></div></div><button inert>退出登录</button></div></aside><div class="main-column">
+        <header class="topbar"><div class="topbar-left"><div><span>中转站管理台</span><strong>${adminTitles[page]}</strong></div></div><div class="topbar-right"><span class="admin-avatar">管</span></div></header>
+        <main class="content-area"><section class="console-page">${adminContent()}</section></main></div></div>`;
+    }
+    let onConfirm,previous,openSelect;
+    function closeLayer() {
+      const old=previous;
+      if(openSelect){openSelect.setAttribute('aria-expanded','false');openSelect.parentElement.classList.remove('is-open')}
+      openSelect=previous=onConfirm=null;
+      $('#layer').replaceChildren();$('#app').inert=false;
+      if(old?.isConnected) old.focus({preventScroll:true});
+    }
+    function popup(trigger) {
+      if(openSelect===trigger){closeLayer();return}
+      closeLayer();openSelect=previous=trigger;
+      const id=trigger.dataset.select,options=services[id]?.options||choices[id],value=services[id]?state.route[id]:state[id]??0;
+      trigger.setAttribute('aria-expanded','true');trigger.parentElement.classList.add('is-open');
+      const box=trigger.getBoundingClientRect(),width=Math.min(innerWidth-24,Math.max(box.width,260));
+      $('#layer').innerHTML=`<div role="listbox" class="popup-select-menu" style="width:${width}px;left:${Math.max(12,box.right-width)}px;max-height:300px">${options.map((o,i)=>`<button role="option" aria-selected="${i===value}" class="popup-select-option ${i===value?'is-selected':''}" data-option="${i}"><span class="popup-select-option-copy"><span>${o}</span>${services[id]?`<small>${i===0?(!wallet()?'请先添加小站密钥':!state.online[id]?'暂停服务':!wallet().grants.includes(id)?'无权限':price(id)):o.includes('Kokoro')?'本机离线':'自有 API Key'}</small>`:''}</span>${i===value?icon('check',15,'popup-select-check'):''}</button>`).join('')}</div>`;
+      const menu=$('.popup-select-menu');menu.style.top=(box.bottom+menu.offsetHeight+8<innerHeight?box.bottom+6:Math.max(8,box.top-menu.offsetHeight-6))+'px';menu.querySelector('.is-selected').focus({preventScroll:true});
+    }
+    function modal(html,submit) {
+      previous=document.activeElement;onConfirm=submit;$('#layer').innerHTML=html;$('#app').inert=true;
+      $('#layer button').focus({preventScroll:true});
+    }
+    function confirmAction(message,accept,callback) {
+      modal(`<div class="ui-confirm-backdrop"><section class="ui-confirm-dialog" role="alertdialog" aria-label="确认" aria-modal="true" aria-describedby="info"><p id="info">${message}</p><footer>${act('cancel','取消','')}${act('confirm',accept,'')}</footer></section></div>`,callback);
+    }
+    function adminForm(title,body,accept,callback) {
+      modal(`<div class="admin-overlay"><div class="modal-backdrop"><section class="modal-card" role="dialog" aria-modal="true" aria-label="${title}"><header class="modal-header"><div><span class="eyebrow">语音与搜索</span><h2>${title}</h2></div>${act('cancel','×','icon-button','aria-label="关闭"')}</header><form class="modal-form">${body}<div class="modal-actions">${act('cancel','取消','button button-secondary')}<button type="submit" class="button button-primary">${accept}</button></div></form></section></div></div>`,callback);
+    }
+    function editPrice() {
+      adminForm('编辑来源与定价',`<label class="form-field"><span>模型来源</span><select name="source">${sources.map(s=>`<option ${s===state.source?'selected':''}>${s}</option>`).join('')}</select><small>仅可选择已启用的 DeepSeek 直连 API 来源。</small></label>
+        <div class="form-grid">${Object.entries(meters).map(([id,m])=>`<label class="form-field"><span>${m.name}（元 / ${m.unit}）</span><input name="${id}" type="number" required min="0.000001" max="10000" step="0.000001" value="${m.price/1e6}"></label>`).join('')}</div>
+        <div class="check-row"><label><input name="checked" type="checkbox" required>已按 DeepSeek 当前人民币公开价核对，发布后仅对新请求生效</label></div>`, '发布价格', form=>{
+        state.source=form.get('source');
+        for(const [id,m] of Object.entries(meters)){const value=Math.round(Number(form.get(id))*1e6);if(value!==m.price)m.tag='';m.price=value}
+        state.version++;state.notes={};
+      });
+    }
+    function editGrant(key) {
+      adminForm('示例密钥 '+key+' · 服务授权',`<div class="check-row">${Object.entries(services).map(([id,s])=>`<label><input type="checkbox" name="service" value="${id}" ${wallets[key].grants.includes(id)?'checked':''}>${s.name}</label>`).join('')}</div>`,'保存授权',form=>{wallets[key].grants=form.getAll('service');state.notes={}});
+    }
+    function render(reset=false) {
+      closeLayer();
+      const content=$('.settings-content,.content-area'),scroll=reset?0:content?.scrollTop||0,navScroll=$('.settings-sidebar,.sidebar-nav')?.scrollTop||0;
+      if(adminTitles[page])$('#app').innerHTML=admin();
+      else {
+        const title=page==='search'?'联网搜索':services[page]?'语音模型':'官方小站';
+        $('#app').innerHTML=`<div class="settings-page">${sidebar()}<main class="settings-content"><div class="settings-content-inner"><h1 class="settings-title">${title}</h1>${page==='search'?search():services[page]?voice():site()}</div></main></div>`;
+        filterSidebar();
+      }
+      $('.settings-content,.content-area').scrollTop=scroll;$('.settings-sidebar,.sidebar-nav').scrollTop=navScroll;
+    }
+    function route() {
+      const id=location.hash.slice(1);
+      page=['site','models',...Object.keys(services),...Object.keys(adminTitles)].includes(id)?id:'site';
+      state.editingKey=false;render(true);
+    }
+    function navigate(id) { if(page===id) render(true);else location.hash=id }
+    function choose(id,index) {
+      if(!services[id]){state[id]=index;render();return}
+      if(index===state.route[id])return;
+      const set=()=>{state.route[id]=index;delete state.notes[id];state.accepted[id]=state.version};
+      if(index!==0){set();render();return}
+      if(!wallet()){confirmAction('请先添加官方小站密钥。','去添加',()=>{state.editingKey=true;if(page!=='site')navigate('site')});return}
+      if(!state.online[id]||!wallet().grants.includes(id)){confirmAction('当前小站服务不可用。请检查密钥授权和服务状态。','查看小站',()=>navigate('site'));return}
+      const s=services[id],extra=id==='search'?(state.enabled?'联网搜索已启用，智能体自动搜索和抓取也会扣款。':'联网搜索仍保持关闭。'):s.rule;
+      confirmAction(`改用官方小站进行${s.name}？\n\n${s.data}将经小站发送至 DeepSeek，从小站密钥余额扣费。\n${price(id)}。${extra}`,'使用小站',set);
+    }
+    function test(id) {
+      const n=id==='tts'?countText(state.text):id==='asr'?6:1;
+      if(!n){state.notes[id]='请输入试听文本。';return}
+      if(!current(id)){state.notes[id]='当前来源不消耗小站余额。';return}
+      if(!live(id)){state.notes[id]=stateOf(id);return}
+      if(state.accepted[id]!==state.version){confirmAction(`小站价格已更新。${services[id].name}现为 ${price(id)}。`,'按新价测试',()=>{state.accepted[id]=state.version;test(id)});return}
+      const cost=charge(id,n);
+      const description=id==='search'?`搜索成功，返回 ${state.results} 条结果`:id==='tts'?`已合成 ${quantity(id,n)}`:`已识别 ${quantity(id,n)}`;
+      state.notes[id]=cost===null?'小站余额不足，本次未扣费。':`${description} · 本次 ${fmt(cost)}`;
+    }
+    function dispatch(value) {
+      const [action,id]=value.split(':');
+      switch(action){
+        case 'cancel':closeLayer();return;
+        case 'confirm':{const cb=onConfirm;closeLayer();cb();break}
+        case 'test':test(id);if(onConfirm)return;break;
+        case 'use':choose(id,0);return;
+        case 'local':choose('tts',2);return;
+        case 'refresh':state.notes={};break;
+        case 'editKey':state.editingKey=true;break;
+        case 'cancelKey':state.editingKey=false;break;
+        case 'saveKey':state.key=$('#demo-key').value;state.editingKey=false;state.notes={};break;
+        case 'removeKey':confirmAction('移除密钥后，小站模型、语音、联网搜索和智能体将暂停使用。不影响自有密钥。','移除密钥',()=>{state.key='';state.notes={}});return;
+        case 'editPrice':editPrice();return;
+        case 'grant':editGrant(id);return;
+        case 'service':state.online[id]=!state.online[id];delete state.notes[id];break;
+      }
+      render();
+    }
+    document.addEventListener('click',event=>{
+      const el=event.target.closest('button');
+      if(el?.dataset.option!=null){const id=openSelect.dataset.select;closeLayer();choose(id,Number(el.dataset.option));return}
+      if(el?.dataset.select){popup(el);return}
+      if(openSelect)closeLayer();
+      if(event.target.matches('.ui-confirm-backdrop,.modal-backdrop'))closeLayer();
+      if(el?.dataset.go)navigate(el.dataset.go);
+      if(el?.dataset.action)dispatch(el.dataset.action);
+    });
+    document.addEventListener('submit',event=>{event.preventDefault();const form=new FormData(event.target);onConfirm(form);render()});
+    document.addEventListener('input',({target})=>{
+      if(target.matches('.settings-search input')){state.filter=target.value;filterSidebar()}
+      if(target.id==='sample'){state.text=target.value;delete state.notes.tts;$('#estimate').textContent=estimate()}
+    });
+    document.addEventListener('change',({target})=>{
+      if(target.dataset.toggle){state[target.dataset.toggle]=target.checked;render()}
+      if(target.dataset.number){
+        const key=target.dataset.number;
+        state[key]=Math.max(1,Math.min(+target.max,Math.trunc(+target.value)));
+        target.value=state[key];
+        if(key==='calls'&&current('search'))target.previousElementSibling.querySelector('small').textContent=callLimitNote();
+      }
+    });
+    document.addEventListener('keydown',e=>{
+      if(e.key==='Escape'){closeLayer();return}
+      if(openSelect&&['ArrowDown','ArrowUp'].includes(e.key)){
+        const items=[...document.querySelectorAll('[role="option"]')];e.preventDefault();items[(items.indexOf(document.activeElement)+(e.key==='ArrowDown'?1:-1)+items.length)%items.length].focus();
+      }
+      if(e.key==='Tab'&&openSelect){closeLayer();return}
+      if(e.key==='Tab'&&onConfirm){const items=[...document.querySelectorAll('#layer button,#layer input,#layer select')],index=items.indexOf(document.activeElement);e.preventDefault();items[(index+(e.shiftKey?-1:1)+items.length)%items.length].focus()}
+    });
+    window.addEventListener('resize',()=>{if(openSelect)closeLayer()});
+    document.addEventListener('scroll',e=>{if(openSelect&&e.target.matches?.('.settings-content'))closeLayer()},true);
+    window.addEventListener('hashchange',route);route();
+  </script>
+</body>
+</html>

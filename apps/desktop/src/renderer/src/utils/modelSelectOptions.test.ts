@@ -2,6 +2,38 @@ import { describe, expect, it } from "vitest";
 import { buildModelSelectOptions } from "./modelSelectOptions";
 
 describe("buildModelSelectOptions", () => {
+  it("keeps site agents in the CNY group and restricts them to work sessions", () => {
+    const model = {
+      id: "deepwrite-site-official-writer",
+      modelId: "writer",
+      provider: "deepwrite-site",
+      label: "Writer",
+      executionMode: "official_agent" as const,
+      cnyPerUsdMicros: 6_350_000,
+      input: 0,
+      output: 3.25
+    };
+    expect(buildModelSelectOptions([model])[0]?.disabled).toBe(true);
+    expect(buildModelSelectOptions([model], true)[0]).toMatchObject({
+      group: { key: "official" },
+      disabled: false,
+      siteAgent: true,
+      prices: { cny: { input: 0, output: 3.25 } }
+    });
+    const [unpriced] = buildModelSelectOptions([
+      { ...model, input: undefined, output: undefined }
+    ]);
+    expect(unpriced).toMatchObject({ siteAgent: true, disabled: true });
+    expect(unpriced).not.toHaveProperty("prices");
+    const [http] = buildModelSelectOptions([
+      { ...model, executionMode: "http" }
+    ]);
+    expect(http?.prices).toEqual({
+      cny: { input: 0, output: 3.25, cnyPerUsdMicros: 6_350_000 }
+    });
+    expect(http?.siteAgent).toBeUndefined();
+    expect(http?.disabled).toBeUndefined();
+  });
   it("groups official, custom providers, and free models while forwarding provider and modelId", () => {
     const options = buildModelSelectOptions([
       {

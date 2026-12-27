@@ -1,6 +1,5 @@
-import { LocalTeamDelegationError } from "./local-agent-members";
-import { z } from "zod";
 import {
+  canonicalWritingToolName,
   createEnvelope,
   isMainAgentOnlyToolName,
   MAIN_AGENT_ONLY_TOOL_DENIAL,
@@ -31,9 +30,10 @@ import {
 } from "./antigravity-permission";
 import { createAntigravityEvents } from "./antigravity-events";
 import { PiAuthError } from "./local-pi-events";
-import { piCopyTools } from "./local-pi-copies";
+import { namedCopyTools, piCopyTools } from "./local-pi-copies";
 import { readLocalAgentContext } from "./local-agent-context";
 import type { LocalSdkRun } from "./local-agent-sdk";
+import { mappedSkillNames } from "./work-mapping-layout";
 import type { UtilityCommandHandlerContext } from "./runtime";
 import { inspectCodex, runCodex } from "./local-codex";
 import { UNIDENTIFIED_CODEX_MEMBER } from "./local-codex-config";
@@ -58,9 +58,6 @@ const message = (text: string, isError = true) => ({
   content: [{ type: "text" as const, text }],
   isError
 });
-const copyResult = z
-  .object({ replacement: z.string().trim().min(1).max(100_000) })
-  .strict();
 function context(launch: LocalAgentLaunch, signal: AbortSignal) {
   const { executable, version, cwd, home, tmp, proxyUrl, provider } = launch;
   return {
@@ -129,17 +126,20 @@ function writingTools(
   // after a delayed review, even across two SDK turns of a single team run.
   type ToolResult = Awaited<ReturnType<LocalSdkRun["call"]>>;
   const mutations = new Map<string, ToolResult>();
-  const call: LocalSdkRun["call"] = (name, args, caller) => {
+  const call: LocalSdkRun["call"] = (requestedName, args, caller) => {
+    const name = canonicalWritingToolName(requestedName);
     // Check provenance before returning a cached result or invoking the tool.
     if (caller !== "main" && isWritingContextEdit(name, args))
       return Promise.resolve(
-        message("Only the main agent can edit AGENTS.md.")
+        message(
+          "Only the main agent can edit AGENTS.md or Distilled Experience."
+        )
       );
     if (caller !== "main" && isMainAgentOnlyToolName(name))
       return Promise.resolve(message(MAIN_AGENT_ONLY_TOOL_DENIAL));
     if (signal.aborted || !host.tools.some((tool) => tool.name === name))
       return Promise.resolve(message("Inactive tool."));
-    const key = permitKey(name === "write" ? "edit" : name, args);
+    const key = permitKey(name, args);
     const deadline = AbortSignal.any([signal, AbortSignal.timeout(89_000)]);
     const task = queue.then(async () => {
       // A blocked edit can be followed by a read and the same edit in one
@@ -148,7 +148,32 @@ function writingTools(
       if (duplicate) return duplicate;
       if (deadline.aborted) return message("Inactive tool.");
       const toolCallId = createId("local_tool");
-      events.update({ sessionUpdate: "tool_call", toolCallId, name, args });
+      const member =
+        caller &&
+        caller !== "main" &&
+        events.subagentToolStarted(caller.agentId, toolCallId, name, args)
+          ? caller.agentId
+          : undefined;
+      if (!member)
+        events.update({ sessionUpdate: "tool_call", toolCallId, name, args });
+      const settle = (failed: boolean, content: ToolResult["content"]) => {
+        if (member)
+          events.subagentToolCompleted(
+            member,
+            toolCallId,
+            content.map(({ text }) => text).join("\n"),
+            failed
+          );
+        else
+          events.update({
+            sessionUpdate: "tool_call_update",
+            toolCallId,
+            status: failed ? "failed" : "completed",
+            ...(failed
+              ? { content: content.map((block) => ({ content: block })) }
+              : {})
+          });
+      };
       let waiting: AgentUserInputSource | undefined;
       let submitted = false;
       let response: ToolResult;
@@ -165,16 +190,12 @@ function writingTools(
             submitted = true;
           }
         );
-        events.update({
-          sessionUpdate: "tool_call_update",
-          toolCallId,
-          status: "completed"
-        });
         response = {
           content: result.content
             .filter((block) => block.type === "text")
             .map((block) => ({ type: "text" as const, text: block.text }))
         };
+        settle(false, response.content);
       } catch (error) {
         const writeApprovalPending = waiting === "write_approval" && submitted;
         if (writeApprovalPending && !signal.aborted) onApprovalInterrupted();
@@ -193,12 +214,7 @@ function writingTools(
                     ? error.message
                     : "DeepWrite could not complete this tool call."
                 );
-        events.update({
-          sessionUpdate: "tool_call_update",
-          toolCallId,
-          status: "failed",
-          content: response.content.map((content) => ({ content }))
-        });
+        settle(true, response.content);
       }
       if (submitted) mutations.set(key, response);
       return response;
@@ -220,7 +236,7 @@ function historyScope(input: AgentRunInput, launch: LocalAgentRuntime) {
   return JSON.stringify([
     launch.provider,
     launch.identity,
-    launch.cwd,
+    launch.workId,
     input.sessionId
   ]);
 }
@@ -257,22 +273,18 @@ async function execute(
     AbortSignal.timeout(3600_000),
     ...(input.signal ? [input.signal] : [])
   ]);
-  let stage: "context" | "run" | "copy" = "context";
+  let stage: "context" | "run" = "context";
   let usage: { inputTokens: number; outputTokens: number } | undefined;
   let drain: (() => Promise<void>) | undefined;
   let failed = false;
   let approvalInterrupted = false;
   let piAuthFailed = false;
-  let delegationError: LocalTeamDelegationError | undefined;
   events.start();
   try {
     signal.throwIfAborted();
     if (input.attachments?.some((attachment) => attachment.kind === "image"))
       throw new Error("Unsupported attachment.");
-    const { references, target, requestedName } = await readLocalAgentContext(
-      launch,
-      input
-    );
+    const references = await readLocalAgentContext(launch, input);
     const host = writingTools(
       input,
       runtime,
@@ -286,8 +298,8 @@ async function execute(
       }
     );
     drain = host.drain;
-    // Pi runs in a temporary directory. Document listings omit the work
-    // title and cannot tell the model which section is open in the editor.
+    // Document listings omit the work title and cannot tell the model which
+    // section is open in the editor.
     const workspace = input.workspaceContext;
     const sections = workspace?.shortWorkspace ?? workspace?.scriptWorkspace;
     const work = sections ?? workspace?.wemediaWorkspace;
@@ -331,57 +343,37 @@ async function execute(
       );
       if (result?.status !== "accepted") throw new Error("Copy not updated.");
     };
-    let draft = "";
+    const copies = launch.activePaths.length
+      ? piCopyTools(
+          launch,
+          saveCopy,
+          input.writeApprovalMode === "auto-approve"
+        )
+      : undefined;
+    const pi = launch.provider === "pi";
+    // Pi keeps copies on a server of their own. The others get one tool list.
+    const beside = copies && !pi ? namedCopyTools(copies) : undefined;
     const run: LocalSdkRun = {
       ...context(launch, signal),
-      ...(launch.provider === "pi"
+      ...(pi
         ? {
             piSubagentsPath: launch.piSubagentsPath,
-            ...(launch.activePaths.length
-              ? {
-                  copies: piCopyTools(
-                    launch,
-                    saveCopy,
-                    input.writeApprovalMode === "auto-approve"
-                  )
-                }
-              : {})
+            ...(copies ? { copies } : {})
           }
         : {}),
+      skills: mappedSkillNames(launch.provider, launch.activePaths),
       model: selection.model,
       thoughtLevel: selection.thoughtLevel,
       identity: launch.identity,
       bridgeEntry: launch.bridgeEntry,
       bridgeCommand: launch.bridgeCommand,
-      rules: [
-        launch.rules,
-        references,
-        target
-          ? 'Edit only the supplied copy "' +
-            requestedName +
-            '". Return only JSON {"replacement":"full revised body without frontmatter"}. No other actions.'
-          : ""
-      ]
-        .filter(Boolean)
-        .join("\n\n"),
+      rules: [launch.rules, references].filter(Boolean).join("\n\n"),
       prompt,
-      userPrompt: input.prompt,
-      members: target
-        ? []
-        : launch.members.map((member) => ({
-            ...member,
-            prompt:
-              member.tools === "none"
-                ? member.prompt
-                : member.prompt + "\n" + references
-          })),
-      tools: target ? [] : host.tools,
-      call: target ? async () => message("Copy editing only.") : host.call,
-      text: target
-        ? (delta) => {
-            draft += delta;
-          }
-        : text,
+      members: launch.members,
+      tools: [...host.tools, ...(beside?.tools ?? [])],
+      call: async (name, args, caller) =>
+        (await beside?.call(name, args)) ?? host.call(name, args, caller),
+      text,
       memberStarted: (id, nativeName, task) =>
         events.bindSubagentConversation(id, id, {
           typeName: nativeName,
@@ -399,6 +391,7 @@ async function execute(
             : undefined
         ),
       memberMessage: (id, delta) => events.subagentMessage(id, delta),
+      memberThinking: (id, delta) => events.subagentThinking(id, delta),
       memberToolStarted: (id, callId, name) =>
         events.subagentToolStarted(id, callId, name, {}),
       memberToolCompleted: (id, callId, failed) =>
@@ -427,22 +420,9 @@ async function execute(
     // Do not treat that as a completed turn while a proposal still needs review.
     await drain();
     signal.throwIfAborted();
-    if (target) {
-      stage = "copy";
-      const { replacement } = copyResult.parse(JSON.parse(draft));
-      await saveCopy({ ...target, content: replacement });
-      text(
-        english
-          ? "The mapped copy is ready for review. The source library is unchanged."
-          : "已更新映射副本，请在回写卡中核对差异。来源库保持原样。"
-      );
-    }
   } catch (error) {
     failed = true;
     piAuthFailed = error instanceof PiAuthError;
-    if (error instanceof LocalTeamDelegationError) {
-      delegationError = error;
-    }
   } finally {
     lifecycle.abort();
     await drain?.();
@@ -472,30 +452,15 @@ async function execute(
           : "请检查 Pi 中该服务商的登录凭据，然后在设置中刷新模型。",
       "local_agent.auth"
     );
-  } else if (delegationError) {
-    const name = launch.provider === "pi" ? "Pi" : "Codex";
-    const names = delegationError.missingMembers
-      .map((member) => member.displayName)
-      .join(english ? ", " : "、");
-    events.failed(
-      english
-        ? `${name} finished without completed receipts from the explicitly requested team member(s): ${names}.`
-        : `${name} 本轮未收到点名成员的真实完成回执：${names}。`,
-      "local_agent.delegation"
-    );
   } else
     events.failed(
       stage === "context"
         ? english
           ? "Check work bindings, unique titles and text attachment sizes."
           : "请检查作品绑定和引用条目名称，缩短过长的内容并移除图片附件。"
-        : stage === "copy"
-          ? english
-            ? "Could not verify the revised copy. Review its current version."
-            : "无法核对副本改稿，请检查当前版本。"
-          : english
-            ? "The local SDK could not finish. Recheck the account, model and installation in Settings."
-            : "本机智能体未完成本轮请求，请在设置中复检账号、模型和程序。",
+        : english
+          ? "The local SDK could not finish. Recheck the account, model and installation in Settings."
+          : "本机智能体未完成本轮请求，请在设置中复检账号、模型和程序。",
       "local_agent." + stage
     );
 }

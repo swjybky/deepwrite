@@ -23,7 +23,8 @@ export async function loadDeepWriteSiteOfficialCatalog(
       api: "openai-completions",
       baseUrl: deepWriteSiteOfficialCatalogBaseUrl(),
       apiKey: "",
-      allowUnauthenticated: true
+      allowUnauthenticated: true,
+      includeAgentModels: true
     });
     return {
       models,

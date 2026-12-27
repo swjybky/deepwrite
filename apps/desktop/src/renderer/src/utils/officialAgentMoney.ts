@@ -1,36 +1,18 @@
 import type {
+  ModelConfig,
   OfficialAgentModelPricing,
   OfficialAgentTransferPolicy
 } from "@deepwrite/contracts/renderer";
 
-export type OfficialAgentPricingRateTone = "discount" | "standard";
+export type ModelTokenPrices =
+  | { cny: Pick<ModelConfig, "input" | "output" | "cnyPerUsdMicros"> }
+  | { usd: Pick<OfficialAgentModelPricing, "input" | "output"> };
 
-export interface OfficialAgentPricingRate {
-  rateMicros: bigint;
-  rateText: string;
-  tone: OfficialAgentPricingRateTone;
-}
+type PricingPolicy = Pick<
+  OfficialAgentTransferPolicy,
+  "cnyPerUsd" | "cnyPerUsdMicros"
+>;
 
-export type OfficialAgentPriceKind =
-  "input" | "output" | "cacheRead" | "cacheWrite";
-
-export interface OfficialAgentModelPriceEntry {
-  kind: OfficialAgentPriceKind;
-  officialUsd: string;
-  actualCny: string | null;
-}
-
-const PRICE_KINDS: readonly OfficialAgentPriceKind[] = [
-  "input",
-  "output",
-  "cacheRead",
-  "cacheWrite"
-];
-
-/**
- * Exact integer CNY -> USD conversion matching DeepwriteApi's
- * TransferModelQuotaToAgent (`floor((cny_micros * 1_000_000) / cny_per_usd_micros)`).
- */
 export function parseDecimalMicros(raw: string): bigint | null {
   const trimmed = raw.trim();
   if (!/^\d+(?:\.\d{1,6})?$/u.test(trimmed)) return null;
@@ -116,65 +98,48 @@ export function formatStorageBytes(bytes: number): string {
   return `${value >= 100 || index === 0 ? Math.round(value) : value.toFixed(1)} ${units[index]}`;
 }
 
-export function resolveOfficialAgentPricingRate(
-  policy:
-    | Pick<OfficialAgentTransferPolicy, "cnyPerUsd" | "cnyPerUsdMicros">
-    | null
-    | undefined
-): OfficialAgentPricingRate | null {
+function pricingRateMicros(policy?: PricingPolicy | null): bigint | null {
   if (!policy) return null;
-  let rateMicros: bigint | null = null;
   if (
-    Number.isSafeInteger(policy.cnyPerUsdMicros) &&
-    policy.cnyPerUsdMicros > 0
+    policy.cnyPerUsdMicros &&
+    policy.cnyPerUsdMicros > 0 &&
+    Number.isSafeInteger(policy.cnyPerUsdMicros)
   ) {
-    rateMicros = BigInt(policy.cnyPerUsdMicros);
-  } else {
-    const parsed = parseDecimalMicros(policy.cnyPerUsd);
-    if (parsed !== null && parsed > 0n) {
-      rateMicros = parsed;
+    return BigInt(policy.cnyPerUsdMicros);
+  }
+  return parseDecimalMicros(policy.cnyPerUsd);
+}
+
+export function formatModelTokenPrices(
+  prices: ModelTokenPrices,
+  locale: string,
+  policy?: PricingPolicy | null
+): { input: string; output: string } | null {
+  const usd = locale === "en-US";
+  const symbol = usd ? "$" : "¥";
+  const sourceUsd = "usd" in prices;
+  const convert = usd !== sourceUsd;
+  const { input, output } = sourceUsd ? prices.usd : prices.cny;
+  const catalogRate = sourceUsd ? undefined : prices.cny.cnyPerUsdMicros;
+  const rate = catalogRate ? BigInt(catalogRate) : pricingRateMicros(policy);
+  if (input === undefined && output === undefined) return null;
+
+  function price(raw: string | number | undefined): string {
+    if (raw === undefined) return "—";
+    let micros = parseDecimalMicros(String(raw));
+    if (micros === null) return "—";
+    if (convert && micros > 0n) {
+      if (!rate) return "—";
+      // Shorten recurring USD quotes to three decimals, keeping micro precision for tiny prices.
+      const numerator = micros * (usd ? 1_000_000n : rate);
+      const denominator = usd ? rate : 1_000_000n;
+      const step = usd && numerator >= 100_000n * denominator ? 1_000n : 1n;
+      const divisor = denominator * step;
+      micros = ((numerator + divisor / 2n) / divisor) * step;
+      if (micros === 0n) return `<${symbol}0.000001`;
     }
+    return `${symbol}${formatMicrosDecimal(micros, { minDecimals: 0 })}`;
   }
-  if (rateMicros === null) return null;
-  return {
-    rateMicros,
-    rateText: formatMicrosDecimal(rateMicros, {
-      minDecimals: 0,
-      maxDecimals: 6
-    }),
-    tone: rateMicros < 1_000_000n ? "discount" : "standard"
-  };
-}
 
-export function formatCompactUsdPrice(rawUsd: string): string {
-  const micros = parseDecimalMicros(rawUsd);
-  if (micros !== null) {
-    return `$${formatMicrosDecimal(micros, { minDecimals: 0, maxDecimals: 6 })}`;
-  }
-  return `$${rawUsd.trim()}`;
-}
-
-export function convertUsdPricePerMillionToCny(
-  rawUsd: string,
-  rateMicros: bigint
-): string | null {
-  if (rateMicros <= 0n) return null;
-  const usdMicros = parseDecimalMicros(rawUsd);
-  if (usdMicros === null) return null;
-  const cnyMicros = (usdMicros * rateMicros + 500_000n) / 1_000_000n;
-  return `¥${formatMicrosDecimal(cnyMicros, { minDecimals: 0, maxDecimals: 6 })}`;
-}
-
-export function buildOfficialAgentModelPricingEntries(
-  pricing: OfficialAgentModelPricing | null | undefined,
-  rate: OfficialAgentPricingRate | null
-): OfficialAgentModelPriceEntry[] | null {
-  if (!pricing) return null;
-  return PRICE_KINDS.map((kind) => ({
-    kind,
-    officialUsd: formatCompactUsdPrice(pricing[kind]),
-    actualCny: rate
-      ? convertUsdPricePerMillionToCny(pricing[kind], rate.rateMicros)
-      : null
-  }));
+  return { input: price(input), output: price(output) };
 }

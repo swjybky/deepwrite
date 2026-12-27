@@ -9,6 +9,7 @@ import {
   OFFICIAL_AGENT_PROXY_RESOLVE_TIMEOUT_MS,
   OFFICIAL_AGENT_TOKEN_REFRESH_TIMEOUT_MS,
   OfficialAgentSessionTokenSchema,
+  SiteModelSessionTokenSchema,
   type OfficialAgentCredentialScope,
   OfficialAgentSyncWorkResultSchema,
   SessionPromptAcceptedPayloadSchema,
@@ -19,6 +20,7 @@ import {
 import {
   ModelConnectionTestCancelledError,
   ModelConnectionTestTimeoutError,
+  invalidateSiteWebSearch,
   PiAgentRuntimeAdapter
 } from "@deepwrite/pi-runtime-adapter";
 import { createId, nowIso } from "@deepwrite/shared";
@@ -44,7 +46,10 @@ import {
 } from "./antigravity-acp";
 import { inspectLocalAgent, runLocalAgent } from "./local-agent-run";
 import { runAntigravity } from "./antigravity-run";
-import { runOfficialAgent } from "./official-agent-run";
+import {
+  runOfficialAgent,
+  type SiteModelSessionIssuer
+} from "./official-agent-run";
 import {
   ackCloudWriteback,
   discardCloudPaths,
@@ -53,6 +58,7 @@ import {
 import {
   closeOfficialAgentConnections,
   OfficialAgentAuthError,
+  OfficialAgentProtocolError,
   getOfficialAgentClient,
   pingOfficialAgent,
   type OfficialAgentTokenRefresher
@@ -86,6 +92,34 @@ function createOfficialAgentTokenRefresher(
       token: ticket.token,
       expiresAt: ticket.expiresAt
     };
+  };
+}
+
+function createSiteModelSessionIssuer(
+  context: UtilityCommandHandlerContext | undefined,
+  scope: OfficialAgentCredentialScope,
+  runId: string
+): SiteModelSessionIssuer | undefined {
+  if (!context) return undefined;
+  return async (input, renewal) => {
+    const result = await context.requestInternalCommand(
+      "core",
+      createEnvelope(
+        "officialAgent.issueSiteModelSession",
+        { ...input, scope, renewal },
+        {
+          id: createId("site_agent_ticket"),
+          context: { runId }
+        }
+      ),
+      { timeoutMs: OFFICIAL_AGENT_TOKEN_REFRESH_TIMEOUT_MS }
+    );
+    if (result.status !== "accepted")
+      throw new OfficialAgentProtocolError(
+        result.error.message,
+        result.error.code.replace(/^official_agent\./, "")
+      );
+    return SiteModelSessionTokenSchema.parse(result.payload);
   };
 }
 
@@ -137,6 +171,7 @@ const runs = new AgentRunRegistry();
 const modelTests = new AgentModelTestRegistry();
 
 bootUtility("agent", {
+  onSiteKeyInvalidated: (generation) => invalidateSiteWebSearch(generation),
   mode: "pi-agent-provider",
   async commandHandler(command, emitEvent, context): Promise<CommandResult> {
     if (command.type === "agent.local_inspect")
@@ -186,30 +221,30 @@ bootUtility("agent", {
     }
     if (command.type === "agent.official_agent_writeback_ack") {
       const client = getOfficialAgentClient({
-        scope: command.payload.scope,
-        hostId: command.payload.hostId,
-        wsUrl: command.payload.wsUrl,
-        token: command.payload.token,
-        tokenExpiresAt: command.payload.tokenExpiresAt,
+        ...command.payload,
+        siteRunId: command.payload.siteModel ? command.id : undefined,
         resolveProxy: createOfficialAgentProxyResolver(context),
-        refreshToken: createOfficialAgentTokenRefresher(
-          context,
-          command.payload.scope
-        )
+        refreshToken: command.payload.siteModel
+          ? undefined
+          : createOfficialAgentTokenRefresher(context, command.payload.scope)
       });
-      if (command.payload.ackEntries.length > 0) {
-        await ackCloudWriteback(
-          client,
-          command.payload.workId,
-          command.payload.ackEntries
-        );
-      }
-      if (command.payload.discardPaths.length > 0) {
-        await discardCloudPaths(
-          client,
-          command.payload.workId,
-          command.payload.discardPaths
-        );
+      try {
+        if (command.payload.ackEntries.length > 0) {
+          await ackCloudWriteback(
+            client,
+            command.payload.workId,
+            command.payload.ackEntries
+          );
+        }
+        if (command.payload.discardPaths.length > 0) {
+          await discardCloudPaths(
+            client,
+            command.payload.workId,
+            command.payload.discardPaths
+          );
+        }
+      } finally {
+        if (command.payload.siteModel) client.close();
       }
       return {
         status: "accepted",
@@ -261,7 +296,7 @@ bootUtility("agent", {
       }
     }
     if (command.type === "agent.official_agent_disconnect") {
-      await closeOfficialAgentConnections();
+      await closeOfficialAgentConnections(command.payload.walletOnly);
       return {
         status: "accepted",
         requestId: command.id,
@@ -424,6 +459,12 @@ bootUtility("agent", {
       ? {
           provider: externalAgent.provider,
           model: externalAgent.model,
+          ...(command.type === "agent.prompt" &&
+          externalAgentRuntime?.provider === "official-agent" &&
+          externalAgentRuntime.siteModel &&
+          command.payload.modelId
+            ? { configId: command.payload.modelId }
+            : {}),
           mode: "provider" as const
         }
       : runtime.describe(command.payload.runtimeConfig);
@@ -491,11 +532,20 @@ bootUtility("agent", {
                     )
                   );
                 },
-                createOfficialAgentTokenRefresher(
-                  context,
-                  externalAgentRuntime.scope
-                ),
-                createOfficialAgentProxyResolver(context)
+                externalAgentRuntime.siteModel
+                  ? undefined
+                  : createOfficialAgentTokenRefresher(
+                      context,
+                      externalAgentRuntime.scope
+                    ),
+                createOfficialAgentProxyResolver(context),
+                externalAgentRuntime.siteModel
+                  ? createSiteModelSessionIssuer(
+                      context,
+                      externalAgentRuntime.scope,
+                      runId
+                    )
+                  : undefined
               )
             : externalAgentRuntime.provider !== "antigravity"
               ? runLocalAgent(

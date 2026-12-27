@@ -63,6 +63,20 @@ describe("provider catalog precedence", () => {
     );
   });
 
+  it("only reuses a K3 endpoint that speaks the Flash route's protocol", () => {
+    const flash = { ...config, modelId: "kimi-k3.2-flash", baseUrl: "" };
+    expect(
+      buildProviderRuntime({ ...flash, provider: "moonshotai-cn" }).model
+        .baseUrl
+    ).toBe("https://api.moonshot.cn/v1");
+    // Radius lists K3 under pi-messages, not Chat Completions.
+    for (const provider of ["radius", "custom"]) {
+      expect(() => buildProviderRuntime({ ...flash, provider })).toThrow(
+        "请填写 API 地址"
+      );
+    }
+  });
+
   it("keeps saved capacity overrides when Pi recognizes the model", () => {
     const { model } = buildProviderRuntime({
       ...config,

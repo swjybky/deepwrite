@@ -4,6 +4,10 @@ import {
   OfficialAgentHostProjectsResultSchema,
   OfficialAgentOverviewSchema,
   OfficialAgentSessionTokenSchema,
+  SiteModelSessionInputSchema,
+  SiteModelSessionTokenSchema,
+  type SiteModelSessionInput,
+  type SiteModelSessionToken,
   OfficialAgentTransferListSchema,
   OfficialAgentTransferResultSchema,
   type OfficialAgentDeleteHostProjectResult,
@@ -17,6 +21,11 @@ import {
 } from "@deepwrite/contracts";
 import { isRecord } from "@deepwrite/shared";
 import { redactOfficialAgentDiagnostic } from "../official-agent-diagnostic";
+import {
+  siteAgentMessage,
+  siteAgentMessages
+} from "../localization/site-agent";
+import { nativeLocale } from "./native-i18n";
 import { deepWriteSiteOfficialGatewayBaseUrl } from "./deepwrite-site-official-model-config";
 import {
   OfficialAgentConfigError,
@@ -40,6 +49,12 @@ export interface SiteAgentRequestOptions {
 const KNOWN_ERROR_CODES = new Set<OfficialAgentErrorCode>([
   "missing_site_api_key",
   "invalid_api_key",
+  "model_not_found",
+  "model_not_agent_host",
+  "model_pricing_unavailable",
+  "site_insufficient_balance",
+  "no_available_agent_host",
+  "all_projects_busy",
   "no_host_selected",
   "host_not_found",
   "host_disabled",
@@ -121,7 +136,9 @@ function extractRemoteError(
       : undefined;
   return new OfficialAgentConfigError(
     code,
-    remoteMessage ||
+    (code !== "session_token_failed" &&
+      siteAgentMessage(code, nativeLocale())) ||
+      remoteMessage ||
       ERROR_FALLBACK_MESSAGES[code] ||
       `官方小站请求失败（HTTP ${status}）。`
   );
@@ -202,8 +219,8 @@ function mapHostModel(raw: unknown) {
     ...(pricing
       ? {
           pricingUsdPerMillion: {
-            input: typeof pricing.input === "string" ? pricing.input : "0",
-            output: typeof pricing.output === "string" ? pricing.output : "0",
+            input: typeof pricing.input === "string" ? pricing.input : "",
+            output: typeof pricing.output === "string" ? pricing.output : "",
             cacheRead:
               typeof pricing.cache_read === "string" ? pricing.cache_read : "0",
             cacheWrite:
@@ -277,7 +294,11 @@ async function requestSiteAgentJson(
     );
   }
   const fetcher = options.fetcher ?? globalThis.fetch;
-  const url = `${deepWriteSiteAgentBaseUrl(options.baseUrl)}${path}`;
+  const root = deepWriteSiteOfficialGatewayBaseUrl(
+    "openai-completions",
+    options.baseUrl
+  );
+  const url = `${root}/site${path.startsWith("/models/") ? "" : "/agent"}${path}`;
   const controller = new AbortController();
   const timeout = setTimeout(
     () => controller.abort(),
@@ -398,11 +419,13 @@ export async function fetchSiteAgentOverview(
     transferPolicy: {
       enabled: policy.enabled === true,
       cnyPerUsd:
-        typeof policy.cny_per_usd === "string" ? policy.cny_per_usd : "7.2",
+        typeof policy.cny_per_usd === "string" ? policy.cny_per_usd : "",
       cnyPerUsdMicros:
-        typeof policy.cny_per_usd_micros === "number"
+        typeof policy.cny_per_usd_micros === "number" &&
+        Number.isSafeInteger(policy.cny_per_usd_micros) &&
+        policy.cny_per_usd_micros > 0
           ? policy.cny_per_usd_micros
-          : 7_200_000,
+          : undefined,
       minTransferCny:
         typeof policy.min_transfer_cny === "string"
           ? policy.min_transfer_cny
@@ -535,6 +558,54 @@ export async function setSiteAgentPreferredHost(
       ? data.host_id.trim()
       : hostId;
   return { hostId: resolved };
+}
+
+export async function issueSiteModelSession(
+  apiKey: string,
+  input: SiteModelSessionInput,
+  options: SiteAgentRequestOptions = {}
+): Promise<SiteModelSessionToken> {
+  const { publicModelId, workId, dwSessionId, excludeHostIds } =
+    SiteModelSessionInputSchema.parse(input);
+  const { data } = await requestSiteAgentJson(
+    apiKey,
+    `/models/${encodeURIComponent(publicModelId)}/agent-session`,
+    {
+      method: "POST",
+      body: JSON.stringify({
+        work_id: workId,
+        dw_session_id: dwSessionId,
+        exclude_host_ids: excludeHostIds
+      })
+    },
+    options
+  );
+  const raw = isRecord(data) ? data : {};
+  const parsed = SiteModelSessionTokenSchema.safeParse({
+    hostId: raw.host_id,
+    hostName: raw.host_name,
+    wsUrl: raw.ws_url,
+    token: raw.token,
+    expiresAt: raw.expires_at,
+    publicModelId: raw.public_model_id,
+    upstreamModelId: raw.upstream_model_id,
+    hasFallbackHosts: raw.has_fallback_hosts,
+    routingReason: raw.routing_reason,
+    maxTenantConcurrentRuns: raw.max_tenant_concurrent_runs,
+    queueTimeoutSeconds: raw.queue_timeout_seconds
+  });
+  if (
+    !parsed.success ||
+    parsed.data.publicModelId !== publicModelId ||
+    excludeHostIds?.includes(parsed.data.hostId) ||
+    Date.parse(parsed.data.expiresAt) <= Date.now()
+  ) {
+    throw new OfficialAgentConfigError(
+      "session_token_failed",
+      siteAgentMessages[nativeLocale()].session_token_failed
+    );
+  }
+  return parsed.data;
 }
 
 export async function issueSiteAgentSessionToken(
@@ -711,7 +782,11 @@ export class OfficialAgentSessionTokenCache {
 
     const request = issueSiteAgentSessionToken(apiKey, hostId, options)
       .then((ticket) => {
-        if (generation === this.generation) this.entries.set(hostId, ticket);
+        if (
+          generation === this.generation &&
+          this.inFlight.get(hostId) === request
+        )
+          this.entries.set(hostId, ticket);
         return ticket;
       })
       .finally(() => {
@@ -724,10 +799,14 @@ export class OfficialAgentSessionTokenCache {
     return request;
   }
 
+  clearHostTickets(): void {
+    this.inFlight.clear();
+    this.entries.clear();
+  }
+
   invalidate(): void {
     this.generation = randomUUID();
     this.fingerprint = undefined;
-    this.inFlight.clear();
-    this.entries.clear();
+    this.clearHostTickets();
   }
 }

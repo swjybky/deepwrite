@@ -41,7 +41,7 @@ const HELP = `用法：pnpm verify:fast [选项] [文件路径...]
   1. Prettier（仅改动文件）
   2. ESLint（仅改动的 js/mjs/cjs/ts/vue）
   3. 渲染进程边界 / i18n 守卫（仅改动命中对应区域时）
-  4. 并行增量 Typecheck（仅受影响的 tsconfig）
+  4. 增量 Typecheck（仅受影响的 tsconfig，逐个跑，全机排队）
   5. Vitest（默认仅跑改动的测试和同目录匹配测试；加 --related 扫描导入依赖图）
 
 选项：

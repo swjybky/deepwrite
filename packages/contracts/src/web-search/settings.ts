@@ -15,6 +15,10 @@ export const WEB_SEARCH_API_KEY_MAX_LENGTH = 16_000;
 const WEB_SEARCH_RUNTIME_MAX_RESULTS = 50;
 
 const ModelIdSchema = z.string().trim().min(1).max(120);
+const SitePriceVersionSchema = z
+  .string()
+  .trim()
+  .regex(/^[a-zA-Z0-9_.:-]{1,128}$/u);
 
 /** Where the saved key came from; informational, never grants anything. */
 const WebSearchKeySourceSchema = z.discriminatedUnion("kind", [
@@ -73,6 +77,15 @@ function paramsShape<Id extends (typeof WEB_SEARCH_PROVIDER_IDS)[number]>(
 function profileSchema<Extra extends z.ZodRawShape>(extra: Extra) {
   return z.discriminatedUnion("providerId", [
     z.strictObject({ ...paramsShape("deepseek"), ...extra }),
+    z
+      .strictObject({ ...paramsShape("official-site"), ...extra })
+      .refine(
+        (profile) =>
+          Object.keys(profile).every((key) =>
+            ["providerId", "maxResults", "hasApiKey"].includes(key)
+          ),
+        "官方小站不能单独配置地址或密钥。"
+      ),
     z.strictObject({ ...paramsShape("tavily"), ...extra }),
     z.strictObject({ ...paramsShape("exa"), ...extra }),
     z.strictObject({ ...paramsShape("brave"), ...extra }),
@@ -95,6 +108,12 @@ export const WebSearchProfileParamsSchema = profileSchema({});
  * unknown fields, so a file written by a newer version still opens.
  */
 const WebSearchStoredProfileSchema = z.discriminatedUnion("providerId", [
+  z
+    .object({
+      ...paramsShape("official-site"),
+      keySource: WebSearchKeySourceSchema.optional()
+    })
+    .overwrite(({ providerId, maxResults }) => ({ providerId, maxResults })),
   z.object({
     ...paramsShape("deepseek"),
     keySource: WebSearchKeySourceSchema.optional()
@@ -188,6 +207,7 @@ export const WebSearchStoredSettingsSchema = z
     enabled: z.boolean(),
     activeProviderId: WebSearchProviderIdSchema,
     perRunCallLimit: PerRunCallLimitSchema,
+    sitePriceVersion: SitePriceVersionSchema.optional(),
     profiles: z.array(WebSearchStoredProfileSchema).max(maxProfiles)
   })
   .superRefine(uniqueProviders);
@@ -201,6 +221,7 @@ export const WebSearchSettingsSchema = z
     enabled: z.boolean(),
     activeProviderId: WebSearchProviderIdSchema,
     perRunCallLimit: PerRunCallLimitSchema,
+    sitePriceVersion: SitePriceVersionSchema.optional(),
     profiles: z.array(WebSearchProfileSchema).max(maxProfiles)
   })
   .superRefine(uniqueProviders);
@@ -212,7 +233,10 @@ export type WebSearchSettings = z.infer<typeof WebSearchSettingsSchema>;
  * while it could take effect.
  */
 export function isWebSearchUsable(
-  settings: Pick<WebSearchSettings, "enabled" | "activeProviderId" | "profiles">
+  settings: Pick<
+    WebSearchSettings,
+    "enabled" | "activeProviderId" | "profiles" | "sitePriceVersion"
+  >
 ): boolean {
   return (
     settings.enabled &&
@@ -220,8 +244,10 @@ export function isWebSearchUsable(
       (profile) =>
         profile.providerId === settings.activeProviderId &&
         Boolean(
-          profile.baseUrl ||
-          webSearchProvider(profile.providerId).defaultBaseUrl
+          profile.providerId === "official-site"
+            ? settings.sitePriceVersion
+            : profile.baseUrl ||
+                webSearchProvider(profile.providerId).defaultBaseUrl
         ) &&
         (profile.hasApiKey ||
           webSearchProvider(profile.providerId).requiresApiKey === false)
@@ -238,6 +264,7 @@ export const WebSearchSettingsInputSchema = z
     enabled: z.boolean(),
     activeProviderId: WebSearchProviderIdSchema,
     perRunCallLimit: PerRunCallLimitSchema,
+    sitePriceVersion: SitePriceVersionSchema.optional(),
     profiles: z.array(WebSearchProfileInputSchema).max(maxProfiles)
   })
   .superRefine(uniqueProviders);
@@ -261,9 +288,20 @@ export const WebSearchRuntimeConfigSchema = z
     providerId: WebSearchProviderIdSchema,
     baseUrl: z.url().max(2_000),
     apiKey: z.string().max(WEB_SEARCH_API_KEY_MAX_LENGTH),
+    sitePriceVersion: SitePriceVersionSchema.optional(),
+    siteKeyGeneration: z.number().int().positive().optional(),
     maxResults: z.number().int().min(1).max(WEB_SEARCH_RUNTIME_MAX_RESULTS),
     perRunCallLimit: PerRunCallLimitSchema
   })
+  .refine((config) =>
+    config.providerId === "official-site"
+      ? Boolean(
+          config.siteKeyGeneration &&
+          config.sitePriceVersion &&
+          config.baseUrl.endsWith("/v1/tools")
+        )
+      : !config.siteKeyGeneration && !config.sitePriceVersion
+  )
   .refine(
     (config) =>
       config.apiKey.length > 0 ||

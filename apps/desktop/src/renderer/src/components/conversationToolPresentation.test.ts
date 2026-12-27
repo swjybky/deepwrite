@@ -416,9 +416,9 @@ describe("processingLabel connecting vs model queued", () => {
     }
   });
 
-  it("shows cloud connecting label for official-agent while connecting (zh-CN & en-US)", async () => {
+  it("labels site models and standalone cloud connections separately (zh-CN & en-US)", async () => {
     const startMs = Date.parse(startedAt);
-    const connectingMessage: ChatMessage = {
+    const connectingMessage = {
       id: "assistant_official_1",
       role: "assistant",
       content: "",
@@ -431,8 +431,15 @@ describe("processingLabel connecting vs model queued", () => {
         model: "gemini-4-neon",
         mode: "provider"
       }
-    };
+    } satisfies ChatMessage;
 
+    const siteMessage: ChatMessage = {
+      ...connectingMessage,
+      runtime: { ...connectingMessage.runtime, configId: "site-model" }
+    };
+    expect(processingLabel(siteMessage, startMs + 4_000)).toBe(
+      "正在连接模型 · 已等待 4s"
+    );
     expect(processingLabel(connectingMessage, startMs + 4_000)).toBe(
       "正在连接云端 Antigravity · 已等待 4s"
     );
@@ -447,6 +454,9 @@ describe("processingLabel connecting vs model queued", () => {
     try {
       await ensureLocaleLoaded("en-US");
       locale.value = "en-US";
+      expect(processingLabel(siteMessage, startMs + 4_000)).toBe(
+        "Connecting to the model · Waited 4s"
+      );
       expect(processingLabel(connectingMessage, startMs + 4_000)).toBe(
         "Connecting to Cloud Antigravity · Waited 4s"
       );

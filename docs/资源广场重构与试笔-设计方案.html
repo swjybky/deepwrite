@@ -1,0 +1,1224 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>资源广场重构与试笔 · 可交互原型</title><link rel="icon" href="data:,"><style>
+:root{--warning-soft:color-mix(in srgb, #c28b35 14%, transparent);--theme-foreground:#1A1C1F;--text-secondary:rgb(102 103 105);--code-font-size:13px;--accent-contrast:#FFFFFF;--theme-line-soft:rgb(238 238 238);--accent:#339CFF;--text-soft:rgb(102 103 105);--text-tertiary:rgb(141 142 143);--surface-muted:rgb(245 245 245);--text-primary:#1A1C1F;--surface-main:#FFFFFF;--danger:#a94f47;--danger-soft:#f8eae8;--success:#40845a;--left-pane-width:286px;--line:rgb(223 223 224);--long-entry-list-width:38%;--editor-font:"Songti SC", "SimSun", "Noto Serif SC", Georgia, serif;--theme-line:rgb(223 223 224);--success-soft:color-mix(in srgb, #40845a 13%, transparent);--surface-raised:rgb(251 251 251);--ui-font:Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;--editor-font-size:15px;--text:#1A1C1F;--sidebar:rgb(247 247 247 / 0.84);--text-faint:rgb(141 142 143);--hover:rgb(236 236 236);--code-font:ui-monospace, "SFMono-Regular", Menlo, Monaco, Consolas, "Liberation Mono",
+    monospace;--line-soft:rgb(238 238 238);--selected:rgb(228 228 228);--right-pane-width:410px;--focus:#339CFF;--surface-hover:rgb(236 236 236);--sidebar-surface:rgb(247 247 247 / 0.84);--center-pane-min:320px;--long-story-plot-list-width:38%;--ui-font-size:14px;--neutral-solid:#292c30;--surface-selected:rgb(228 228 228);--accent-soft:rgb(51 156 255 / 0.12);--warning:#c28b35;--danger-text:#8f3e37;--theme-background:#FFFFFF;--editor:rgb(251 251 251);--shadow-color:color-mix(
+    in srgb,
+    #1A1C1F 18%,
+    transparent
+  );color-scheme:light}
+html[data-theme="dark"]{--accent:#5EACFF;--accent-contrast:#17191C;--accent-soft:rgb(94 172 255/.18);--theme-background:#17191C;--theme-foreground:#F3F4F6;--surface-main:#17191C;--surface-raised:#232528;--surface-muted:#2B2D30;--surface-hover:#36383B;--surface-selected:#434548;--theme-line:#434548;--theme-line-soft:#343538;--text-primary:#F3F4F6;--text-secondary:#B5B7B9;--text-tertiary:#898B8D;--text:#F3F4F6;--text-soft:#B5B7B9;--text-faint:#898B8D;--line:#434548;--line-soft:#343538;--hover:#36383B;--selected:#434548;--editor:#232528;--sidebar:#1d1f23;--sidebar-surface:#1d1f23;--danger:#E0978F;--success:#77BE90;--warning:#D5A653;color-scheme:dark}
+@scope (.pc-side){.left-sidebar { grid-column: 1; display: grid; grid-template-rows: 48px auto minmax(0px, 1fr) 58px; min-width: 0px; min-height: 0px; overflow: hidden; border-right: 1px solid var(--line); background: var(--sidebar); }
+.sidebar-brand-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 7px 8px 5px 10px; }
+.sidebar-brand-row button { app-region: no-drag; }
+.sidebar-brand-actions { display: inline-flex; align-items: center; gap: 4px; flex: 0 0 auto; app-region: no-drag; }
+.brand-button { display: inline-flex; align-items: center; min-width: 0px; gap: 8px; padding: 3px 6px 3px 3px; border-radius: 7px; background: none; cursor: pointer; }
+.brand-button:hover { background: var(--hover); }
+.brand-mark { display: grid; place-items: center; width: 27px; height: 27px; border-radius: 7px; background: rgb(36, 38, 41); color: rgb(255, 255, 255); }
+.brand-name { overflow: hidden; color: var(--text-primary); font-size: 1.07143rem; font-weight: 650; letter-spacing: -0.01em; text-overflow: ellipsis; white-space: nowrap; }
+.primary-nav { display: grid; gap: 2px; padding: 4px 7px 11px; }
+.new-book-nav { padding-bottom: 4px; }
+.scrollable-primary-nav { padding-top: 2px; padding-bottom: 4px; }
+.nav-row { display: grid; grid-template-columns: 20px minmax(0px, 1fr) auto; align-items: center; gap: 8px; width: 100%; min-height: 34px; padding: 0px 9px; border-radius: 7px; background: none; color: var(--text-primary); font-size: 0.964286rem; text-align: left; cursor: pointer; }
+.nav-row:hover { background: var(--hover); color: var(--text-primary); }
+.nav-row svg { color: var(--text-secondary); }
+.nav-row kbd { color: var(--text-tertiary); font-family: inherit; font-size: 0.714286rem; font-weight: 450; }
+.more-toggle.is-expanded { background: var(--surface-hover); color: var(--text-primary); }
+.more-toggle-chevron { color: var(--text-tertiary, #85898e); opacity: 0; transition: opacity 140ms, transform 140ms; }
+.more-toggle:hover .more-toggle-chevron { opacity: 1; }
+.more-toggle.is-expanded .more-toggle-chevron { transform: rotate(90deg); }
+.more-feature-list { display: grid; gap: 2px; margin: 0px 3px 3px 12px; padding: 3px 0px 3px 10px; border-left: 1px solid var(--theme-line); }
+.more-feature-row { display: grid; grid-template-columns: 26px minmax(0px, 1fr) auto; align-items: center; gap: 7px; width: 100%; min-height: 43px; padding: 5px 7px; border-radius: 7px; background: none; color: var(--text-secondary); text-align: left; cursor: pointer; }
+.more-feature-row:hover { background: var(--surface-hover); color: var(--text-primary); }
+.more-feature-icon { display: grid; place-items: center; width: 26px; height: 26px; border: 1px solid var(--theme-line); border-radius: 7px; background: var(--surface-muted); color: var(--text-secondary); }
+.more-feature-copy { display: grid; min-width: 0px; gap: 1px; }
+.more-feature-copy strong, .more-feature-copy small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.more-feature-copy strong { font-size: 0.892857rem; font-weight: 590; }
+.more-feature-copy small { color: var(--text-tertiary); font-size: 0.75rem; font-weight: 430; }
+.sidebar-scroll { min-height: 0px; overflow: hidden auto; scrollbar-gutter: stable; padding-bottom: 18px; overscroll-behavior: contain; }
+.resource-list { padding: 0px 7px; }
+.resource-section + .resource-section { margin-top: 7px; }
+.resource-section-heading { display: flex; align-items: center; min-height: 34px; }
+.section-action-area { position: relative; flex: 0 0 auto; }
+.section-toggle { display: flex; align-items: center; gap: 6px; min-width: 0px; flex: 1 1 0%; min-height: 32px; padding: 5px 7px; border-radius: 7px; background: none; color: var(--text-primary); font-size: 0.964286rem; font-weight: 650; letter-spacing: -0.005em; text-align: left; cursor: pointer; }
+.section-toggle > span { overflow: hidden; min-width: 0px; flex: 0 1 auto; text-overflow: ellipsis; white-space: nowrap; }
+.section-toggle > svg { flex: 0 0 auto; }
+.section-toggle:hover, .section-action:hover { background: var(--hover); }
+.section-toggle-chevron { flex: 0 0 auto; color: var(--text-tertiary); transform: rotate(90deg); transition: transform 140ms; }
+.section-action { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 6px; background: none; color: var(--text-tertiary); cursor: pointer; }
+.resource-tree, .tree-children { display: grid; grid-template-columns: minmax(0px, 1fr); gap: 1px; }
+.resource-tree { position: relative; margin: 2px 0px 4px 16px; padding-left: 7px; border-left: 1px solid var(--theme-line); }
+.tree-row { display: flex; align-items: center; gap: 4px; width: 100%; min-width: 0px; min-height: 28px; padding: 2px 7px 2px calc(3px + var(--tree-depth) * 14px); border-radius: 6px; background: none; color: var(--text-secondary); font-size: 0.892857rem; text-align: left; cursor: pointer; }
+.tree-row.has-node-action { padding-right: 34px; }
+.tree-node { position: relative; min-width: 0px; }
+.tree-node-action-area { position: absolute; z-index: 20; top: 1px; right: 3px; }
+.tree-node-action { display: grid; place-items: center; width: 27px; height: 27px; border-radius: 5px; background: none; color: var(--text-tertiary); cursor: pointer; opacity: 0; }
+.tree-row:hover ~ .tree-node-action-area .tree-node-action, .tree-node-action-area:is(:hover, :focus-within, .is-menu-open) .tree-node-action { opacity: 1; }
+.tree-node-action:hover, .tree-node-action:focus-visible, .tree-node-action.is-active { outline: none; background: var(--theme-line); color: var(--text-primary); }
+.resource-tree > .tree-node > .tree-row { min-height: 30px; color: var(--text-secondary); font-weight: 560; }
+.tree-row[data-tree-depth="1"] { color: var(--text-secondary); }
+.tree-row[data-tree-depth="2"], .tree-row[data-tree-depth="3"] { color: var(--text-secondary); font-size: 0.857143rem; }
+.tree-row:hover { background: var(--hover); color: var(--text-primary); }
+.tree-row[draggable="true"] { cursor: grab; }
+.tree-row[draggable="true"]:active { cursor: grabbing; }
+.tree-row > svg { flex: 0 0 auto; color: var(--text-secondary); }
+.tree-chevron { display: grid; place-items: center; flex: 0 0 14px; width: 14px; height: 20px; color: var(--text-tertiary); opacity: 0; }
+.tree-row:hover .tree-chevron, .tree-row:focus-visible .tree-chevron, .tree-node:has(> .tree-node-action-area:is(:hover, :focus-within, .is-menu-open)) > .tree-row .tree-chevron { opacity: 1; }
+.tree-chevron svg { transition: transform 120ms; }
+.tree-chevron.is-open svg { transform: rotate(90deg); }
+.tree-label { overflow: hidden; min-width: 0px; flex: 0 1 auto; text-overflow: ellipsis; white-space: nowrap; }
+.tree-category-tag, .tree-badge { flex: 0 0 auto; padding: 2px 5px; border: 1px solid var(--theme-line); border-radius: 8px; color: var(--text-tertiary); font-size: 0.642857rem; line-height: 1; white-space: nowrap; }
+.sidebar-footer { display: flex; align-items: center; min-width: 0px; padding: 7px; border-top: 1px solid var(--line-soft); }
+.account-controls { display: grid; grid-template-columns: minmax(0px, 1fr); align-items: center; width: 100%; min-width: 0px; }
+.account-profile { position: relative; min-width: 0px; }
+.account-row { display: grid; grid-template-columns: 31px minmax(0px, 1fr); align-items: center; gap: 9px; width: 100%; padding: 5px 7px; border-radius: 8px; background: none; text-align: left; cursor: pointer; }
+.account-row:hover, .account-row[aria-expanded="true"] { background: var(--hover); }
+.avatar { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--text-tertiary); color: var(--accent-contrast, #ffffff); font-size: 0.785714rem; font-weight: 650; }
+.account-copy { display: grid; min-width: 0px; gap: 2px; }
+.account-copy strong, .account-copy small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.account-copy strong { color: var(--text-primary); font-size: 0.892857rem; font-weight: 590; }
+* { box-sizing: border-box; }
+button, input, textarea { color: inherit; font: inherit; }
+button { border: 0px; }
+button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px solid color-mix(in srgb, var(--focus) 55%, transparent); outline-offset: 1px; }
+button:disabled { cursor: not-allowed; }
+ul, ol, h1, h2, p { margin: 0px; padding: 0px; }
+ul, ol { list-style: none; }
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-thumb { border: 2px solid transparent; border-radius: 8px; background-clip: padding-box; }
+::-webkit-scrollbar-track { background: none; }
+.transient-scrollbar:not(.is-scrollbar-active)::-webkit-scrollbar-thumb { background: none; }
+.icon-button { display: grid; place-items: center; width: 32px; height: 32px; flex: 0 0 auto; border-radius: 7px; background: none; color: var(--text-secondary); cursor: pointer; }
+.icon-button:hover { background: var(--hover); color: var(--text-primary); }
+html[data-theme] body, html[data-theme] button, html[data-theme] input, html[data-theme] textarea, html[data-theme] select { font-family: var(--ui-font); }
+html[data-theme] .left-sidebar { border-color: var(--theme-line); background: var(--sidebar-surface); }
+html[data-theme] :where(.brand-name, .nav-row, .more-feature-copy strong, .pinned-resource-heading, .resource-section-heading, .tree-row, .account-copy strong, .conversation-heading-start strong, .conversation-empty h1, .message-copy, .message-markdown, .processing-response, .tool-trace strong, .composer textarea, .document-title-input, .document-preview, .document-editor, .workspace-dialog h2, .workspace-settings-panel h2, .model-card strong, .model-editor-heading strong, .model-field-label) { color: var(--text-primary); }
+html[data-theme] :where(.icon-button, .nav-row svg, .more-feature-copy small, .section-toggle, .section-action, .tree-node-action, .tree-row.is-muted, .tree-row > svg, .account-copy small, .context-caption, .header-text-button, .conversation-empty p, .message-actions, .message-actions button, .processing-content, .tool-trace, .dialog-eyebrow, .dialog-description, .model-card small, .model-empty-state span, .model-help-icon) { color: var(--text-secondary); }
+html[data-theme] :where(.brand-button:hover, .nav-row:hover, .more-feature-row:hover, .tree-row:hover, .account-row:hover, .icon-button:hover, .header-text-button:hover, .message-actions button:hover, .dialog-close:hover, .model-card-actions button:hover, .model-id-fetch-button:hover) { background: var(--surface-hover); color: var(--text-primary); }
+html[data-theme] :where(.more-feature-icon, .section-action-menu, .tree-node-action-menu, .message-markdown pre, .message-markdown code, .message.is-user .message-content, .user-message-copy, .message-attachment-chip, .readonly-badge, .model-empty-state) { background: var(--surface-muted); color: var(--text-primary); }
+.workspace-pane-layout-toggle[data-v-37f3702e]:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.account-avatar[data-v-e90b2e8d] { position: relative; }}
+
+.combined-marketplace {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  height: 100%;
+}
+.combined-marketplace-tabs {
+  display: flex;
+  flex-shrink: 0;
+  gap: 28px;
+  margin: 12px clamp(22px, 4vw, 54px) 0;
+  border-bottom: 1px solid var(--theme-line-soft);
+}
+.combined-marketplace-tabs button {
+  position: relative;
+  min-height: 40px;
+  padding: 10px 2px 12px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-weight: 600;
+  line-height: 1.5;
+  cursor: pointer;
+}
+.combined-marketplace-tabs button[aria-selected="true"] {
+  color: var(--text-primary);
+}
+.combined-marketplace-tabs button[aria-selected="true"]::after {
+  position: absolute;
+  right: 0;
+  bottom: -1px;
+  left: 0;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+  content: "";
+}
+.combined-marketplace-tabs button:hover {
+  color: var(--text-primary);
+}
+.combined-marketplace-tabs button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
+  border-radius: 2px;
+}
+.combined-marketplace-panel {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+}
+.combined-marketplace-panel .marketplace-page,
+.combined-marketplace-panel .team-plaza-page {
+  padding-top: 24px;
+}
+
+@scope (.sc){/* Shared by the agent team plaza components; mirrors the skill plaza. */
+.plaza-heading,
+.plaza-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.plaza-heading h2 {
+  margin: 3px 0 5px;
+  font-size: 20px;
+}
+.plaza-heading p,
+.plaza-muted {
+  margin: 0;
+  color: var(--text-secondary);
+  line-height: 1.55;
+}
+label {
+  display: grid;
+  gap: 7px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+input,
+textarea {
+  box-sizing: border-box;
+  width: 100%;
+  border: 1px solid var(--theme-line);
+  border-radius: 9px;
+  padding: 10px 11px;
+  color: var(--text-primary);
+  background: var(--surface-main);
+  font: inherit;
+  outline: none;
+  resize: vertical;
+}
+input:focus,
+textarea:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+button {
+  font: inherit;
+}
+.primary-button,
+.secondary-button,
+.danger-button,
+.danger-outline-button {
+  border: 1px solid var(--theme-line);
+  border-radius: 9px;
+  padding: 8px 13px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.primary-button {
+  border-color: color-mix(in srgb, var(--text-primary) 84%, transparent);
+  color: var(--surface-main);
+  background: var(--text-primary);
+}
+.secondary-button {
+  color: var(--text-primary);
+  background: var(--surface-raised);
+}
+.danger-button {
+  border-color: var(--danger);
+  color: white;
+  background: var(--danger);
+}
+.danger-outline-button {
+  border-color: color-mix(in srgb, var(--danger) 45%, var(--theme-line));
+  color: var(--danger);
+  background: transparent;
+}
+.text-button {
+  border: 0;
+  padding: 4px;
+  color: var(--text-secondary);
+  background: transparent;
+  cursor: pointer;
+}
+.compact {
+  padding: 7px 11px;
+}
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+.liked {
+  color: var(--danger);
+}
+.badge {
+  width: fit-content;
+  padding: 3px 8px;
+  border-radius: 999px;
+  color: var(--text-secondary);
+  background: var(--surface-muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+.badge.accent {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+.badge[data-status="pending"] {
+  color: #9a6a12;
+}
+.badge[data-status="published"] {
+  color: #2c8a55;
+}
+.badge[data-status="rejected"] {
+  color: var(--danger);
+}
+.badge[data-status="deleted"] {
+  color: var(--text-tertiary);
+  text-decoration: line-through;
+}
+.plaza-empty {
+  min-height: 220px;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 8px;
+  color: var(--text-secondary);
+  text-align: center;
+}
+.stable-help {
+  margin: 0;
+  padding: 11px 12px;
+  border: 1px solid var(--theme-line-soft);
+  border-radius: 9px;
+  color: var(--text-secondary);
+  background: var(--surface-muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.plaza-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 2100;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(10, 12, 16, 0.48);
+  backdrop-filter: blur(3px);
+}
+.plaza-modal {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  width: min(760px, 94vw);
+  max-height: 88vh;
+  border: 1px solid var(--theme-line);
+  border-radius: 16px;
+  color: var(--text-primary);
+  background: var(--surface-raised);
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.28);
+  overflow: hidden;
+}
+.plaza-modal > header,
+.plaza-modal > footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 15px 18px;
+  border-bottom: 1px solid var(--theme-line-soft);
+}
+.plaza-modal > footer {
+  justify-content: flex-end;
+  border-top: 1px solid var(--theme-line-soft);
+  border-bottom: 0;
+}
+.plaza-modal > header span {
+  color: var(--text-tertiary);
+  font-size: 11px;
+}
+.plaza-modal > header h2 {
+  margin: 2px 0 0;
+  font-size: 20px;
+}
+.plaza-modal > header > button {
+  border: 0;
+  color: var(--text-secondary);
+  background: transparent;
+  font-size: 24px;
+  cursor: pointer;
+}
+.modal-scroll {
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 18px;
+}
+.member-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.member-list li {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  padding: 11px 12px;
+  border: 1px solid var(--theme-line-soft);
+  border-radius: 10px;
+  background: var(--surface-main);
+}
+.member-list strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.member-list p {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.member-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.member-prompt {
+  max-height: 260px;
+  margin: 0;
+  overflow: auto;
+  padding: 10px;
+  border-radius: 8px;
+  color: var(--text-secondary);
+  background: var(--surface-muted);
+  font-size: 12px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.team-plaza-page {
+  min-width: 0;
+  height: 100%;
+  overflow: auto;
+  padding: 30px clamp(22px, 4vw, 54px) 48px;
+  color: var(--text-primary);
+  background: var(--surface-main);
+}
+.page-header,
+.account {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.page-header h1 {
+  margin: 3px 0 5px;
+  font-size: 25px;
+}
+.page-header p {
+  max-width: 720px;
+  margin: 0;
+  color: var(--text-secondary);
+  line-height: 1.55;
+}
+.eyebrow {
+  color: var(--text-tertiary);
+  font-size: 12px;
+  letter-spacing: 0.08em;
+}
+.page-header {
+  align-items: flex-start;
+  flex-wrap: wrap;
+}
+.page-header > div:first-child {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+.account {
+  min-width: 0;
+  max-width: 100%;
+  flex-wrap: wrap;
+  align-self: flex-start;
+  justify-content: flex-start;
+  padding-top: 8px;
+}
+.account > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.insecure-warning {
+  display: flex;
+  gap: 11px;
+  margin: 20px 0;
+  padding: 13px 15px;
+  border: 1px solid color-mix(in srgb, var(--danger) 42%, var(--theme-line));
+  border-radius: 12px;
+  color: color-mix(in srgb, var(--danger) 78%, var(--text-primary));
+  background: color-mix(in srgb, var(--danger) 9%, var(--surface-raised));
+}
+.insecure-warning div {
+  display: grid;
+  gap: 3px;
+}
+.insecure-warning span {
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.55;
+}
+.shared-hint {
+  margin-top: 20px;
+  text-align: center;
+}
+.plaza-tabs {
+  display: flex;
+  margin-top: 20px;
+  border: 1px solid var(--theme-line);
+  border-radius: 12px 12px 0 0;
+  background: var(--surface-raised);
+  overflow: hidden;
+}
+.plaza-tabs button {
+  flex: 1;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  padding: 13px 18px;
+  color: var(--text-secondary);
+  background: transparent;
+  cursor: pointer;
+}
+.plaza-tabs button.active {
+  border-bottom-color: var(--accent);
+  color: var(--text-primary);
+  background: var(--surface-selected);
+}
+.plaza-content {
+  border: 1px solid var(--theme-line);
+  border-top: 0;
+  border-radius: 0 0 14px 14px;
+  padding: 20px;
+  background: var(--surface-raised);
+}
+.delete-modal {
+  width: min(500px, 94vw);
+  grid-template-rows: auto auto auto;
+}
+.delete-modal > p {
+  margin: 0;
+  padding: 20px;
+  color: var(--text-secondary);
+  line-height: 1.6;
+}
+@media (max-width: 820px) {
+  .team-plaza-page {
+    padding-inline: 16px;
+  }
+  .page-header {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+  .page-header > div:first-child {
+    flex: initial;
+  }
+}
+
+
+.plaza-filters {
+  display: grid;
+  grid-template-columns:
+    minmax(210px, 1fr) repeat(2, minmax(130px, auto))
+    auto auto;
+  gap: 9px;
+  margin-bottom: 18px;
+}
+.search-field {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.search-field svg {
+  position: absolute;
+  left: 11px;
+  color: var(--text-tertiary);
+}
+.search-field input {
+  padding-left: 34px;
+}
+.team-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 13px;
+}
+.team-card {
+  display: grid;
+  gap: 11px;
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--theme-line-soft);
+  border-radius: 12px;
+  background: var(--surface-main);
+}
+.team-card:hover {
+  border-color: var(--theme-line);
+  background: var(--surface-hover);
+}
+.card-tags {
+  justify-content: flex-start;
+}
+.card-title {
+  border: 0;
+  padding: 0;
+  overflow: hidden;
+  color: var(--text-primary);
+  background: transparent;
+  font-size: 16px;
+  font-weight: 700;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.team-card p {
+  display: -webkit-box;
+  min-height: 3em;
+  margin: 0;
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+.card-meta,
+.card-actions {
+  color: var(--text-tertiary);
+  font-size: 12px;
+}
+.card-actions {
+  justify-content: flex-start;
+}
+.details-button {
+  margin-left: auto;
+}
+@media (max-width: 1180px) {
+  .plaza-filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) auto auto;
+  }
+  .search-field {
+    grid-column: 1 / -1;
+  }
+}
+@media (max-width: 560px) {
+  .plaza-filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+
+.mine-list {
+  display: grid;
+  gap: 8px;
+  margin: 18px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.mine-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 9px;
+  padding: 11px;
+  border: 1px solid var(--theme-line-soft);
+  border-radius: 10px;
+  background: var(--surface-main);
+}
+.mine-main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  border: 0;
+  color: var(--text-primary);
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+.mine-main > span:last-child {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+.mine-main small {
+  overflow: hidden;
+  color: var(--text-tertiary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mine-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 9px;
+}
+.visibility-switch {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+@media (max-width: 820px) {
+  .mine-row {
+    grid-template-columns: 1fr auto;
+  }
+  .mine-actions {
+    grid-column: 1 / -1;
+    flex-wrap: wrap;
+  }
+}
+
+
+.publish-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin-top: 18px;
+}
+.full-field {
+  grid-column: 1 / -1;
+}
+.members-field {
+  display: grid;
+  gap: 9px;
+}
+.field-label {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.publish-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+@media (max-width: 820px) {
+  .publish-form {
+    grid-template-columns: 1fr;
+  }
+}
+
+
+.overview {
+  margin-bottom: 14px;
+  white-space: pre-wrap;
+}
+.summary-tags {
+  margin-bottom: 14px;
+}
+h3 {
+  margin: 14px 0 8px;
+  font-size: 14px;
+}
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--surface-muted);color:var(--text-primary);font-family:var(--ui-font);font-size:14px;-webkit-font-smoothing:antialiased}
+#proto-bar{position:fixed;z-index:3000;bottom:12px;left:14px;display:flex;gap:6px;padding:5px;border:1px solid var(--theme-line);border-radius:12px;background:var(--surface-raised);box-shadow:0 8px 28px rgb(0 0 0/.16)}
+#proto-bar div{display:flex;gap:2px}
+#proto-bar button{border:0;border-radius:8px;padding:6px 11px;background:transparent;color:var(--text-secondary);font:inherit;font-size:12px;cursor:pointer}
+#proto-bar button[aria-pressed=true]{background:var(--surface-selected);color:var(--text-primary)}
+#toast{position:fixed;z-index:3100;bottom:22px;left:50%;transform:translateX(-50%);padding:10px 16px;border:1px solid var(--theme-line);border-left:3px solid var(--success);border-radius:9px;background:var(--surface-raised);box-shadow:0 8px 28px rgb(0 0 0/.16);font-size:13px}
+#toast[data-tone=warn]{border-left-color:var(--warning)}#toast[data-tone=info]{border-left-color:var(--accent)}
+#toast[hidden]{display:none}
+#stage{height:100%}
+button:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.pc-window{display:grid;grid-template-columns:300px minmax(0,1fr);height:100vh;background:var(--surface-main);overflow:hidden}
+.pc-side{height:100vh;overflow:hidden;border-right:1px solid var(--theme-line);background:var(--sidebar-surface)}
+.pc-side>*{height:100%;width:100%}
+.pc-side [data-feature-id=skill-marketplace]{background:var(--surface-selected)}
+.combined-marketplace{height:100vh}
+.team-plaza-page{padding-bottom:80px!important}
+@scope (.sc){
+ .plaza-filters{display:flex}
+ .search-field{flex:1;display:flex}
+ .flat-select{border:0;padding:0 6px;color:var(--text-secondary);background:transparent;font:inherit;font-size:13px;min-width:112px}
+ .box-select{width:100%;height:40px;border:1px solid var(--theme-line);border-radius:9px;padding:0 9px;color:var(--text-primary);background:var(--surface-main);font:inherit}
+ .publish-form>label{align-content:start}
+ .count{float:right;font-weight:400;color:var(--text-tertiary)}
+ .card-actions,.mine-actions{white-space:nowrap}
+ .exp-text{margin:0;padding:14px;border-radius:9px;background:var(--surface-muted);font:inherit;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}
+ .prompt-text{margin:0;color:var(--text-secondary);line-height:1.6}
+ .plaza-modal.small{width:min(500px,94vw)}
+ .plaza-modal>footer>.text-button{margin-right:auto}
+ .book-list{display:grid;gap:7px}
+ .book-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;align-items:center;gap:10px;min-height:44px;padding:0 12px;border:1px solid var(--theme-line-soft);border-radius:9px;color:var(--text-primary);background:var(--surface-main);font-size:14px;cursor:pointer}
+ .book-row input{width:16px;height:16px;margin:0;accent-color:var(--accent)}
+ .book-row small{min-width:62px;text-align:right;color:var(--text-tertiary)}
+ h2{line-height:1.35}
+}
+.proto-switch{flex:none;width:36px;height:22px;padding:2px;border:0;border-radius:99px;background:var(--surface-selected);cursor:pointer}
+.proto-switch i{display:block;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgb(0 0 0/.25);transition:transform .15s}
+.proto-switch[aria-checked=true]{background:var(--accent)}.proto-switch[aria-checked=true] i{transform:translateX(14px)}
+.phone{display:grid;place-items:center;height:100vh;padding:14px 0 66px}
+.a-screen{position:relative;display:flex;flex-direction:column;width:390px;height:min(800px,100%);overflow:hidden;border:1px solid var(--theme-line);border-radius:32px;background:var(--surface-main);box-shadow:0 18px 60px rgb(0 0 0/.14)}
+.a-screen button{font:inherit;cursor:pointer}
+.a-head{display:flex;align-items:center;gap:4px;min-height:58px;padding:10px 12px 0}
+.a-head button{width:44px;height:44px;border:0;background:transparent;color:var(--text-primary);font-size:27px}
+.a-head h1{margin:0;font-size:18px}
+.a-kinds{display:flex;padding:0 16px;border-bottom:1px solid var(--theme-line-soft)}
+.a-kinds button{flex:1;min-height:44px;border:0;border-bottom:2px solid transparent;background:transparent;color:var(--text-secondary);font-weight:600}
+.a-kinds button[aria-selected=true]{border-color:var(--accent);color:var(--text-primary)}
+.a-seg{display:flex;margin:12px 16px 0;padding:3px;border-radius:10px;background:var(--surface-muted)}
+.a-seg button{flex:1;min-height:38px;border:0;border-radius:8px;background:transparent;color:var(--text-secondary);font-size:13px}
+.a-seg button.on{background:var(--surface-raised);color:var(--text-primary);font-weight:600;box-shadow:0 1px 3px rgb(0 0 0/.12)}
+.a-page{flex:1;min-height:0;overflow:auto;padding:12px 16px 24px}
+.a-search{display:flex;gap:8px}
+.a-page input,.a-page textarea,.a-page .box-select{width:100%;min-width:0;min-height:44px;border:1px solid var(--theme-line);border-radius:10px;padding:10px 12px;background:var(--surface-raised);color:var(--text-primary);font:inherit;resize:vertical}
+.a-filters{display:flex;justify-content:flex-end;gap:12px;margin:4px 0}
+.a-filters select{min-height:44px;border:0;background:transparent;color:var(--text-secondary);font:inherit;font-size:13px}
+.a-card{margin-bottom:12px;padding:14px;border:1px solid var(--theme-line);border-radius:12px;background:var(--surface-raised)}
+.a-card-body{display:grid;gap:7px;width:100%;padding:0;border:0;background:transparent;color:var(--text-secondary);text-align:left;font-size:13px;line-height:1.5}
+.a-card-body strong{color:var(--text-primary);font-size:16px}.a-card-body small{color:var(--text-tertiary);font-size:12px}
+.a-badges{display:flex;gap:6px}.a-badges em{padding:2px 8px;border-radius:99px;background:var(--surface-muted);font-style:normal;font-size:11px}
+.a-badges em.on{color:var(--accent);background:var(--accent-soft)}
+.a-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:12px}
+.a-between{display:flex;align-items:center;justify-content:space-between;min-height:44px;margin-top:8px;font-size:13px}
+.a-btn{min-height:44px;padding:0 14px;border:1px solid var(--theme-line);border-radius:10px;background:var(--surface-main);color:var(--text-primary);font-size:13px!important;white-space:nowrap}
+.a-btn.primary{border-color:var(--accent);background:var(--accent);color:var(--accent-contrast)}
+.a-btn.ghost{margin-right:auto;border-color:transparent;padding:0;background:transparent;color:var(--text-secondary)}
+.a-btn.danger{color:var(--danger)}.a-btn.wide{width:100%}.a-btn:disabled{opacity:.5;cursor:not-allowed}
+.a-form{display:grid;gap:14px}.a-form label{display:grid;gap:7px;color:var(--text-secondary);font-size:13px}
+.a-form p{margin:0;color:var(--text-secondary);font-size:12px;line-height:1.6}.a-form .count{float:right;font-weight:400}
+.a-empty{padding:70px 0;text-align:center;color:var(--text-secondary)}
+.a-scrim{position:absolute;inset:0;z-index:8;border:0;background:rgb(26 28 31/.34)}
+.a-drawer{position:absolute;inset:0 76px 0 0;z-index:9;padding:26px 16px;background:var(--surface-main)}
+.a-drawer strong{font-size:18px}.a-drawer p{margin:22px 0 6px;color:var(--text-tertiary);font-size:12px}
+.a-drawer button{display:block;width:100%;min-height:46px;border:0;border-radius:10px;background:transparent;color:var(--text-primary);text-align:left;padding:0 10px}
+.a-drawer [data-act]{background:var(--surface-selected)}
+.plaza-modal-backdrop.in-phone{position:absolute;padding:14px}
+.in-phone .plaza-modal{width:100%!important;max-height:86%}
+.in-phone .plaza-modal button{min-height:44px}
+
+.zone-bar{align-items:center}
+.zone-bar .acct{position:relative;margin-left:auto}
+.combined-marketplace-tabs .acct>button{min-height:32px;padding:4px 8px;font-weight:500}
+.acct-menu{position:absolute;z-index:30;top:38px;right:0;display:grid;min-width:150px;padding:5px;border:1px solid var(--theme-line);border-radius:10px;background:var(--surface-raised);box-shadow:0 10px 32px rgb(0 0 0/.16)}
+.combined-marketplace-tabs .acct-menu button{min-height:34px;padding:6px 10px;border-radius:7px;text-align:left;font-weight:450}
+.acct-menu button:hover{background:var(--surface-hover)}
+@scope (.sc){
+ button{color:inherit}
+ .kinds{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:16px}
+ .kinds button,.seg button{border:1px solid transparent;border-radius:8px;padding:7px 15px;color:var(--text-secondary);background:transparent;cursor:pointer;white-space:nowrap}
+ .kinds button:hover,.seg button:hover{background:var(--surface-hover)}
+ .kinds button[aria-pressed=true]{color:var(--text-primary);font-weight:600;background:var(--surface-selected)}
+ .plaza-filters{align-items:center;flex-wrap:wrap}
+ .search-field{min-width:210px}
+ .seg{display:flex;padding:3px;border-radius:10px;background:var(--surface-muted)}
+ .seg button{padding:5px 12px;font-size:13px}
+ .seg button[aria-pressed=true]{color:var(--text-primary);background:var(--surface-raised);box-shadow:0 1px 3px rgb(0 0 0/.12)}
+ .team-card{align-content:start;grid-template-rows:auto auto 1fr auto auto}
+ .team-card .excerpt{-webkit-line-clamp:3;min-height:4.5em;line-height:1.6;font-size:13px}
+ .badge.model{color:var(--text-primary);border:1px solid var(--theme-line);background:transparent}
+ .scores3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+ .scores3 div{display:grid;gap:1px}
+ .scores3 b{font-size:17px;font-weight:650;font-variant-numeric:tabular-nums}
+ .scores3 span{color:var(--text-tertiary);font-size:11px;white-space:nowrap}
+ .new-row{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin-bottom:28px}
+ .new-row button{min-height:58px;border:1px solid var(--theme-line);border-radius:12px;background:var(--surface-raised);color:var(--text-primary);font-weight:600;cursor:pointer}
+ .new-row button:hover{border-color:var(--accent);background:var(--surface-hover)}
+ .new-row i{margin-right:6px;color:var(--accent);font-style:normal}
+ .plaza-heading h2{font-size:17px}
+ .mine-list{margin-top:10px}
+ .back{border:0;padding:4px 0;color:var(--text-secondary);background:transparent;cursor:pointer}
+ .back:hover{color:var(--text-primary)}
+ .form-page{max-width:860px}
+ .form-page>h2{margin:8px 0 0;font-size:20px}
+ .check-line{display:flex;grid-template-columns:none;align-items:center;gap:9px;color:var(--text-primary);font-size:14px;cursor:pointer}
+ .check-line input,.rec-head input{flex:none;width:16px;height:16px;margin:0;padding:0;accent-color:var(--accent)}
+ .check-line small{color:var(--text-tertiary)}
+ .rec-block{display:grid;gap:10px;padding:14px;border:1px solid var(--theme-line);border-radius:10px;background:var(--surface-main)}
+ .rec{border:1px solid var(--theme-line-soft);border-radius:9px;background:var(--surface-raised);overflow:hidden}
+ .rec-head{display:flex;align-items:center;gap:10px;padding:10px 12px}
+ .rec-head button{display:grid;flex:1;gap:3px;min-width:0;border:0;padding:0;background:transparent;text-align:left;cursor:pointer}
+ .rec-head strong{overflow:hidden;color:var(--text-primary);font-size:13px;text-overflow:ellipsis;white-space:nowrap}
+ .rec-head small{color:var(--text-tertiary);font-size:12px}
+ .rec-body{display:grid;gap:12px;padding:12px;border-top:1px solid var(--theme-line-soft)}
+ .diff{display:grid;gap:5px;font-size:13px;line-height:1.65}
+ .diff p{margin:0;padding:7px 10px;border-radius:7px;overflow-wrap:anywhere}
+ .diff .del{background:color-mix(in srgb,var(--danger) 11%,transparent);text-decoration:line-through;text-decoration-color:color-mix(in srgb,var(--danger) 55%,transparent)}
+ .diff .add{background:color-mix(in srgb,var(--success) 14%,transparent)}
+ .diff small{color:var(--text-secondary)}
+ .modal-tabs{display:flex;gap:20px;margin:14px 0 12px;border-bottom:1px solid var(--theme-line-soft)}
+ .modal-tabs button{border:0;border-bottom:2px solid transparent;padding:8px 1px;color:var(--text-secondary);background:transparent;cursor:pointer}
+ .modal-tabs button[aria-selected=true]{border-color:var(--accent);color:var(--text-primary);font-weight:600}
+ .take{display:flex;flex-wrap:wrap;gap:20px;margin-bottom:14px}
+ .read{display:grid;grid-template-columns:minmax(0,1fr) 290px;gap:36px;align-items:start;margin-top:10px}
+ .read h2{margin:10px 0 6px;font-size:23px}
+ .read-meta{display:flex;flex-wrap:wrap;align-items:center;gap:10px;color:var(--text-tertiary);font-size:12px}
+ .read-actions{display:flex;gap:8px;margin:16px 0 22px}
+ .prose{max-width:680px;font-size:16px;line-height:1.95}
+ .prose p{margin:0 0 1em;text-indent:2em}
+ .note{margin:0 0 18px;padding-left:12px;border-left:2px solid var(--theme-line);color:var(--text-secondary);font-size:13px;line-height:1.6}
+ .rate{position:sticky;top:0;display:grid;gap:16px;padding:18px;border:1px solid var(--theme-line);border-radius:12px;background:var(--surface-raised)}
+ .rate h3{display:flex;justify-content:space-between;margin:0;font-size:14px}
+ .rate h3 small{color:var(--text-tertiary);font-weight:400}
+ .rate hr{width:100%;margin:0;border:0;border-top:1px solid var(--theme-line-soft)}
+ .bar{display:grid;gap:6px;font-size:13px}
+ .bar>div{display:flex;justify-content:space-between}
+ .bar b{font-variant-numeric:tabular-nums}
+ .bar em{margin-left:6px;color:var(--text-tertiary);font-size:11px;font-style:normal}
+ .track{display:block;height:5px;border-radius:5px;background:var(--surface-selected);overflow:hidden}
+ .track i{display:block;height:100%;border-radius:5px;background:var(--text-secondary)}
+ .slide{display:grid;grid-template-columns:minmax(0,1fr);gap:3px;color:var(--text-primary);font-size:13px}
+ .slide>span{display:flex;justify-content:space-between}
+ .slide input{appearance:none;height:6px;margin:8px 0;min-width:0;padding:0;border:0;border-radius:6px;background:linear-gradient(to right,var(--accent) var(--v),var(--surface-selected) var(--v));cursor:pointer}
+ .slide input::-webkit-slider-thumb{appearance:none;width:16px;height:16px;border:2px solid var(--surface-raised);border-radius:50%;background:var(--accent);box-shadow:0 1px 4px rgb(0 0 0/.3)}
+ .slide input.unset{background:var(--surface-selected)}
+ .slide input.unset::-webkit-slider-thumb{background:var(--text-tertiary)}
+ .slide small{display:flex;justify-content:space-between;color:var(--text-tertiary);font-size:11px}
+ .rate .primary-button{width:100%}
+ .table-wrap{overflow-x:auto;border:1px solid var(--theme-line-soft);border-radius:12px}
+ table{width:100%;border-collapse:collapse;background:var(--surface-main);font-variant-numeric:tabular-nums}
+ th,td{padding:12px 14px;border-bottom:1px solid var(--theme-line-soft);text-align:right;white-space:nowrap}
+ th:first-child,td:first-child{text-align:left}
+ tr:last-child td{border-bottom:0}
+ th{color:var(--text-secondary);font-size:12px;font-weight:500}
+ th button{border:0;padding:2px 0;color:inherit;background:transparent;cursor:pointer}
+ th button[aria-pressed=true]{color:var(--text-primary);font-weight:650}
+ td button{border:0;padding:0;color:var(--text-primary);background:transparent;font-weight:600;cursor:pointer}
+ td button:hover{color:var(--accent)}
+ td.weak{color:var(--text-tertiary)}
+}
+.combined-marketplace-panel{overflow:hidden}
+@media (max-width:1100px){@scope (.pc-window){.read{grid-template-columns:minmax(0,1fr) 250px;gap:22px}.new-row{gap:7px}}}
+.a-screen .combined-marketplace{flex:1;height:auto;min-height:0}
+.a-screen .combined-marketplace-tabs{margin:0 16px;gap:24px}
+.a-screen .combined-marketplace-tabs button{min-height:44px}
+.a-screen .team-plaza-page{padding:14px 16px 28px!important}
+.a-screen .kinds{flex-wrap:nowrap;margin:0 -16px 12px;padding:0 16px;overflow-x:auto;scrollbar-width:none}
+.a-screen .kinds button,.a-screen .primary-button,.a-screen .secondary-button,.a-screen .danger-outline-button{min-height:44px}
+.a-screen .plaza-filters>*{flex:1 1 40%}
+.a-screen .plaza-filters .search-field{flex:1 1 100%;min-width:0}
+.a-screen .plaza-filters .primary-button{flex:0 0 auto}
+.a-screen .seg button{flex:1;min-height:38px}
+.a-screen .team-grid{grid-template-columns:minmax(0,1fr)}
+.a-screen .new-row{grid-template-columns:repeat(2,minmax(0,1fr))}
+.a-screen .publish-form{grid-template-columns:minmax(0,1fr)}
+.a-screen .mine-row{grid-template-columns:minmax(0,1fr) auto}
+.a-screen .mine-actions{grid-column:1/-1;flex-wrap:wrap}
+.a-screen .read{grid-template-columns:minmax(0,1fr);gap:22px}
+.a-screen .rate{position:static}
+.a-screen .card-actions{flex-wrap:wrap}
+.a-screen th,.a-screen td{padding:12px 10px}
+.a-screen .flat-select{min-height:44px;min-width:0}
+@scope (.sc){
+ .flat-select{appearance:none;field-sizing:content;flex:none;width:auto;min-width:0;min-height:34px;padding:0 20px 0 6px;background:var(--chev) no-repeat right 4px center/12px;cursor:pointer}
+}
+:root{--chev:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23808285' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")}
+.a-screen .plaza-filters>.flat-select{flex:none}
+.a-screen .plaza-filters>.primary-button{margin-left:auto}
+@scope (.sc){.model-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}.box-select:disabled{opacity:.5}}
+.a-screen .model-row{grid-template-columns:minmax(0,1fr)}
+@scope (.sc){.box-select{appearance:none;padding-right:34px;background-image:var(--chev);background-repeat:no-repeat;background-position:right 12px center;background-size:14px}}
+</style></head><body><div id="stage"></div><div id="proto-bar"><div><button type="button" data-set="device" data-value="pc">电脑</button><button type="button" data-set="device" data-value="app">手机</button></div><div><button type="button" data-set="theme" data-value="light">浅色</button><button type="button" data-set="theme" data-value="dark">深色</button></div></div><div id="toast" role="status" hidden></div><script>
+const ICON={"search":"\u003csvg width=\"15\" height=\"15\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" aria-hidden=\"true\">\u003ccircle cx=\"11\" cy=\"11\" r=\"7\"/>\u003cpath d=\"m16 16 5 5\"/>\u003c/svg>"};
+const SIDEBAR="\u003caside class=\"left-sidebar\" aria-label=\"DeepWrite 导航与资源树\">\u003cheader class=\"sidebar-brand-row\">\u003cbutton class=\"brand-button\" type=\"button\" aria-label=\"DeepWrite 工作区菜单\">\u003cspan class=\"brand-mark\">\u003csvg width=\"19\" height=\"19\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\u003cimage href=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAABGdBTUEAALGPC/xhBQAAACBjSFJNAAB6JgAAgIQAAPoAAACA6AAAdTAAAOpgAAA6mAAAF3CculE8AAAARGVYSWZNTQAqAAAACAABh2kABAAAAAEAAAAaAAAAAAADoAEAAwAAAAEAAQAAoAIABAAAAAEAAABAoAMABAAAAAEAAABAAAAAAEZRQrAAAAGfaVRYdFhNTDpjb20uYWRvYmUueG1wAAAAAAA8eDp4bXBtZXRhIHhtbG5zOng9ImFkb2JlOm5zOm1ldGEvIiB4OnhtcHRrPSJYTVAgQ29yZSA2LjAuMCI+CiAgIDxyZGY6UkRGIHhtbG5zOnJkZj0iaHR0cDovL3d3dy53My5vcmcvMTk5OS8wMi8yMi1yZGYtc3ludGF4LW5zIyI+CiAgICAgIDxyZGY6RGVzY3JpcHRpb24gcmRmOmFib3V0PSIiCiAgICAgICAgICAgIHhtbG5zOmV4aWY9Imh0dHA6Ly9ucy5hZG9iZS5jb20vZXhpZi8xLjAvIj4KICAgICAgICAgPGV4aWY6UGl4ZWxYRGltZW5zaW9uPjEwMjQ8L2V4aWY6UGl4ZWxYRGltZW5zaW9uPgogICAgICAgICA8ZXhpZjpQaXhlbFlEaW1lbnNpb24+MTAyNDwvZXhpZjpQaXhlbFlEaW1lbnNpb24+CiAgICAgIDwvcmRmOkRlc2NyaXB0aW9uPgogICA8L3JkZjpSREY+CjwveDp4bXBtZXRhPgpVgmNYAAALy0lEQVRoBe1ZC3BU5RW+z30k2WxIYgLJBghJSMiDl7ykIJSpL6hjtWrFTsdWmGmtbakDUlt1FIcZmRHsdBy17ShMC04LAj5KBZHyKoJEjUSESIwJIQkJCRvy2Nfdvfduv3Pv7ibZPO4NpKXO5M7O3f/+93+c75zvnP/8/2VnzVvIfJMv7pssPMk+CuB6W3DUAqMWuEYNjFLoGhV4zd0FkyOEtctk417NWJalp8hfrxcjVTQFICTLFlF0OJIicoTDDMQKDyhDn1pFVUMhORgMScGQoijoLvC4uBHEYwwA0hcXTV67+pc5OVksSR1mAIBRtTvKqlYTvdOrnkpFVSRJ6u72trnb6xtaztVcqKqub2hq9fklUeQBZkAdDKvSAACIY7WIT/5mVUnpDIYJaENropPcOoa4ewyJVtABs+EpbC4ZDXg83pq6xiPHKz84UvH1+WaO40ThmmCwQydzqqqOSXHu2r7ZmeJkVMg6uNw9ZolBioLpZROyj8AxPOvr6Dpw9LNtbx6sqmkEPzlO85VhKV9rzGe5JgzRC2T1+fylxYWTJhUxbJjBNByn3VmGJznoTpXRAmrQgO7RmohgGq90kIrMyDJkLpwyYdmSGXar5XRVvRSSeXQc/mVgAQyoKDBC8k8eeiA/L5eNUT9WiJBeo37fSjiMIHAJNkuyI2GMM9GeaGMEFqIzcoiMqZsFMot8RcW5ZzfuON942WoxoHR/gMYA0AdECoZCg/vcoNansCNwNqs1xZk0wZUxrSR33o2FxQUuziowUpAIqXPSIlxsbF3z3LYvqhvhcv2lHKLGFIAh+hu+IgtBTDUsw5Rq2G6zlBZOuPfO+bctmipA36FQBIaFv9Ti/vnv/lJTf8kiDsMOBj5gKJ9hAyxksAN8FAZEwAGephb3gaOVFadr8ydkZIwdA44SnWQ5yZkwo8h14NiZQDCElcJwZL3Bfx1AnBwQDAuZIPAXLl7ef7gyMzVp8mRXDEPaWKfTLh766BzaxHUc7PF/DSAmBwwSDMmHjp/NTE0smpLDIDTBDiF5cl7m6aqmuka3YA7DdQMAJOAVguuHn9RML8zKdqWFEaBUhRO4samJe4+eNZk/mbVUTHMjW0Dsl4Lyhlff6+7wIOyG4e1ScGZJ9qzSHCRRZua6nhbQ5QPdW9o6kxOtM6dPROoHDLzAqYpy8KMaMyy6zhbQMSBuvrX/VKe7iyVOUQY7uzQ7fUwiwq6hEf4vAMAIFy5eOXmqluNZyK/ISkZqQlFuuqxgwTa4zAIAPbEQ4W4wXr/X6AOW+wPBANKdwQXCyB9W1EH9oBCm4nm2JD8DE/YbL77C1JoHf0qwW5OdDq/H19nlwZYEgTx+pIGeIbrTYZ85Ozd7XKrH4z9ddaH2Qhv69s89EVWrvr7k9wYwsAoMKjPJlYKdz0Cj9qkzBgDpp08tfGL1iqyM1M6u7pOffvG3HfuqaxtsVkufkfo9SFJo8fySVSuX5uVmUnIaVryd3nfe/+SVrQe9/mCcg4I8re2e9g5PZloixSJZzUxLsIg8TDA0CIMoBMuKorhp/WNFpQVWjnUmJxaX5t++ZE67u+PMl3VD2AGEuXfp3PVPLE9PczDBEGWgsmKxcGVTJ5bmZR4tr0aDvnZgQbBb5+eD/aqM5EJFgz1HvpJldej9p4EPAACEHpeRxkgSVhlaL/1+sGLdkyuX370kgIxyoAtzL55X/NtV94ggGqSP7d3gA77AnFl56361jOO53h6FFEOWlW5vAF5MbqCqVpEjCxh5gQEAXTx4FeWMegavJV5cWH181fJbbp7ZHwPkyBmX9tSv78H00DpJj8vK0y5HE071BxYvKHzoe7PhIb3hQ1bQNQwX0ABgmTbjA6YAxO/fMZWiCDz71OofFuRmI6WJyQGlwuJrH7kzMyuVUmVIT6qVX319f+Xp84wIrStEcSm44r65UwuzcFgR6wtG2SzQDG0SoiqLvRy0YA4AcSBqAfgULTeUAKemO59d82Ci3Yodjz4DyHP/d+ctvrmMCUhkMfx49g9b9v9+8wdrnt9Zd74Fzkr7I0VJsAuPPbTAagFJiCVYs1IcNlemA2jJAtpvUKl7vTABgMTQRAEGNuzz+rAiRGgtSVOn56/+6V1wNciBw5+pU8b/4uHbgY26oL1F2P+vU1vfOpGcZG9p63r+5X0ITRgE8oWk0Kyy7OVLpwUkMiDuC2a6MlPtOD4Kw9nQl1RmfJkAQINo0uAu8BWfV29/5zBjxcZPmyMgff+uBT/70a1Yqlxj09av/UGSw0b5PaYX2ObGto2vvQ9SwUdtVuHEqbq//+NjXuTwFiQJBUMr7505b1pOl0cqyb9h5T3TSP0RCpFGNMUZYDBeBzT5o/yhLzrhF/+0u7RofGnZJApNEFRWH/nxbcUFWbmu9PETMyJhB9FECb/wx73NrZ02QksXcp7Xd568aXpOwfi0YBCsUe0W/rlHF52obJg/LSs12RrSkjkaE+IDpN5tyPswLYBUkWO9vsAzL2xzt7bTCQ/MQuFVWbSwbPz4G3qCplV4Y9exA8erYtJDDLhpR5d/0+ajUjCo520IO2lO291LClIcFpR14kF0MhGGNXGZAaCbMsoiWtqE6tqmpzds9Xn9EQyYMhgk6hOvwoxNOHz485f+egjnh3Ey4ODk+Kn6P28/acERC+kZ/kyZEqiv84oUr/0Qjil3GnodNv2RT6N7zBMYENry7/Kqx9dtabvcwdhE7VshTnwRczjGKnxw4NSTm96GBAPuza2isOXtzzbvrgA6DSCpBm7BU0Ai6RGSEKo8vqAURMEAgUkfiEahMKlNVyq4AQwrHnv54Qe+vXD2ZARB6LL+onvnnvJd+z6FIINtzGlfz7EvvVFec8H94B1TcjITscJ1eQPNbZ4ClwPUAga0abvig2Gw2sTZMO7RHIDYOkBG6HEtHEI1NLc/s/HNjPTk9FQHSHzxUgfSAfBk6HNCRCVBYPccqTlUXp91Q6IocM2Xvd+aNvbpFTciFgMAmF3T2AUKDX6aFgFiDgAJrflALwvoA1BSyXPtHd7L7d3YhkO1vb02Tltxj1jFQrJa29SJ4aHyO+bn6Os0GIWUovKrKwMyMG4QM06MLrr0OoweC8TGQnhBZgowFPCHc6E5ekHTt8xxzShEbEUgUjlWbWr1nKntEMnRDS6TALR1oIdIBoMO6zWIXjgh5dH7imnh0JwYnn3g45Yr3Qi1xgBMU0hbXDQPNrXCm8GAHSOSuRmF6U+vmJGeYoH6AYCH+tv87x5rhGOYGcQMgBhzEEzp8MbMuAO2oZ6QEWu3ttsdm5Zw16KJ938nN8HK6dITf7jwlj21l9yIBPFryIBjmgGAWaF1bYWipQcnaIpm2l727VUccBpUIqJjqw4XH5NszXM555Zm3FSWkZlqQ9ihbQBZWMWKsuNgw96Pmk1Kj2HNAYhET9pxlBRkvbbhYUoEtEp9YqDC9FqZojjB1PYlZC6tHhU4MbFZeWeimOIQk+zgB745yNgPwSLogpULHwbePdb0yu6avlvNwRQSqTcHgGhDGsIPx8fz5hbokmGfjlVTr6eMSGuAymhGSQUNT6SAfQAyB1z48KrV09YRBXwnCEjKa++d37rvPKYaeQB64hVhEaSUYnqluEGbEVKzlswMUEaDSHgBwlioQRlaF0UW2+yKL92b/1lbce6KRcBnSwOVx702sAA+TXR0+RouXnZm5DJ+hRITGAP8Ucmd6QkXG3FtKiIRIOtQfaTc04CqWZ6cAT8kb+2dUuVX7XtPNJWfdQdl2sXHCWfm0fgTE87Tiguy1z6yLGdcChvdbZAuSZ3EH039vQoRI/Sq0dqAPNjFe3wSkpz65u6quo4v6ztb3H7ARcQ0EfEHhmMMAP2AAUcMjiR732ADjWoGiY4M3UeL0X8yRuSCJZA4SCElGIIr0N4fiRrW7uj7q/w3oJA+Kr5tQdcdnb6rnETvFsmMWeh7eB8ih5zVFACMQLS9ajMPKcE1vrwav7nGKUe2+yiAkdXn8EcbtcDwdTayPUYtMLL6HP5o33gL/Afn/yU/FqqcrAAAAABJRU5ErkJggg==\" x=\"0\" y=\"0\" width=\"24\" height=\"24\" style=\"clip-path: inset(0px round 22%);\">\u003c/image>\u003c/svg>\u003c/span>\u003cspan class=\"brand-name\">DeepWrite\u003c/span>\u003c/button>\u003cdiv class=\"sidebar-brand-actions\">\u003cbutton data-v-37f3702e=\"\" class=\"icon-button workspace-pane-layout-toggle\" type=\"button\" aria-label=\"切换页面布局为：目录｜文本内容｜智能体\" title=\"切换页面布局为：目录｜文本内容｜智能体\" data-layout=\"agent-editor\" data-testid=\"workspace-pane-layout-toggle\">\u003csvg data-v-37f3702e=\"\" width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\u003crect x=\"3\" y=\"4\" width=\"18\" height=\"16\" rx=\"2\">\u003c/rect>\u003cpath d=\"M7.2 4v16\">\u003c/path>\u003crect x=\"9.9\" y=\"6.8\" width=\"3.4\" height=\"10.4\" rx=\"1\" fill=\"currentColor\" stroke=\"none\">\u003c/rect>\u003c/svg>\u003c/button>\u003cbutton class=\"icon-button\" type=\"button\" aria-label=\"收起左侧栏\" title=\"收起左侧栏\">\u003csvg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\u003crect x=\"3\" y=\"4\" width=\"18\" height=\"16\" rx=\"2\">\u003c/rect>\u003cpath d=\"M9 4v16\">\u003c/path>\u003c/svg>\u003c/button>\u003c/div>\u003c/header>\u003cnav class=\"primary-nav new-book-nav\" aria-label=\"新建书籍\">\u003cbutton class=\"nav-row\" type=\"button\" data-nav-id=\"create-book\">\u003csvg width=\"17\" height=\"17\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\u003cpath d=\"M12 5v14M5 12h14\">\u003c/path>\u003c/svg>\u003cspan>新建书籍\u003c/span>\u003ckbd>Ctrl N\u003c/kbd>\u003c/button>\u003c/nav>\u003cdiv class=\"sidebar-scroll transient-scrollbar\">\u003cnav class=\"primary-nav scrollable-primary-nav\" aria-label=\"主要功能\">\u003cbutton class=\"nav-row\" type=\"button\" data-nav-id=\"agent-teams\">\u003csvg width=\"17\" height=\"17\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\u003cpath d=\"M9.5 5.5A3 3 0 0 0 4.8 8a3.2 3.2 0 0 0 .2 6 3 3 0 0 0 4.5 3.5M14.5 5.5A3 3 0 0 1 19.2 8a3.2 3.2 0 0 1-.2 6 3 3 0 0 1-4.5 3.5M12 4v16M8 10h4M12 14h4\">\u003c/path>\u003c/svg>\u003cspan>智能体团队\u003c/span>\u003c/button>\u003cbutton class=\"nav-row more-toggle is-expanded\" type=\"button\" data-nav-id=\"more\" aria-expanded=\"true\" aria-controls=\"more-feature-list\">\u003csvg width=\"17\" height=\"17\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\u003ccircle cx=\"5\" cy=\"12\" r=\"1\" fill=\"currentColor\" stroke=\"none\">\u003c/circle>\u003ccircle cx=\"12\" cy=\"12\" r=\"1\" fill=\"currentColor\" stroke=\"none\">\u003c/circle>\u003ccircle cx=\"19\" cy=\"12\" r=\"1\" fill=\"currentColor\" stroke=\"none\">\u003c/circle>\u003c/svg>\u003cspan>更多功能\u003c/span>\u003csvg width=\"13\" height=\"13\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" class=\"more-toggle-chevron\">\u003cpath d=\"m9 6 6 6-6 6\">\u003c/path>\u003c/svg>\u003c/button>\u003cdiv id=\"more-feature-list\" class=\"more-feature-list\">\u003cbutton class=\"more-feature-row\" type=\"button\" data-feature-id=\"chat-assistant\" title=\"打开独立聊天助手\">\u003cspan class=\"more-feature-icon\">\u003csvg width=\"15\" height=\"15\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\u003cpath d=\"M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H9l-5 4v-4a2 2 0 0 1-1-2V7a2 2 0 0 1 2-2Z\">\u003c/path>\u003c/svg>\u003c/span>\u003cspan class=\"more-feature-copy\">\u003cstrong>聊天\u003c/strong>\u003csmall>打开独立聊天助手\u003c/small>\u003c/span>\u003c!--v-if-->\u003c/button>\u003cbutton class=\"more-feature-row\" type=\"button\" data-feature-id=\"skill-marketplace\" title=\"技能、团队、预设、经验和试笔\">\u003cspan class=\"more-feature-icon\">\u003csvg width=\"15\" height=\"15\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\u003ccircle cx=\"12\" cy=\"12\" r=\"9\">\u003c/circle>\u003cpath d=\"M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18\">\u003c/path>\u003c/svg>\u003c/span>\u003cspan class=\"more-feature-copy\">\u003cstrong>资源广场\u003c/strong>\u003csmall>技能、团队、预设、经验和试笔\u003c/small>\u003c/span>\u003c!--v-if-->\u003c/button>\u003cbutton class=\"more-feature-row\" type=\"button\" data-feature-id=\"short-book-analysis\" title=\"整篇分析，支持最多 10 本联合提炼\">\u003cspan class=\"more-feature-icon\">\u003csvg width=\"15\" height=\"15\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\u003cpath d=\"M4 5.5A2.5 2.5 0 0 1 6.5 3H11v16H6.5A2.5 2.5 0 0 0 4 21.5zM20 5.5A2.5 2.5 0 0 0 17.5 3H13v16h4.5a2.5 2.5 0 0 1 2.5 2.5z\">\u003c/path>\u003c/svg>\u003c/span>\u003cspan class=\"more-feature-copy\">\u003cstrong>短篇拆书分析\u003c/strong>\u003csmall>整篇分析，支持最多 10 本联合提炼\u003c/small>\u003c/span>\u003c!--v-if-->\u003c/button>\u003cbutton class=\"more-feature-row\" type=\"button\" data-feature-id=\"long-book-analysis\" title=\"分批提炼长篇剧情、人物与文风\">\u003cspan class=\"more-feature-icon\">\u003csvg width=\"15\" height=\"15\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\u003cpath d=\"M4 5.5A2.5 2.5 0 0 1 6.5 3H11v16H6.5A2.5 2.5 0 0 0 4 21.5zM20 5.5A2.5 2.5 0 0 0 17.5 3H13v16h4.5a2.5 2.5 0 0 1 2.5 2.5z\">\u003c/path>\u003c/svg>\u003c/span>\u003cspan class=\"more-feature-copy\">\u003cstrong>长篇拆书分析\u003c/strong>\u003csmall>分批提炼长篇剧情、人物与文风\u003c/small>\u003c/span>\u003c!--v-if-->\u003c/button>\u003cbutton class=\"more-feature-row\" type=\"button\" data-feature-id=\"device-sync\" title=\"电脑和手机接着写\">\u003cspan class=\"more-feature-icon\">\u003csvg width=\"15\" height=\"15\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\u003cpath d=\"M4 7h16v13H4zM3 4h18v3H3zM9 11h6\">\u003c/path>\u003c/svg>\u003c/span>\u003cspan class=\"more-feature-copy\">\u003cstrong>双端同步\u003c/strong>\u003csmall>电脑和手机接着写\u003c/small>\u003c/span>\u003c!--v-if-->\u003c/button>\u003cbutton class=\"more-feature-row\" type=\"button\" data-feature-id=\"dw-preset-workbench\" title=\"编写掌世者、部件和搭配\">\u003cspan class=\"more-feature-icon\">\u003csvg width=\"15\" height=\"15\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\u003cpath d=\"m15 4 5 5L9 20H4v-5zM13 6l5 5\">\u003c/path>\u003cpath d=\"M6 3v3M4.5 4.5h3M19 15v4M17 17h4\">\u003c/path>\u003c/svg>\u003c/span>\u003cspan class=\"more-feature-copy\">\u003cstrong>DW 预设\u003c/strong>\u003csmall>编写掌世者、部件和搭配\u003c/small>\u003c/span>\u003c!--v-if-->\u003c/button>\u003cbutton class=\"more-feature-row\" type=\"button\" data-feature-id=\"rank-radar\" title=\"看哪个分类最火\">\u003cspan class=\"more-feature-icon\">\u003csvg width=\"15\" height=\"15\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\u003cpath d=\"M3 17l6-6 4 4 8-9M15 6h6v6\">\u003c/path>\u003c/svg>\u003c/span>\u003cspan class=\"more-feature-copy\">\u003cstrong>风向标\u003c/strong>\u003csmall>看哪个分类最火\u003c/small>\u003c/span>\u003c!--v-if-->\u003c/button>\u003cbutton class=\"more-feature-row\" type=\"button\" data-more-features-settings=\"\" aria-label=\"配置更多功能\" title=\"配置更多功能\">\u003cspan class=\"more-feature-icon\">\u003csvg width=\"15\" height=\"15\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\u003ccircle cx=\"5\" cy=\"12\" r=\"1\" fill=\"currentColor\" stroke=\"none\">\u003c/circle>\u003ccircle cx=\"12\" cy=\"12\" r=\"1\" fill=\"currentColor\" stroke=\"none\">\u003c/circle>\u003ccircle cx=\"19\" cy=\"12\" r=\"1\" fill=\"currentColor\" stroke=\"none\">\u003c/circle>\u003c/svg>\u003c/span>\u003cspan class=\"more-feature-copy\">\u003cstrong>启用其他功能\u003c/strong>\u003csmall>前往设置，自由选择需要的功能\u003c/small>\u003c/span>\u003c/button>\u003c/div>\u003c/nav>\u003cdiv class=\"resource-list\">\u003c!--v-if-->\u003csection class=\"resource-section\">\u003cdiv class=\"resource-section-heading\">\u003cbutton class=\"section-toggle\" type=\"button\" aria-expanded=\"true\" aria-label=\"折叠创作空间\">\u003csvg width=\"15\" height=\"15\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\u003cpath d=\"M4 5.5A2.5 2.5 0 0 1 6.5 3H11v16H6.5A2.5 2.5 0 0 0 4 21.5zM20 5.5A2.5 2.5 0 0 0 17.5 3H13v16h4.5a2.5 2.5 0 0 1 2.5 2.5z\">\u003c/path>\u003c/svg>\u003cspan>创作空间\u003c/span>\u003csvg width=\"13\" height=\"13\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" class=\"section-toggle-chevron\">\u003cpath d=\"m9 6 6 6-6 6\">\u003c/path>\u003c/svg>\u003c/button>\u003cdiv class=\"section-action-area\">\u003cbutton class=\"section-action\" type=\"button\" aria-label=\"创作空间新建或导入\" aria-expanded=\"false\" aria-haspopup=\"menu\">\u003csvg width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\u003cpath d=\"M12 5v14M5 12h14\">\u003c/path>\u003c/svg>\u003c/button>\u003c!--v-if-->\u003c/div>\u003c/div>\u003cul class=\"resource-tree\" aria-label=\"创作空间下的内容\">\u003c!--v-if-->\u003cli data-v-ed1cd59c=\"\" class=\"tree-node\">\u003cbutton data-v-ed1cd59c=\"\" class=\"tree-row has-node-action\" data-tree-depth=\"0\" type=\"button\" title=\"雾港来信\" data-resource-id=\"book-2355ae4b\" aria-expanded=\"true\" aria-label=\"折叠雾港来信\" draggable=\"true\" style=\"--tree-depth: 0;\">\u003csvg data-v-ed1cd59c=\"\" width=\"15\" height=\"15\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\u003cpath d=\"M4 5.5A2.5 2.5 0 0 1 6.5 3H11v16H6.5A2.5 2.5 0 0 0 4 21.5zM20 5.5A2.5 2.5 0 0 0 17.5 3H13v16h4.5a2.5 2.5 0 0 1 2.5 2.5z\">\u003c/path>\u003c/svg>\u003cspan data-v-ed1cd59c=\"\" class=\"tree-label\">雾港来信\u003c/span>\u003c!--v-if-->\u003cspan data-v-ed1cd59c=\"\" class=\"tree-badge\">短篇\u003c/span>\u003cspan data-v-ed1cd59c=\"\" class=\"tree-chevron is-open\">\u003csvg data-v-ed1cd59c=\"\" width=\"13\" height=\"13\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\u003cpath d=\"m9 6 6 6-6 6\">\u003c/path>\u003c/svg>\u003c/span>\u003c/button>\u003cdiv data-v-ed1cd59c=\"\" class=\"tree-node-action-area\">\u003cbutton data-v-ed1cd59c=\"\" class=\"tree-node-action\" type=\"button\" aria-label=\"雾港来信更多操作\" aria-expanded=\"false\" aria-haspopup=\"menu\">\u003csvg data-v-ed1cd59c=\"\" width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\u003ccircle cx=\"5\" cy=\"12\" r=\"1\" fill=\"currentColor\" stroke=\"none\">\u003c/circle>\u003ccircle cx=\"12\" cy=\"12\" r=\"1\" fill=\"currentColor\" stroke=\"none\">\u003c/circle>\u003ccircle cx=\"19\" cy=\"12\" r=\"1\" fill=\"currentColor\" stroke=\"none\">\u003c/circle>\u003c/svg>\u003c/button>\u003c!--v-if-->\u003c/div>\u003c!--v-if-->\u003cul data-v-ed1cd59c=\"\" class=\"tree-children\">\u003cli data-v-ed1cd59c=\"\" class=\"tree-node\">\u003cbutton data-v-ed1cd59c=\"\" class=\"tree-row has-node-action\" data-tree-depth=\"1\" type=\"button\" title=\"人物\" data-resource-id=\"catalog:book-document:book-2355ae4b:character_design\" aria-label=\"人物\" draggable=\"false\" style=\"--tree-depth: 1;\">\u003csvg data-v-ed1cd59c=\"\" width=\"15\" height=\"15\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\u003cpath d=\"M6 3.5h8l4 4V20H6zM14 3.5V8h4\">\u003c/path>\u003c/svg>\u003cspan data-v-ed1cd59c=\"\" class=\"tree-label\">人物\u003c/span>\u003c!--v-if-->\u003c!--v-if-->\u003c!--v-if-->\u003c/button>\u003cdiv data-v-ed1cd59c=\"\" class=\"tree-node-action-area\">\u003cbutton data-v-ed1cd59c=\"\" class=\"tree-node-action\" type=\"button\" aria-label=\"人物更多操作\" aria-expanded=\"false\" aria-haspopup=\"menu\">\u003csvg data-v-ed1cd59c=\"\" width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\u003ccircle cx=\"5\" cy=\"12\" r=\"1\" fill=\"currentColor\" stroke=\"none\">\u003c/circle>\u003ccircle cx=\"12\" cy=\"12\" r=\"1\" fill=\"currentColor\" stroke=\"none\">\u003c/circle>\u003ccircle cx=\"19\" cy=\"12\" r=\"1\" fill=\"currentColor\" stroke=\"none\">\u003c/circle>\u003c/svg>\u003c/button>\u003c!--v-if-->\u003c/div>\u003c!--v-if-->\u003c!--v-if-->\u003c/li>\u003cli data-v-ed1cd59c=\"\" class=\"tree-node\">\u003cbutton data-v-ed1cd59c=\"\" class=\"tree-row\" data-tree-depth=\"1\" type=\"button\" title=\"剧情\" data-resource-id=\"catalog:book-category:book-2355ae4b:plot\" aria-expanded=\"false\" aria-label=\"展开剧情\" draggable=\"false\" style=\"--tree-depth: 1;\">\u003csvg data-v-ed1cd59c=\"\" width=\"15\" height=\"15\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\u003cpath d=\"m12 3 1.2 3.8L17 8l-3.8 1.2L12 13l-1.2-3.8L7 8l3.8-1.2zM18.5 14l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8zM5 13l.8 2.2 2.2.8-2.2.8L5 19l-.8-2.2L2 16l2.2-.8z\">\u003c/path>\u003c/svg>\u003cspan data-v-ed1cd59c=\"\" class=\"tree-label\">剧情\u003c/span>\u003c!--v-if-->\u003c!--v-if-->\u003cspan data-v-ed1cd59c=\"\" class=\"tree-chevron\">\u003csvg data-v-ed1cd59c=\"\" width=\"13\" height=\"13\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\u003cpath d=\"m9 6 6 6-6 6\">\u003c/path>\u003c/svg>\u003c/span>\u003c/button>\u003c!--v-if-->\u003c!--v-if-->\u003c!--v-if-->\u003c/li>\u003cli data-v-ed1cd59c=\"\" class=\"tree-node\">\u003cbutton data-v-ed1cd59c=\"\" class=\"tree-row has-node-action\" data-tree-depth=\"1\" type=\"button\" title=\"正文\" data-resource-id=\"catalog:book-draft-directory:book-2355ae4b:draft\" aria-expanded=\"true\" aria-label=\"选择并折叠正文\" draggable=\"false\" style=\"--tree-depth: 1;\">\u003csvg data-v-ed1cd59c=\"\" width=\"15\" height=\"15\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\u003cpath d=\"M3.5 6.5h6l2 2h9v9.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z\">\u003c/path>\u003c/svg>\u003cspan data-v-ed1cd59c=\"\" class=\"tree-label\">正文\u003c/span>\u003c!--v-if-->\u003c!--v-if-->\u003cspan data-v-ed1cd59c=\"\" class=\"tree-chevron is-open\">\u003csvg data-v-ed1cd59c=\"\" width=\"13\" height=\"13\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\u003cpath d=\"m9 6 6 6-6 6\">\u003c/path>\u003c/svg>\u003c/span>\u003c/button>\u003cdiv data-v-ed1cd59c=\"\" class=\"tree-node-action-area\">\u003cbutton data-v-ed1cd59c=\"\" class=\"tree-node-action\" type=\"button\" aria-label=\"在正文末尾新建小节\" title=\"新建小节\">\u003csvg data-v-ed1cd59c=\"\" width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\u003cpath d=\"M12 5v14M5 12h14\">\u003c/path>\u003c/svg>\u003c/button>\u003c/div>\u003c!--v-if-->\u003cul data-v-ed1cd59c=\"\" class=\"tree-children\">\u003cli data-v-ed1cd59c=\"\" class=\"tree-node\">\u003cbutton data-v-ed1cd59c=\"\" class=\"tree-row has-node-action\" data-tree-depth=\"2\" type=\"button\" title=\"导语\" data-resource-id=\"catalog:book-expert-section:book-2355ae4b:draft:intro\" aria-label=\"导语\" draggable=\"false\" style=\"--tree-depth: 2;\">\u003csvg data-v-ed1cd59c=\"\" width=\"15\" height=\"15\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\u003cpath d=\"M6 3.5h8l4 4V20H6zM14 3.5V8h4\">\u003c/path>\u003c/svg>\u003cspan data-v-ed1cd59c=\"\" class=\"tree-label\">导语\u003c/span>\u003c!--v-if-->\u003c!--v-if-->\u003c!--v-if-->\u003c/button>\u003cdiv data-v-ed1cd59c=\"\" class=\"tree-node-action-area\">\u003cbutton data-v-ed1cd59c=\"\" class=\"tree-node-action\" type=\"button\" aria-label=\"导语更多操作\" aria-expanded=\"false\" aria-haspopup=\"menu\">\u003csvg data-v-ed1cd59c=\"\" width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\u003ccircle cx=\"5\" cy=\"12\" r=\"1\" fill=\"currentColor\" stroke=\"none\">\u003c/circle>\u003ccircle cx=\"12\" cy=\"12\" r=\"1\" fill=\"currentColor\" stroke=\"none\">\u003c/circle>\u003ccircle cx=\"19\" cy=\"12\" r=\"1\" fill=\"currentColor\" stroke=\"none\">\u003c/circle>\u003c/svg>\u003c/button>\u003c!--v-if-->\u003c/div>\u003c!--v-if-->\u003c!--v-if-->\u003c/li>\u003cli data-v-ed1cd59c=\"\" class=\"tree-node\">\u003cbutton data-v-ed1cd59c=\"\" class=\"tree-row has-node-action\" data-tree-depth=\"2\" type=\"button\" title=\"第一节\" data-resource-id=\"catalog:book-expert-section:book-2355ae4b:draft:section-1\" aria-label=\"第一节\" draggable=\"false\" style=\"--tree-depth: 2;\">\u003csvg data-v-ed1cd59c=\"\" width=\"15\" height=\"15\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\u003cpath d=\"M6 3.5h8l4 4V20H6zM14 3.5V8h4\">\u003c/path>\u003c/svg>\u003cspan data-v-ed1cd59c=\"\" class=\"tree-label\">第一节\u003c/span>\u003c!--v-if-->\u003c!--v-if-->\u003c!--v-if-->\u003c/button>\u003cdiv data-v-ed1cd59c=\"\" class=\"tree-node-action-area\">\u003cbutton data-v-ed1cd59c=\"\" class=\"tree-node-action\" type=\"button\" aria-label=\"第一节更多操作\" aria-expanded=\"false\" aria-haspopup=\"menu\">\u003csvg data-v-ed1cd59c=\"\" width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\u003ccircle cx=\"5\" cy=\"12\" r=\"1\" fill=\"currentColor\" stroke=\"none\">\u003c/circle>\u003ccircle cx=\"12\" cy=\"12\" r=\"1\" fill=\"currentColor\" stroke=\"none\">\u003c/circle>\u003ccircle cx=\"19\" cy=\"12\" r=\"1\" fill=\"currentColor\" stroke=\"none\">\u003c/circle>\u003c/svg>\u003c/button>\u003c!--v-if-->\u003c/div>\u003c!--v-if-->\u003c!--v-if-->\u003c/li>\u003cli data-v-ed1cd59c=\"\" class=\"tree-node\">\u003cbutton data-v-ed1cd59c=\"\" class=\"tree-row has-node-action\" data-tree-depth=\"2\" type=\"button\" title=\"第二节\" data-resource-id=\"catalog:book-expert-section:book-2355ae4b:draft:section-2\" aria-label=\"第二节\" draggable=\"false\" style=\"--tree-depth: 2;\">\u003csvg data-v-ed1cd59c=\"\" width=\"15\" height=\"15\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\u003cpath d=\"M6 3.5h8l4 4V20H6zM14 3.5V8h4\">\u003c/path>\u003c/svg>\u003cspan data-v-ed1cd59c=\"\" class=\"tree-label\">第二节\u003c/span>\u003c!--v-if-->\u003c!--v-if-->\u003c!--v-if-->\u003c/button>\u003cdiv data-v-ed1cd59c=\"\" class=\"tree-node-action-area\">\u003cbutton data-v-ed1cd59c=\"\" class=\"tree-node-action\" type=\"button\" aria-label=\"第二节更多操作\" aria-expanded=\"false\" aria-haspopup=\"menu\">\u003csvg data-v-ed1cd59c=\"\" width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\u003ccircle cx=\"5\" cy=\"12\" r=\"1\" fill=\"currentColor\" stroke=\"none\">\u003c/circle>\u003ccircle cx=\"12\" cy=\"12\" r=\"1\" fill=\"currentColor\" stroke=\"none\">\u003c/circle>\u003ccircle cx=\"19\" cy=\"12\" r=\"1\" fill=\"currentColor\" stroke=\"none\">\u003c/circle>\u003c/svg>\u003c/button>\u003c!--v-if-->\u003c/div>\u003c!--v-if-->\u003c!--v-if-->\u003c/li>\u003c/ul>\u003c/li>\u003c/ul>\u003c/li>\u003cli data-v-ed1cd59c=\"\" class=\"tree-node\">\u003cbutton data-v-ed1cd59c=\"\" class=\"tree-row has-node-action\" data-tree-depth=\"0\" type=\"button\" title=\"剧本验证\" data-resource-id=\"book-c61f48f2\" aria-expanded=\"false\" aria-label=\"展开剧本验证\" draggable=\"true\" style=\"--tree-depth: 0;\">\u003csvg data-v-ed1cd59c=\"\" width=\"15\" height=\"15\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\u003cpath d=\"M4 5.5A2.5 2.5 0 0 1 6.5 3H11v16H6.5A2.5 2.5 0 0 0 4 21.5zM20 5.5A2.5 2.5 0 0 0 17.5 3H13v16h4.5a2.5 2.5 0 0 1 2.5 2.5z\">\u003c/path>\u003c/svg>\u003cspan data-v-ed1cd59c=\"\" class=\"tree-label\">剧本验证\u003c/span>\u003c!--v-if-->\u003cspan data-v-ed1cd59c=\"\" class=\"tree-badge\">剧本\u003c/span>\u003cspan data-v-ed1cd59c=\"\" class=\"tree-chevron\">\u003csvg data-v-ed1cd59c=\"\" width=\"13\" height=\"13\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\u003cpath d=\"m9 6 6 6-6 6\">\u003c/path>\u003c/svg>\u003c/span>\u003c/button>\u003cdiv data-v-ed1cd59c=\"\" class=\"tree-node-action-area\">\u003cbutton data-v-ed1cd59c=\"\" class=\"tree-node-action\" type=\"button\" aria-label=\"剧本验证更多操作\" aria-expanded=\"false\" aria-haspopup=\"menu\">\u003csvg data-v-ed1cd59c=\"\" width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\u003ccircle cx=\"5\" cy=\"12\" r=\"1\" fill=\"currentColor\" stroke=\"none\">\u003c/circle>\u003ccircle cx=\"12\" cy=\"12\" r=\"1\" fill=\"currentColor\" stroke=\"none\">\u003c/circle>\u003ccircle cx=\"19\" cy=\"12\" r=\"1\" fill=\"currentColor\" stroke=\"none\">\u003c/circle>\u003c/svg>\u003c/button>\u003c!--v-if-->\u003c/div>\u003c!--v-if-->\u003c!--v-if-->\u003c/li>\u003cli data-v-ed1cd59c=\"\" class=\"tree-node\">\u003cbutton data-v-ed1cd59c=\"\" class=\"tree-row has-node-action\" data-tree-depth=\"0\" type=\"button\" title=\"长篇验证\" data-resource-id=\"long-book:longbook_feab5791\" aria-expanded=\"false\" aria-label=\"选择并展开长篇验证\" draggable=\"true\" style=\"--tree-depth: 0;\">\u003csvg data-v-ed1cd59c=\"\" width=\"15\" height=\"15\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\u003cpath d=\"M4 5.5A2.5 2.5 0 0 1 6.5 3H11v16H6.5A2.5 2.5 0 0 0 4 21.5zM20 5.5A2.5 2.5 0 0 0 17.5 3H13v16h4.5a2.5 2.5 0 0 1 2.5 2.5z\">\u003c/path>\u003c/svg>\u003cspan data-v-ed1cd59c=\"\" class=\"tree-label\">长篇验证\u003c/span>\u003c!--v-if-->\u003cspan data-v-ed1cd59c=\"\" class=\"tree-badge\">长篇\u003c/span>\u003cspan data-v-ed1cd59c=\"\" class=\"tree-chevron\">\u003csvg data-v-ed1cd59c=\"\" width=\"13\" height=\"13\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\u003cpath d=\"m9 6 6 6-6 6\">\u003c/path>\u003c/svg>\u003c/span>\u003c/button>\u003cdiv data-v-ed1cd59c=\"\" class=\"tree-node-action-area\">\u003cbutton data-v-ed1cd59c=\"\" class=\"tree-node-action\" type=\"button\" aria-label=\"长篇验证更多操作\" aria-expanded=\"false\" aria-haspopup=\"menu\">\u003csvg data-v-ed1cd59c=\"\" width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\u003ccircle cx=\"5\" cy=\"12\" r=\"1\" fill=\"currentColor\" stroke=\"none\">\u003c/circle>\u003ccircle cx=\"12\" cy=\"12\" r=\"1\" fill=\"currentColor\" stroke=\"none\">\u003c/circle>\u003ccircle cx=\"19\" cy=\"12\" r=\"1\" fill=\"currentColor\" stroke=\"none\">\u003c/circle>\u003c/svg>\u003c/button>\u003c!--v-if-->\u003c/div>\u003c!--v-if-->\u003c!--v-if-->\u003c/li>\u003cli data-v-ed1cd59c=\"\" class=\"tree-node\">\u003cbutton data-v-ed1cd59c=\"\" class=\"tree-row has-node-action\" data-tree-depth=\"0\" type=\"button\" title=\"卷纲验收\" data-resource-id=\"long-book:longbook_198e42a1\" aria-expanded=\"false\" aria-label=\"选择并展开卷纲验收\" draggable=\"true\" style=\"--tree-depth: 0;\">\u003csvg data-v-ed1cd59c=\"\" width=\"15\" height=\"15\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\u003cpath d=\"M4 5.5A2.5 2.5 0 0 1 6.5 3H11v16H6.5A2.5 2.5 0 0 0 4 21.5zM20 5.5A2.5 2.5 0 0 0 17.5 3H13v16h4.5a2.5 2.5 0 0 1 2.5 2.5z\">\u003c/path>\u003c/svg>\u003cspan data-v-ed1cd59c=\"\" class=\"tree-label\">卷纲验收\u003c/span>\u003c!--v-if-->\u003cspan data-v-ed1cd59c=\"\" class=\"tree-badge\">长篇\u003c/span>\u003cspan data-v-ed1cd59c=\"\" class=\"tree-chevron\">\u003csvg data-v-ed1cd59c=\"\" width=\"13\" height=\"13\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\u003cpath d=\"m9 6 6 6-6 6\">\u003c/path>\u003c/svg>\u003c/span>\u003c/button>\u003cdiv data-v-ed1cd59c=\"\" class=\"tree-node-action-area\">\u003cbutton data-v-ed1cd59c=\"\" class=\"tree-node-action\" type=\"button\" aria-label=\"卷纲验收更多操作\" aria-expanded=\"false\" aria-haspopup=\"menu\">\u003csvg data-v-ed1cd59c=\"\" width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\u003ccircle cx=\"5\" cy=\"12\" r=\"1\" fill=\"currentColor\" stroke=\"none\">\u003c/circle>\u003ccircle cx=\"12\" cy=\"12\" r=\"1\" fill=\"currentColor\" stroke=\"none\">\u003c/circle>\u003ccircle cx=\"19\" cy=\"12\" r=\"1\" fill=\"currentColor\" stroke=\"none\">\u003c/circle>\u003c/svg>\u003c/button>\u003c!--v-if-->\u003c/div>\u003c!--v-if-->\u003c!--v-if-->\u003c/li>\u003cli data-v-ed1cd59c=\"\" class=\"tree-node\">\u003cbutton data-v-ed1cd59c=\"\" class=\"tree-row has-node-action\" data-tree-depth=\"0\" type=\"button\" title=\"分幕权限核验\" data-resource-id=\"mystery-book:mys_4c2b18ee\" aria-label=\"分幕权限核验\" draggable=\"true\" style=\"--tree-depth: 0;\">\u003csvg data-v-ed1cd59c=\"\" width=\"15\" height=\"15\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\u003cpath d=\"M4 5.5A2.5 2.5 0 0 1 6.5 3H11v16H6.5A2.5 2.5 0 0 0 4 21.5zM20 5.5A2.5 2.5 0 0 0 17.5 3H13v16h4.5a2.5 2.5 0 0 1 2.5 2.5z\">\u003c/path>\u003c/svg>\u003cspan data-v-ed1cd59c=\"\" class=\"tree-label\">分幕权限核验\u003c/span>\u003c!--v-if-->\u003cspan data-v-ed1cd59c=\"\" class=\"tree-badge\">剧本杀\u003c/span>\u003c!--v-if-->\u003c/button>\u003cdiv data-v-ed1cd59c=\"\" class=\"tree-node-action-area\">\u003cbutton data-v-ed1cd59c=\"\" class=\"tree-node-action\" type=\"button\" aria-label=\"分幕权限核验更多操作\" aria-expanded=\"false\" aria-haspopup=\"menu\">\u003csvg data-v-ed1cd59c=\"\" width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\u003ccircle cx=\"5\" cy=\"12\" r=\"1\" fill=\"currentColor\" stroke=\"none\">\u003c/circle>\u003ccircle cx=\"12\" cy=\"12\" r=\"1\" fill=\"currentColor\" stroke=\"none\">\u003c/circle>\u003ccircle cx=\"19\" cy=\"12\" r=\"1\" fill=\"currentColor\" stroke=\"none\">\u003c/circle>\u003c/svg>\u003c/button>\u003c!--v-if-->\u003c/div>\u003c!--v-if-->\u003c!--v-if-->\u003c/li>\u003cli data-v-ed1cd59c=\"\" class=\"tree-node\">\u003cbutton data-v-ed1cd59c=\"\" class=\"tree-row has-node-action\" data-tree-depth=\"0\" type=\"button\" title=\"章节权限核验\" data-resource-id=\"long-book:longbook_dcf2903c\" aria-expanded=\"false\" aria-label=\"选择并展开章节权限核验\" draggable=\"true\" style=\"--tree-depth: 0;\">\u003csvg data-v-ed1cd59c=\"\" width=\"15\" height=\"15\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\u003cpath d=\"M4 5.5A2.5 2.5 0 0 1 6.5 3H11v16H6.5A2.5 2.5 0 0 0 4 21.5zM20 5.5A2.5 2.5 0 0 0 17.5 3H13v16h4.5a2.5 2.5 0 0 1 2.5 2.5z\">\u003c/path>\u003c/svg>\u003cspan data-v-ed1cd59c=\"\" class=\"tree-label\">章节权限核验\u003c/span>\u003c!--v-if-->\u003cspan data-v-ed1cd59c=\"\" class=\"tree-badge\">长篇\u003c/span>\u003cspan data-v-ed1cd59c=\"\" class=\"tree-chevron\">\u003csvg data-v-ed1cd59c=\"\" width=\"13\" height=\"13\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\u003cpath d=\"m9 6 6 6-6 6\">\u003c/path>\u003c/svg>\u003c/span>\u003c/button>\u003cdiv data-v-ed1cd59c=\"\" class=\"tree-node-action-area\">\u003cbutton data-v-ed1cd59c=\"\" class=\"tree-node-action\" type=\"button\" aria-label=\"章节权限核验更多操作\" aria-expanded=\"false\" aria-haspopup=\"menu\">\u003csvg data-v-ed1cd59c=\"\" width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\u003ccircle cx=\"5\" cy=\"12\" r=\"1\" fill=\"currentColor\" stroke=\"none\">\u003c/circle>\u003ccircle cx=\"12\" cy=\"12\" r=\"1\" fill=\"currentColor\" stroke=\"none\">\u003c/circle>\u003ccircle cx=\"19\" cy=\"12\" r=\"1\" fill=\"currentColor\" stroke=\"none\">\u003c/circle>\u003c/svg>\u003c/button>\u003c!--v-if-->\u003c/div>\u003c!--v-if-->\u003c!--v-if-->\u003c/li>\u003cli data-v-ed1cd59c=\"\" class=\"tree-node\">\u003cbutton data-v-ed1cd59c=\"\" class=\"tree-row has-node-action\" data-tree-depth=\"0\" type=\"button\" title=\"流光动效验收\" data-resource-id=\"book-93a1447d\" aria-expanded=\"false\" aria-label=\"展开流光动效验收\" draggable=\"true\" style=\"--tree-depth: 0;\">\u003csvg data-v-ed1cd59c=\"\" width=\"15\" height=\"15\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\u003cpath d=\"M4 5.5A2.5 2.5 0 0 1 6.5 3H11v16H6.5A2.5 2.5 0 0 0 4 21.5zM20 5.5A2.5 2.5 0 0 0 17.5 3H13v16h4.5a2.5 2.5 0 0 1 2.5 2.5z\">\u003c/path>\u003c/svg>\u003cspan data-v-ed1cd59c=\"\" class=\"tree-label\">流光动效验收\u003c/span>\u003c!--v-if-->\u003cspan data-v-ed1cd59c=\"\" class=\"tree-badge\">短篇\u003c/span>\u003cspan data-v-ed1cd59c=\"\" class=\"tree-chevron\">\u003csvg data-v-ed1cd59c=\"\" width=\"13\" height=\"13\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\u003cpath d=\"m9 6 6 6-6 6\">\u003c/path>\u003c/svg>\u003c/span>\u003c/button>\u003cdiv data-v-ed1cd59c=\"\" class=\"tree-node-action-area\">\u003cbutton data-v-ed1cd59c=\"\" class=\"tree-node-action\" type=\"button\" aria-label=\"流光动效验收更多操作\" aria-expanded=\"false\" aria-haspopup=\"menu\">\u003csvg data-v-ed1cd59c=\"\" width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\u003ccircle cx=\"5\" cy=\"12\" r=\"1\" fill=\"currentColor\" stroke=\"none\">\u003c/circle>\u003ccircle cx=\"12\" cy=\"12\" r=\"1\" fill=\"currentColor\" stroke=\"none\">\u003c/circle>\u003ccircle cx=\"19\" cy=\"12\" r=\"1\" fill=\"currentColor\" stroke=\"none\">\u003c/circle>\u003c/svg>\u003c/button>\u003c!--v-if-->\u003c/div>\u003c!--v-if-->\u003c!--v-if-->\u003c/li>\u003cli data-v-ed1cd59c=\"\" class=\"tree-node\">\u003cbutton data-v-ed1cd59c=\"\" class=\"tree-row has-node-action\" data-tree-depth=\"0\" type=\"button\" title=\"小节权限核验\" data-resource-id=\"book-965ca91a\" aria-expanded=\"false\" aria-label=\"展开小节权限核验\" draggable=\"true\" style=\"--tree-depth: 0;\">\u003csvg data-v-ed1cd59c=\"\" width=\"15\" height=\"15\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\u003cpath d=\"M4 5.5A2.5 2.5 0 0 1 6.5 3H11v16H6.5A2.5 2.5 0 0 0 4 21.5zM20 5.5A2.5 2.5 0 0 0 17.5 3H13v16h4.5a2.5 2.5 0 0 1 2.5 2.5z\">\u003c/path>\u003c/svg>\u003cspan data-v-ed1cd59c=\"\" class=\"tree-label\">小节权限核验\u003c/span>\u003c!--v-if-->\u003cspan data-v-ed1cd59c=\"\" class=\"tree-badge\">短篇\u003c/span>\u003cspan data-v-ed1cd59c=\"\" class=\"tree-chevron\">\u003csvg data-v-ed1cd59c=\"\" width=\"13\" height=\"13\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\u003cpath d=\"m9 6 6 6-6 6\">\u003c/path>\u003c/svg>\u003c/span>\u003c/button>\u003cdiv data-v-ed1cd59c=\"\" class=\"tree-node-action-area\">\u003cbutton data-v-ed1cd59c=\"\" class=\"tree-node-action\" type=\"button\" aria-label=\"小节权限核验更多操作\" aria-expanded=\"false\" aria-haspopup=\"menu\">\u003csvg data-v-ed1cd59c=\"\" width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\u003ccircle cx=\"5\" cy=\"12\" r=\"1\" fill=\"currentColor\" stroke=\"none\">\u003c/circle>\u003ccircle cx=\"12\" cy=\"12\" r=\"1\" fill=\"currentColor\" stroke=\"none\">\u003c/circle>\u003ccircle cx=\"19\" cy=\"12\" r=\"1\" fill=\"currentColor\" stroke=\"none\">\u003c/circle>\u003c/svg>\u003c/button>\u003c!--v-if-->\u003c/div>\u003c!--v-if-->\u003c!--v-if-->\u003c/li>\u003cli data-v-ed1cd59c=\"\" class=\"tree-node\">\u003cbutton data-v-ed1cd59c=\"\" class=\"tree-row has-node-action\" data-tree-depth=\"0\" type=\"button\" title=\"剧集权限核验\" data-resource-id=\"book-821462ae\" aria-expanded=\"false\" aria-label=\"展开剧集权限核验\" draggable=\"true\" style=\"--tree-depth: 0;\">\u003csvg data-v-ed1cd59c=\"\" width=\"15\" height=\"15\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\u003cpath d=\"M4 5.5A2.5 2.5 0 0 1 6.5 3H11v16H6.5A2.5 2.5 0 0 0 4 21.5zM20 5.5A2.5 2.5 0 0 0 17.5 3H13v16h4.5a2.5 2.5 0 0 1 2.5 2.5z\">\u003c/path>\u003c/svg>\u003cspan data-v-ed1cd59c=\"\" class=\"tree-label\">剧集权限核验\u003c/span>\u003c!--v-if-->\u003cspan data-v-ed1cd59c=\"\" class=\"tree-badge\">剧本\u003c/span>\u003cspan data-v-ed1cd59c=\"\" class=\"tree-chevron\">\u003csvg data-v-ed1cd59c=\"\" width=\"13\" height=\"13\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\u003cpath d=\"m9 6 6 6-6 6\">\u003c/path>\u003c/svg>\u003c/span>\u003c/button>\u003cdiv data-v-ed1cd59c=\"\" class=\"tree-node-action-area\">\u003cbutton data-v-ed1cd59c=\"\" class=\"tree-node-action\" type=\"button\" aria-label=\"剧集权限核验更多操作\" aria-expanded=\"false\" aria-haspopup=\"menu\">\u003csvg data-v-ed1cd59c=\"\" width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\u003ccircle cx=\"5\" cy=\"12\" r=\"1\" fill=\"currentColor\" stroke=\"none\">\u003c/circle>\u003ccircle cx=\"12\" cy=\"12\" r=\"1\" fill=\"currentColor\" stroke=\"none\">\u003c/circle>\u003ccircle cx=\"19\" cy=\"12\" r=\"1\" fill=\"currentColor\" stroke=\"none\">\u003c/circle>\u003c/svg>\u003c/button>\u003c!--v-if-->\u003c/div>\u003c!--v-if-->\u003c!--v-if-->\u003c/li>\u003cli data-v-ed1cd59c=\"\" class=\"tree-node\">\u003cbutton data-v-ed1cd59c=\"\" class=\"tree-row has-node-action\" data-tree-depth=\"0\" type=\"button\" title=\"学术权限核验 · 实证 / 理工论文\" data-resource-id=\"book-cf0285b3\" aria-expanded=\"false\" aria-label=\"展开学术权限核验 · 实证 / 理工论文\" draggable=\"true\" style=\"--tree-depth: 0;\">\u003csvg data-v-ed1cd59c=\"\" width=\"15\" height=\"15\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\u003cpath d=\"M4 5.5A2.5 2.5 0 0 1 6.5 3H11v16H6.5A2.5 2.5 0 0 0 4 21.5zM20 5.5A2.5 2.5 0 0 0 17.5 3H13v16h4.5a2.5 2.5 0 0 1 2.5 2.5z\">\u003c/path>\u003c/svg>\u003cspan data-v-ed1cd59c=\"\" class=\"tree-label\">学术权限核验\u003c/span>\u003cspan data-v-ed1cd59c=\"\" class=\"tree-category-tag\">实证 / 理工论文\u003c/span>\u003cspan data-v-ed1cd59c=\"\" class=\"tree-badge\">学术\u003c/span>\u003cspan data-v-ed1cd59c=\"\" class=\"tree-chevron\">\u003csvg data-v-ed1cd59c=\"\" width=\"13\" height=\"13\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\u003cpath d=\"m9 6 6 6-6 6\">\u003c/path>\u003c/svg>\u003c/span>\u003c/button>\u003cdiv data-v-ed1cd59c=\"\" class=\"tree-node-action-area\">\u003cbutton data-v-ed1cd59c=\"\" class=\"tree-node-action\" type=\"button\" aria-label=\"学术权限核验更多操作\" aria-expanded=\"false\" aria-haspopup=\"menu\">\u003csvg data-v-ed1cd59c=\"\" width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\u003ccircle cx=\"5\" cy=\"12\" r=\"1\" fill=\"currentColor\" stroke=\"none\">\u003c/circle>\u003ccircle cx=\"12\" cy=\"12\" r=\"1\" fill=\"currentColor\" stroke=\"none\">\u003c/circle>\u003ccircle cx=\"19\" cy=\"12\" r=\"1\" fill=\"currentColor\" stroke=\"none\">\u003c/circle>\u003c/svg>\u003c/button>\u003c!--v-if-->\u003c/div>\u003c!--v-if-->\u003c!--v-if-->\u003c/li>\u003cli data-v-ed1cd59c=\"\" class=\"tree-node\">\u003cbutton data-v-ed1cd59c=\"\" class=\"tree-row has-node-action\" data-tree-depth=\"0\" type=\"button\" title=\"十节新建验收\" data-resource-id=\"book-596fed16\" aria-expanded=\"false\" aria-label=\"展开十节新建验收\" draggable=\"true\" style=\"--tree-depth: 0;\">\u003csvg data-v-ed1cd59c=\"\" width=\"15\" height=\"15\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\u003cpath d=\"M4 5.5A2.5 2.5 0 0 1 6.5 3H11v16H6.5A2.5 2.5 0 0 0 4 21.5zM20 5.5A2.5 2.5 0 0 0 17.5 3H13v16h4.5a2.5 2.5 0 0 1 2.5 2.5z\">\u003c/path>\u003c/svg>\u003cspan data-v-ed1cd59c=\"\" class=\"tree-label\">十节新建验收\u003c/span>\u003c!--v-if-->\u003cspan data-v-ed1cd59c=\"\" class=\"tree-badge\">短篇\u003c/span>\u003cspan data-v-ed1cd59c=\"\" class=\"tree-chevron\">\u003csvg data-v-ed1cd59c=\"\" width=\"13\" height=\"13\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\u003cpath d=\"m9 6 6 6-6 6\">\u003c/path>\u003c/svg>\u003c/span>\u003c/button>\u003cdiv data-v-ed1cd59c=\"\" class=\"tree-node-action-area\">\u003cbutton data-v-ed1cd59c=\"\" class=\"tree-node-action\" type=\"button\" aria-label=\"十节新建验收更多操作\" aria-expanded=\"false\" aria-haspopup=\"menu\">\u003csvg data-v-ed1cd59c=\"\" width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\u003ccircle cx=\"5\" cy=\"12\" r=\"1\" fill=\"currentColor\" stroke=\"none\">\u003c/circle>\u003ccircle cx=\"12\" cy=\"12\" r=\"1\" fill=\"currentColor\" stroke=\"none\">\u003c/circle>\u003ccircle cx=\"19\" cy=\"12\" r=\"1\" fill=\"currentColor\" stroke=\"none\">\u003c/circle>\u003c/svg>\u003c/button>\u003c!--v-if-->\u003c/div>\u003c!--v-if-->\u003c!--v-if-->\u003c/li>\u003cli data-v-ed1cd59c=\"\" class=\"tree-node\">\u003cbutton data-v-ed1cd59c=\"\" class=\"tree-row has-node-action\" data-tree-depth=\"0\" type=\"button\" title=\"雾港来信·同步验收\" data-resource-id=\"book-450010a9\" aria-expanded=\"false\" aria-label=\"展开雾港来信·同步验收\" draggable=\"true\" style=\"--tree-depth: 0;\">\u003csvg data-v-ed1cd59c=\"\" width=\"15\" height=\"15\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\u003cpath d=\"M4 5.5A2.5 2.5 0 0 1 6.5 3H11v16H6.5A2.5 2.5 0 0 0 4 21.5zM20 5.5A2.5 2.5 0 0 0 17.5 3H13v16h4.5a2.5 2.5 0 0 1 2.5 2.5z\">\u003c/path>\u003c/svg>\u003cspan data-v-ed1cd59c=\"\" class=\"tree-label\">雾港来信·同步验收\u003c/span>\u003c!--v-if-->\u003cspan data-v-ed1cd59c=\"\" class=\"tree-badge\">短篇\u003c/span>\u003cspan data-v-ed1cd59c=\"\" class=\"tree-chevron\">\u003csvg data-v-ed1cd59c=\"\" width=\"13\" height=\"13\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\u003cpath d=\"m9 6 6 6-6 6\">\u003c/path>\u003c/svg>\u003c/span>\u003c/button>\u003cdiv data-v-ed1cd59c=\"\" class=\"tree-node-action-area\">\u003cbutton data-v-ed1cd59c=\"\" class=\"tree-node-action\" type=\"button\" aria-label=\"雾港来信·同步验收更多操作\" aria-expanded=\"false\" aria-haspopup=\"menu\">\u003csvg data-v-ed1cd59c=\"\" width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\u003ccircle cx=\"5\" cy=\"12\" r=\"1\" fill=\"currentColor\" stroke=\"none\">\u003c/circle>\u003ccircle cx=\"12\" cy=\"12\" r=\"1\" fill=\"currentColor\" stroke=\"none\">\u003c/circle>\u003ccircle cx=\"19\" cy=\"12\" r=\"1\" fill=\"currentColor\" stroke=\"none\">\u003c/circle>\u003c/svg>\u003c/button>\u003c!--v-if-->\u003c/div>\u003c!--v-if-->\u003c!--v-if-->\u003c/li>\u003cli data-v-ed1cd59c=\"\" class=\"tree-node\">\u003cbutton data-v-ed1cd59c=\"\" class=\"tree-row has-node-action\" data-tree-depth=\"0\" type=\"button\" title=\"测试\" data-resource-id=\"book-a49fa1aa\" aria-expanded=\"false\" aria-label=\"展开测试\" draggable=\"true\" style=\"--tree-depth: 0;\">\u003csvg data-v-ed1cd59c=\"\" width=\"15\" height=\"15\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\u003cpath d=\"M4 5.5A2.5 2.5 0 0 1 6.5 3H11v16H6.5A2.5 2.5 0 0 0 4 21.5zM20 5.5A2.5 2.5 0 0 0 17.5 3H13v16h4.5a2.5 2.5 0 0 1 2.5 2.5z\">\u003c/path>\u003c/svg>\u003cspan data-v-ed1cd59c=\"\" class=\"tree-label\">测试\u003c/span>\u003c!--v-if-->\u003cspan data-v-ed1cd59c=\"\" class=\"tree-badge\">自媒体\u003c/span>\u003cspan data-v-ed1cd59c=\"\" class=\"tree-chevron\">\u003csvg data-v-ed1cd59c=\"\" width=\"13\" height=\"13\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\u003cpath d=\"m9 6 6 6-6 6\">\u003c/path>\u003c/svg>\u003c/span>\u003c/button>\u003cdiv data-v-ed1cd59c=\"\" class=\"tree-node-action-area\">\u003cbutton data-v-ed1cd59c=\"\" class=\"tree-node-action\" type=\"button\" aria-label=\"测试更多操作\" aria-expanded=\"false\" aria-haspopup=\"menu\">\u003csvg data-v-ed1cd59c=\"\" width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\u003ccircle cx=\"5\" cy=\"12\" r=\"1\" fill=\"currentColor\" stroke=\"none\">\u003c/circle>\u003ccircle cx=\"12\" cy=\"12\" r=\"1\" fill=\"currentColor\" stroke=\"none\">\u003c/circle>\u003ccircle cx=\"19\" cy=\"12\" r=\"1\" fill=\"currentColor\" stroke=\"none\">\u003c/circle>\u003c/svg>\u003c/button>\u003c!--v-if-->\u003c/div>\u003c!--v-if-->\u003c!--v-if-->\u003c/li>\u003cli data-v-ed1cd59c=\"\" class=\"tree-node\">\u003cbutton data-v-ed1cd59c=\"\" class=\"tree-row has-node-action\" data-tree-depth=\"0\" type=\"button\" title=\"MCP 世界观回传验证 1216\" data-resource-id=\"long-book:longbook_90032c43\" aria-expanded=\"false\" aria-label=\"选择并展开MCP 世界观回传验证 1216\" draggable=\"true\" style=\"--tree-depth: 0;\">\u003csvg data-v-ed1cd59c=\"\" width=\"15\" height=\"15\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\u003cpath d=\"M4 5.5A2.5 2.5 0 0 1 6.5 3H11v16H6.5A2.5 2.5 0 0 0 4 21.5zM20 5.5A2.5 2.5 0 0 0 17.5 3H13v16h4.5a2.5 2.5 0 0 1 2.5 2.5z\">\u003c/path>\u003c/svg>\u003cspan data-v-ed1cd59c=\"\" class=\"tree-label\">MCP 世界观回传验证 1216\u003c/span>\u003c!--v-if-->\u003cspan data-v-ed1cd59c=\"\" class=\"tree-badge\">长篇\u003c/span>\u003cspan data-v-ed1cd59c=\"\" class=\"tree-chevron\">\u003csvg data-v-ed1cd59c=\"\" width=\"13\" height=\"13\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\u003cpath d=\"m9 6 6 6-6 6\">\u003c/path>\u003c/svg>\u003c/span>\u003c/button>\u003cdiv data-v-ed1cd59c=\"\" class=\"tree-node-action-area\">\u003cbutton data-v-ed1cd59c=\"\" class=\"tree-node-action\" type=\"button\" aria-label=\"MCP 世界观回传验证 1216更多操作\" aria-expanded=\"false\" aria-haspopup=\"menu\">\u003csvg data-v-ed1cd59c=\"\" width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\u003ccircle cx=\"5\" cy=\"12\" r=\"1\" fill=\"currentColor\" stroke=\"none\">\u003c/circle>\u003ccircle cx=\"12\" cy=\"12\" r=\"1\" fill=\"currentColor\" stroke=\"none\">\u003c/circle>\u003ccircle cx=\"19\" cy=\"12\" r=\"1\" fill=\"currentColor\" stroke=\"none\">\u003c/circle>\u003c/svg>\u003c/button>\u003c!--v-if-->\u003c/div>\u003c!--v-if-->\u003c!--v-if-->\u003c/li>\u003cli data-v-ed1cd59c=\"\" class=\"tree-node\">\u003cbutton data-v-ed1cd59c=\"\" class=\"tree-row has-node-action\" data-tree-depth=\"0\" type=\"button\" title=\"图谱工具瘦身验收\" data-resource-id=\"book-ed9d6a92\" aria-expanded=\"false\" aria-label=\"展开图谱工具瘦身验收\" draggable=\"true\" style=\"--tree-depth: 0;\">\u003csvg data-v-ed1cd59c=\"\" width=\"15\" height=\"15\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\u003cpath d=\"M4 5.5A2.5 2.5 0 0 1 6.5 3H11v16H6.5A2.5 2.5 0 0 0 4 21.5zM20 5.5A2.5 2.5 0 0 0 17.5 3H13v16h4.5a2.5 2.5 0 0 1 2.5 2.5z\">\u003c/path>\u003c/svg>\u003cspan data-v-ed1cd59c=\"\" class=\"tree-label\">图谱工具瘦身验收\u003c/span>\u003c!--v-if-->\u003cspan data-v-ed1cd59c=\"\" class=\"tree-badge\">短篇\u003c/span>\u003cspan data-v-ed1cd59c=\"\" class=\"tree-chevron\">\u003csvg data-v-ed1cd59c=\"\" width=\"13\" height=\"13\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\u003cpath d=\"m9 6 6 6-6 6\">\u003c/path>\u003c/svg>\u003c/span>\u003c/button>\u003cdiv data-v-ed1cd59c=\"\" class=\"tree-node-action-area\">\u003cbutton data-v-ed1cd59c=\"\" class=\"tree-node-action\" type=\"button\" aria-label=\"图谱工具瘦身验收更多操作\" aria-expanded=\"false\" aria-haspopup=\"menu\">\u003csvg data-v-ed1cd59c=\"\" width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\u003ccircle cx=\"5\" cy=\"12\" r=\"1\" fill=\"currentColor\" stroke=\"none\">\u003c/circle>\u003ccircle cx=\"12\" cy=\"12\" r=\"1\" fill=\"currentColor\" stroke=\"none\">\u003c/circle>\u003ccircle cx=\"19\" cy=\"12\" r=\"1\" fill=\"currentColor\" stroke=\"none\">\u003c/circle>\u003c/svg>\u003c/button>\u003c!--v-if-->\u003c/div>\u003c!--v-if-->\u003c!--v-if-->\u003c/li>\u003cli data-v-ed1cd59c=\"\" class=\"tree-node\">\u003cbutton data-v-ed1cd59c=\"\" class=\"tree-row has-node-action\" data-tree-depth=\"0\" type=\"button\" title=\"人物图谱筛选验收\" data-resource-id=\"long-book:longbook_e7a7c468\" aria-expanded=\"false\" aria-label=\"选择并展开人物图谱筛选验收\" draggable=\"true\" style=\"--tree-depth: 0;\">\u003csvg data-v-ed1cd59c=\"\" width=\"15\" height=\"15\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\u003cpath d=\"M4 5.5A2.5 2.5 0 0 1 6.5 3H11v16H6.5A2.5 2.5 0 0 0 4 21.5zM20 5.5A2.5 2.5 0 0 0 17.5 3H13v16h4.5a2.5 2.5 0 0 1 2.5 2.5z\">\u003c/path>\u003c/svg>\u003cspan data-v-ed1cd59c=\"\" class=\"tree-label\">人物图谱筛选验收\u003c/span>\u003c!--v-if-->\u003cspan data-v-ed1cd59c=\"\" class=\"tree-badge\">长篇\u003c/span>\u003cspan data-v-ed1cd59c=\"\" class=\"tree-chevron\">\u003csvg data-v-ed1cd59c=\"\" width=\"13\" height=\"13\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\u003cpath d=\"m9 6 6 6-6 6\">\u003c/path>\u003c/svg>\u003c/span>\u003c/button>\u003cdiv data-v-ed1cd59c=\"\" class=\"tree-node-action-area\">\u003cbutton data-v-ed1cd59c=\"\" class=\"tree-node-action\" type=\"button\" aria-label=\"人物图谱筛选验收更多操作\" aria-expanded=\"false\" aria-haspopup=\"menu\">\u003csvg data-v-ed1cd59c=\"\" width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\u003ccircle cx=\"5\" cy=\"12\" r=\"1\" fill=\"currentColor\" stroke=\"none\">\u003c/circle>\u003ccircle cx=\"12\" cy=\"12\" r=\"1\" fill=\"currentColor\" stroke=\"none\">\u003c/circle>\u003ccircle cx=\"19\" cy=\"12\" r=\"1\" fill=\"currentColor\" stroke=\"none\">\u003c/circle>\u003c/svg>\u003c/button>\u003c!--v-if-->\u003c/div>\u003c!--v-if-->\u003c!--v-if-->\u003c/li>\u003cli data-v-ed1cd59c=\"\" class=\"tree-node\">\u003cbutton data-v-ed1cd59c=\"\" class=\"tree-row has-node-action\" data-tree-depth=\"0\" type=\"button\" title=\"批量改名验收\" data-resource-id=\"long-book:longbook_64aa64b3\" aria-expanded=\"true\" aria-label=\"选择并折叠批量改名验收\" draggable=\"true\" style=\"--tree-depth: 0;\">\u003csvg data-v-ed1cd59c=\"\" width=\"15\" height=\"15\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\u003cpath d=\"M4 5.5A2.5 2.5 0 0 1 6.5 3H11v16H6.5A2.5 2.5 0 0 0 4 21.5zM20 5.5A2.5 2.5 0 0 0 17.5 3H13v16h4.5a2.5 2.5 0 0 1 2.5 2.5z\">\u003c/path>\u003c/svg>\u003cspan data-v-ed1cd59c=\"\" class=\"tree-label\">批量改名验收\u003c/span>\u003c!--v-if-->\u003cspan data-v-ed1cd59c=\"\" class=\"tree-badge\">长篇\u003c/span>\u003cspan data-v-ed1cd59c=\"\" class=\"tree-chevron is-open\">\u003csvg data-v-ed1cd59c=\"\" width=\"13\" height=\"13\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\u003cpath d=\"m9 6 6 6-6 6\">\u003c/path>\u003c/svg>\u003c/span>\u003c/button>\u003cdiv data-v-ed1cd59c=\"\" class=\"tree-node-action-area\">\u003cbutton data-v-ed1cd59c=\"\" class=\"tree-node-action\" type=\"button\" aria-label=\"批量改名验收更多操作\" aria-expanded=\"false\" aria-haspopup=\"menu\">\u003csvg data-v-ed1cd59c=\"\" width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\u003ccircle cx=\"5\" cy=\"12\" r=\"1\" fill=\"currentColor\" stroke=\"none\">\u003c/circle>\u003ccircle cx=\"12\" cy=\"12\" r=\"1\" fill=\"currentColor\" stroke=\"none\">\u003c/circle>\u003ccircle cx=\"19\" cy=\"12\" r=\"1\" fill=\"currentColor\" stroke=\"none\">\u003c/circle>\u003c/svg>\u003c/button>\u003c!--v-if-->\u003c/div>\u003c!--v-if-->\u003cul data-v-ed1cd59c=\"\" class=\"tree-children\">\u003cli data-v-ed1cd59c=\"\" class=\"tree-node\">\u003cbutton data-v-ed1cd59c=\"\" class=\"tree-row\" data-tree-depth=\"1\" type=\"button\" title=\"世界观\" data-resource-id=\"long-book:longbook_64aa64b3:root:worldbuilding\" aria-expanded=\"false\" aria-label=\"选择并展开世界观\" draggable=\"false\" style=\"--tree-depth: 1;\">\u003csvg data-v-ed1cd59c=\"\" width=\"15\" height=\"15\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\u003ccircle cx=\"12\" cy=\"12\" r=\"9\">\u003c/circle>\u003cpath d=\"M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18\">\u003c/path>\u003c/svg>\u003cspan data-v-ed1cd59c=\"\" class=\"tree-label\">世界观\u003c/span>\u003c!--v-if-->\u003cspan data-v-ed1cd59c=\"\" class=\"tree-badge\">7\u003c/span>\u003cspan data-v-ed1cd59c=\"\" class=\"tree-chevron\">\u003csvg data-v-ed1cd59c=\"\" width=\"13\" height=\"13\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\u003cpath d=\"m9 6 6 6-6 6\">\u003c/path>\u003c/svg>\u003c/span>\u003c/button>\u003c!--v-if-->\u003c!--v-if-->\u003c!--v-if-->\u003c/li>\u003cli data-v-ed1cd59c=\"\" class=\"tree-node\">\u003cbutton data-v-ed1cd59c=\"\" class=\"tree-row has-node-action\" data-tree-depth=\"1\" type=\"button\" title=\"人物设计\" data-resource-id=\"long-book:longbook_64aa64b3:root:character_design\" aria-expanded=\"false\" aria-label=\"选择并展开人物设计\" draggable=\"false\" style=\"--tree-depth: 1;\">\u003csvg data-v-ed1cd59c=\"\" width=\"15\" height=\"15\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\u003ccircle cx=\"12\" cy=\"8\" r=\"3\">\u003c/circle>\u003cpath d=\"M5.5 20a6.5 6.5 0 0 1 13 0\">\u003c/path>\u003c/svg>\u003cspan data-v-ed1cd59c=\"\" class=\"tree-label\">人物设计\u003c/span>\u003c!--v-if-->\u003cspan data-v-ed1cd59c=\"\" class=\"tree-badge\">0\u003c/span>\u003cspan data-v-ed1cd59c=\"\" class=\"tree-chevron\">\u003csvg data-v-ed1cd59c=\"\" width=\"13\" height=\"13\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\u003cpath d=\"m9 6 6 6-6 6\">\u003c/path>\u003c/svg>\u003c/span>\u003c/button>\u003cdiv data-v-ed1cd59c=\"\" class=\"tree-node-action-area\">\u003cbutton data-v-ed1cd59c=\"\" class=\"tree-node-action\" type=\"button\" aria-label=\"人物设计更多操作\" aria-expanded=\"false\" aria-haspopup=\"menu\">\u003csvg data-v-ed1cd59c=\"\" width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\u003ccircle cx=\"5\" cy=\"12\" r=\"1\" fill=\"currentColor\" stroke=\"none\">\u003c/circle>\u003ccircle cx=\"12\" cy=\"12\" r=\"1\" fill=\"currentColor\" stroke=\"none\">\u003c/circle>\u003ccircle cx=\"19\" cy=\"12\" r=\"1\" fill=\"currentColor\" stroke=\"none\">\u003c/circle>\u003c/svg>\u003c/button>\u003c!--v-if-->\u003c/div>\u003c!--v-if-->\u003c!--v-if-->\u003c/li>\u003cli data-v-ed1cd59c=\"\" class=\"tree-node\">\u003cbutton data-v-ed1cd59c=\"\" class=\"tree-row\" data-tree-depth=\"1\" type=\"button\" title=\"剧情设计\" data-resource-id=\"long-book:longbook_64aa64b3:root:plot_design\" aria-expanded=\"false\" aria-label=\"选择并展开剧情设计\" draggable=\"false\" style=\"--tree-depth: 1;\">\u003csvg data-v-ed1cd59c=\"\" width=\"15\" height=\"15\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\u003cpath d=\"M4 6v5h5M4.8 10A8 8 0 1 1 6 17.5\">\u003c/path>\u003cpath d=\"M12 8v5l3 2\">\u003c/path>\u003c/svg>\u003cspan data-v-ed1cd59c=\"\" class=\"tree-label\">剧情设计\u003c/span>\u003c!--v-if-->\u003cspan data-v-ed1cd59c=\"\" class=\"tree-badge\">2\u003c/span>\u003cspan data-v-ed1cd59c=\"\" class=\"tree-chevron\">\u003csvg data-v-ed1cd59c=\"\" width=\"13\" height=\"13\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\u003cpath d=\"m9 6 6 6-6 6\">\u003c/path>\u003c/svg>\u003c/span>\u003c/button>\u003c!--v-if-->\u003c!--v-if-->\u003c!--v-if-->\u003c/li>\u003cli data-v-ed1cd59c=\"\" class=\"tree-node\">\u003cbutton data-v-ed1cd59c=\"\" class=\"tree-row has-node-action\" data-tree-depth=\"1\" type=\"button\" title=\"正文\" data-resource-id=\"long-book:longbook_64aa64b3:root:draft\" aria-expanded=\"false\" aria-label=\"选择并展开正文\" draggable=\"false\" style=\"--tree-depth: 1;\">\u003csvg data-v-ed1cd59c=\"\" width=\"15\" height=\"15\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\u003cpath d=\"M4 20h4l11-11a2.8 2.8 0 0 0-4-4L4 16zM13.5 6.5l4 4M4 16l4 4\">\u003c/path>\u003c/svg>\u003cspan data-v-ed1cd59c=\"\" class=\"tree-label\">正文\u003c/span>\u003c!--v-if-->\u003cspan data-v-ed1cd59c=\"\" class=\"tree-badge\">130\u003c/span>\u003cspan data-v-ed1cd59c=\"\" class=\"tree-chevron\">\u003csvg data-v-ed1cd59c=\"\" width=\"13\" height=\"13\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\u003cpath d=\"m9 6 6 6-6 6\">\u003c/path>\u003c/svg>\u003c/span>\u003c/button>\u003cdiv data-v-ed1cd59c=\"\" class=\"tree-node-action-area\">\u003cbutton data-v-ed1cd59c=\"\" class=\"tree-node-action\" type=\"button\" aria-label=\"在正文新增条目\" title=\"新增条目\">\u003csvg data-v-ed1cd59c=\"\" width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\u003cpath d=\"M12 5v14M5 12h14\">\u003c/path>\u003c/svg>\u003c/button>\u003c/div>\u003c!--v-if-->\u003c!--v-if-->\u003c/li>\u003cli data-v-ed1cd59c=\"\" class=\"tree-node\">\u003cbutton data-v-ed1cd59c=\"\" class=\"tree-row\" data-tree-depth=\"1\" type=\"button\" title=\"连续性账本\" data-resource-id=\"long-book:longbook_64aa64b3:root:continuity_ledger\" aria-expanded=\"false\" aria-label=\"选择并展开连续性账本\" draggable=\"false\" style=\"--tree-depth: 1;\">\u003csvg data-v-ed1cd59c=\"\" width=\"15\" height=\"15\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\u003cpath d=\"M5 3.5h14V21H5zM8 3.5v17M11 8h5M11 12h5M11 16h4\">\u003c/path>\u003c/svg>\u003cspan data-v-ed1cd59c=\"\" class=\"tree-label\">连续性账本\u003c/span>\u003c!--v-if-->\u003cspan data-v-ed1cd59c=\"\" class=\"tree-badge\">0\u003c/span>\u003cspan data-v-ed1cd59c=\"\" class=\"tree-chevron\">\u003csvg data-v-ed1cd59c=\"\" width=\"13\" height=\"13\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\u003cpath d=\"m9 6 6 6-6 6\">\u003c/path>\u003c/svg>\u003c/span>\u003c/button>\u003c!--v-if-->\u003c!--v-if-->\u003c!--v-if-->\u003c/li>\u003c/ul>\u003c/li>\u003c/ul>\u003c!--v-if-->\u003c/section>\u003csection class=\"resource-section\">\u003cdiv class=\"resource-section-heading\">\u003cbutton class=\"section-toggle\" type=\"button\" aria-expanded=\"true\" aria-label=\"折叠技能库\">\u003csvg width=\"15\" height=\"15\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\u003cpath d=\"M5 4h4v16H5zM10 4h4v16h-4zM15.5 5l3.5-1 3.5 14-3.5 1z\">\u003c/path>\u003c/svg>\u003cspan>技能库\u003c/span>\u003csvg width=\"13\" height=\"13\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" class=\"section-toggle-chevron\">\u003cpath d=\"m9 6 6 6-6 6\">\u003c/path>\u003c/svg>\u003c/button>\u003cdiv class=\"section-action-area\">\u003cbutton class=\"section-action\" type=\"button\" aria-label=\"技能库新建或导入\" aria-expanded=\"false\" aria-haspopup=\"menu\">\u003csvg width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\u003cpath d=\"M12 5v14M5 12h14\">\u003c/path>\u003c/svg>\u003c/button>\u003c!--v-if-->\u003c/div>\u003c/div>\u003cul class=\"resource-tree\" aria-label=\"技能库下的内容\">\u003c!--v-if-->\u003cli data-v-ed1cd59c=\"\" class=\"tree-node\">\u003cbutton data-v-ed1cd59c=\"\" class=\"tree-row has-node-action\" data-tree-depth=\"0\" type=\"button\" title=\"基础长篇团队操作技能库 · 通用\" data-resource-id=\"builtin-skill-basic-long-team-ops\" aria-expanded=\"false\" aria-label=\"选择并展开基础长篇团队操作技能库 · 通用\" draggable=\"false\" style=\"--tree-depth: 0;\">\u003csvg data-v-ed1cd59c=\"\" width=\"15\" height=\"15\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\u003cpath d=\"M5 4h4v16H5zM10 4h4v16h-4zM15.5 5l3.5-1 3.5 14-3.5 1z\">\u003c/path>\u003c/svg>\u003cspan data-v-ed1cd59c=\"\" class=\"tree-label\">基础长篇团队操作技能库\u003c/span>\u003cspan data-v-ed1cd59c=\"\" class=\"tree-category-tag\">通用\u003c/span>\u003cspan data-v-ed1cd59c=\"\" class=\"tree-badge\">内置\u003c/span>\u003cspan data-v-ed1cd59c=\"\" class=\"tree-chevron\">\u003csvg data-v-ed1cd59c=\"\" width=\"13\" height=\"13\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\u003cpath d=\"m9 6 6 6-6 6\">\u003c/path>\u003c/svg>\u003c/span>\u003c/button>\u003cdiv data-v-ed1cd59c=\"\" class=\"tree-node-action-area\">\u003cbutton data-v-ed1cd59c=\"\" class=\"tree-node-action\" type=\"button\" aria-label=\"基础长篇团队操作技能库更多操作\" aria-expanded=\"false\" aria-haspopup=\"menu\">\u003csvg data-v-ed1cd59c=\"\" width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\u003ccircle cx=\"5\" cy=\"12\" r=\"1\" fill=\"currentColor\" stroke=\"none\">\u003c/circle>\u003ccircle cx=\"12\" cy=\"12\" r=\"1\" fill=\"currentColor\" stroke=\"none\">\u003c/circle>\u003ccircle cx=\"19\" cy=\"12\" r=\"1\" fill=\"currentColor\" stroke=\"none\">\u003c/circle>\u003c/svg>\u003c/button>\u003c!--v-if-->\u003c/div>\u003c!--v-if-->\u003c!--v-if-->\u003c/li>\u003c/ul>\u003c!--v-if-->\u003c/section>\u003csection class=\"resource-section\">\u003cdiv class=\"resource-section-heading\">\u003cbutton class=\"section-toggle\" type=\"button\" aria-expanded=\"true\" aria-label=\"折叠素材库\">\u003csvg width=\"15\" height=\"15\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\u003cpath d=\"M4 7h16v13H4zM3 4h18v3H3zM9 11h6\">\u003c/path>\u003c/svg>\u003cspan>素材库\u003c/span>\u003csvg width=\"13\" height=\"13\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" class=\"section-toggle-chevron\">\u003cpath d=\"m9 6 6 6-6 6\">\u003c/path>\u003c/svg>\u003c/button>\u003cdiv class=\"section-action-area\">\u003cbutton class=\"section-action\" type=\"button\" aria-label=\"素材库新建或导入\" aria-expanded=\"false\" aria-haspopup=\"menu\">\u003csvg width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\u003cpath d=\"M12 5v14M5 12h14\">\u003c/path>\u003c/svg>\u003c/button>\u003c!--v-if-->\u003c/div>\u003c/div>\u003cul class=\"resource-tree\" aria-label=\"素材库下的内容\">\u003c!--v-if-->\u003cli data-v-ed1cd59c=\"\" class=\"tree-node\">\u003cbutton data-v-ed1cd59c=\"\" class=\"tree-row has-node-action\" data-tree-depth=\"0\" type=\"button\" title=\"基础长篇\" data-resource-id=\"catalog:material-group:builtin-material-group-basic-long\" aria-expanded=\"false\" aria-label=\"展开基础长篇\" draggable=\"false\" style=\"--tree-depth: 0;\">\u003csvg data-v-ed1cd59c=\"\" width=\"15\" height=\"15\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\u003cpath d=\"M3.5 6.5h6l2 2h9v9.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z\">\u003c/path>\u003c/svg>\u003cspan data-v-ed1cd59c=\"\" class=\"tree-label\">基础长篇\u003c/span>\u003c!--v-if-->\u003cspan data-v-ed1cd59c=\"\" class=\"tree-badge\">内置\u003c/span>\u003cspan data-v-ed1cd59c=\"\" class=\"tree-chevron\">\u003csvg data-v-ed1cd59c=\"\" width=\"13\" height=\"13\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\u003cpath d=\"m9 6 6 6-6 6\">\u003c/path>\u003c/svg>\u003c/span>\u003c/button>\u003cdiv data-v-ed1cd59c=\"\" class=\"tree-node-action-area\">\u003cbutton data-v-ed1cd59c=\"\" class=\"tree-node-action\" type=\"button\" aria-label=\"基础长篇更多操作\" aria-expanded=\"false\" aria-haspopup=\"menu\">\u003csvg data-v-ed1cd59c=\"\" width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\u003ccircle cx=\"5\" cy=\"12\" r=\"1\" fill=\"currentColor\" stroke=\"none\">\u003c/circle>\u003ccircle cx=\"12\" cy=\"12\" r=\"1\" fill=\"currentColor\" stroke=\"none\">\u003c/circle>\u003ccircle cx=\"19\" cy=\"12\" r=\"1\" fill=\"currentColor\" stroke=\"none\">\u003c/circle>\u003c/svg>\u003c/button>\u003c!--v-if-->\u003c/div>\u003c!--v-if-->\u003c!--v-if-->\u003c/li>\u003c/ul>\u003c!--v-if-->\u003c/section>\u003c/div>\u003c/div>\u003cfooter data-v-e90b2e8d=\"\" class=\"sidebar-footer\">\u003cdiv data-v-e90b2e8d=\"\" class=\"account-controls\">\u003cdiv data-v-e90b2e8d=\"\" class=\"account-profile\">\u003cbutton data-v-e90b2e8d=\"\" class=\"account-row account-identity-button\" type=\"button\" aria-haspopup=\"menu\" aria-expanded=\"false\" aria-controls=\"account-menu\">\u003cspan data-v-e90b2e8d=\"\" class=\"avatar account-avatar\">作 \u003c!--v-if-->\u003c/span>\u003cspan data-v-e90b2e8d=\"\" class=\"account-copy\">\u003cstrong data-v-e90b2e8d=\"\" title=\"作者\">作者\u003c/strong>\u003c/span>\u003c/button>\u003c!--v-if-->\u003c/div>\u003c/div>\u003c/footer>\u003c!--v-if-->\u003c!-- The one sign-in entry for 技能广场、团队广场 and 反馈 lives behind the avatar. -->\u003c!--v-if-->\u003c!--v-if-->\u003c!--teleport start-->\u003c!--teleport end-->\u003c!--v-if-->\u003c/aside>";
+const $ = (s, r = document) => r.querySelector(s);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const TYPES = { short: "短篇", script: "剧本", long: "长篇", wemedia: "自媒体", academic: "学术", mystery: "剧本杀" };
+const STATUS = { pending: "待审核", published: "已发布", rejected: "已驳回", deleted: "已删除" };
+const KINDS = {
+  skill: { tab: "技能", action: "下载", done: "已下载" }, team: { tab: "团队", action: "安装", done: "已安装" },
+  preset: { tab: "预设", action: "安装", done: "已安装" }, experience: { tab: "经验", action: "加载" }, sample: { tab: "试笔" }
+};
+const METRICS = [
+  { id: "ai", name: "AI 味", hint: "越低越好", low: "像人写的", high: "全是 AI 味" },
+  { id: "flow", name: "流畅度", low: "读不下去", high: "很顺" },
+  { id: "pull", name: "吸引力", low: "不想看", high: "还想看" }
+];
+const PROVIDERS = [
+  { name: "提供商一", models: [{ name: "模型甲", levels: ["低", "中", "高"] }, { name: "模型乙", levels: [] }] },
+  { name: "提供商二", models: [{ name: "模型丙", levels: ["关闭", "开启"] }, { name: "模型丁", levels: ["低", "高"] }] }
+];
+const MODELS = PROVIDERS.flatMap((p) => p.models.map((m) => m.name));
+const CUSTOM = "custom";
+const levelsOf = (f) => PROVIDERS.find((p) => p.name === f.provider)?.models.find((m) => m.name === f.model)?.levels ?? [];
+const modelLabel = (i) => [i.model, i.level].filter(Boolean).join(" · ");
+const change = (before, after, reason) => ({ before, after, reason });
+const REC = [
+  { id: "r1", title: "导语 · 手搓修改（2处）", at: "2026/12/22 21:08", note: "开头太慢，先让人动起来。", changes: [
+    change("清晨的阳光透过窗帘的缝隙，温柔地洒在她的脸上，她缓缓睁开了眼睛。", "她是被楼下的刹车声吵醒的。", "删掉天气开场，用声音带出事件。"),
+    change("她心里感到一阵莫名的不安。", "她把手机扣在了枕头底下。", "情绪不直说，换成动作。")] },
+  { id: "r2", title: "第二节 · 手搓修改（1处）", at: "2026/12/23 19:40", note: "", changes: [
+    change("“你到底想怎么样？”他愤怒地、几乎是咆哮着说道。", "“你到底想怎么样？”他把椅子踢回桌底。", "去掉说话方式的副词。")] },
+  { id: "r3", title: "结尾 · 手搓修改（1处）", at: "2026/12/24 10:15", note: "不总结。", changes: [
+    change("她终于明白，有些告别，其实是另一种重逢。", "", "删掉感悟句，停在关门的动作上。")] }
+];
+const EXP_A = "## 对白\n- 删掉「他说」后面的副词，用动作代替语气。\n- 一轮对话不超过四句，第四句前要有动作或信息变化。\n\n## 叙述\n- 不用天气和时间开场，直接写人物在做什么。\n- 情绪不直说，写身体反应或手边的物件。\n\n## 收尾\n- 每节最后停在一个动作上，不做总结。";
+const item = (id, kind, title, overview, owner, badges, likes, uses, extra = {}) => ({ id, kind, title, overview, owner, badges, likes, uses, version: 1, liked: false, installed: false, ...extra });
+const sample = (id, title, model, owner, scores, likes, uses, body, extra = {}) => item(id, "sample", title, "", owner, [], likes, uses, { model, scores, body, rated: null, at: "2026/12/24", ...extra });
+const S = (n, ai, flow, pull) => ({ n, ai, flow, pull });
+const items = [
+  item("s1", "skill", "转折留白", "在剧情转折前控制节奏，把信息压到最后一句。", "南枝", ["单个技能", "剧情"], 52, 310),
+  item("s2", "skill", "短篇节奏技能库", "开头、转折、收尾三段节奏的写法。", "林舟", ["技能库", "文风"], 41, 268, { installed: true }),
+  item("t1", "team", "短篇双人团队", "构思与润色分工，适合快节奏短篇。", "林舟", ["短篇", "2 名成员"], 36, 128),
+  item("t2", "team", "长篇四人团队", "世界观、章纲、正文、审校各一人。", "阿澈", ["长篇", "4 名成员"], 29, 97),
+  item("p1", "preset", "冷峻悬疑掌世者", "克制的第三人称叙述，线索只给一半。", "南枝", ["6 组部件", "4 种搭配"], 63, 214, { version: 3 }),
+  item("p2", "preset", "轻喜日常", "吐槽密度高，适合校园和职场日常。", "阿澈", ["5 组部件", "2 种搭配"], 38, 150, { liked: true, installed: true }),
+  item("e1", "experience", "短篇对白去水分", "改了三十多处对白以后总结的删改习惯。", "南枝", ["短篇", "含 3 条记录"], 58, 176, { type: "short", version: 2, content: EXP_A, records: REC }),
+  item("e2", "experience", "长篇章末钩子", "每章最后三百字怎么改，附反例。", "闻笛", ["长篇", "46 字"], 44, 139, { type: "long", content: "## 章末\n- 最后一段只留一个动作，不写感悟。\n- 钩子落在人物的选择上，不落在外部事件上。", records: [] }),
+  sample("w1", "渡口", "模型甲", "闻笛", S(18, 28, 84, 81), 46, 63, "船老大把缆绳绕了三圈，没有系死。\n“今天不走了？”我问。\n他往对岸看。对岸什么也没有，只有一盏灯，昨天还不在那里。\n“走。”他说，“等它灭了再走。”\n我们就坐在船头等。水声很轻，像有人在下面翻一本湿透的书。后半夜灯灭了，船老大站起来，把那三圈缆绳一圈一圈解开，忽然停住。\n绳子的另一头，多了一个结。", { note: "要求只写动作和对话，不写心理。", level: "高" }),
+  sample("w2", "第七层", "模型甲", "南枝", S(12, 35, 79, 77), 31, 28, "电梯停在七楼，门开了，外面是一堵墙。\n墙上贴着一张寻人启事，照片被撕掉了，只剩下名字。那是我的名字。\n我按了关门键，按了三次。", { level: "高" }),
+  sample("w3", "雨停之前", "模型甲", "阿澈", S(9, 31, 82, 70), 22, 17, "她把伞留在了便利店门口，伞柄朝外，像是等人来拿。\n雨下到第四个小时，伞还在，她也还在。", { level: "高" }),
+  sample("w4", "旧钥匙", "模型乙", "林舟", S(16, 52, 88, 74), 38, 41, "母亲留下的钥匙一共有五把，四把对得上门。\n第五把我试遍了家里所有的锁，连装缝纫针的铁盒都试过。直到搬家那天，工人把衣柜挪开，后面露出一扇半人高的小门。\n锁孔里没有灰。"),
+  sample("w5", "晚班车", "模型乙", "闻笛", S(11, 57, 86, 66), 19, 15, "末班车上只有三个人：司机，我，和一只坐得很端正的猫。\n每到一站，司机都要回头看它一眼，等它摇了头，才肯关门。"),
+  sample("w6", "山里来信", "模型乙", "南枝", S(8, 49, 85, 71), 17, 12, "信是用铅笔写的，字很大，一页只有二十来个。\n他说山里的雪化了，路通了，让我别回来。"),
+  sample("w7", "值夜人", "模型丙", "阿澈", S(13, 68, 72, 58), 14, 9, "仓库的灯每隔十分钟亮一次，这是规定。\n第三个十分钟，灯没有亮。老周数到六百零一，摸出手电，照见门口整整齐齐摆着一排湿脚印。\n脚尖都朝里。", { level: "开启" }),
+  sample("w8", "白瓷", "模型丙", "林舟", S(7, 73, 70, 61), 11, 6, "碗碎的时候，全家都停了筷子。\n只有祖父继续喝汤，喝完才说：“这回是她自己要走的。”", { level: "开启" }),
+  sample("w9", "半张车票", "模型丙", "闻笛", S(6, 66, 75, 63), 9, 8, "检票员把票对着光看了很久，还给他半张。\n“另一半，”他说，“下车的时候给你。”", { level: "关闭" }),
+  sample("w10", "回声", "模型丁", "南枝", S(2, 41, 80, 78), 6, 3, "我对着井口喊了一声自己的名字。\n过了很久，井里才答应。", { level: "低" })
+];
+const mine = [
+  { id: "m1", kind: "sample", title: "缆车", badge: "模型乙", version: 1, status: "published", enabled: true, at: "2026/12/25 21:30", score: S(5, 44, 81, 69) },
+  { id: "m2", kind: "preset", title: "废土旁白", badge: "4 组部件", version: 1, status: "pending", enabled: true, at: "2026/12/24 09:32" },
+  { id: "m3", kind: "experience", title: "开头三百字", badge: "短篇 · 含 2 条记录", version: 1, status: "rejected", enabled: true, at: "2026/12/23 16:05" },
+  { id: "m4", kind: "team", title: "剧本三人团队", badge: "3 名成员", version: 1, status: "published", enabled: true, at: "2026/12/18 11:40" },
+  { id: "m5", kind: "skill", title: "对白压缩", badge: "单个技能", version: 4, status: "published", enabled: false, at: "2026/12/12 08:20" }
+];
+const books = [
+  { id: "b1", title: "雾港来信", type: "short", exp: EXP_A, records: REC }, { id: "b2", title: "第七盏灯", type: "long", exp: "## 节奏\n- 每章开头先给动作，再给地点。", records: [] },
+  { id: "b3", title: "末班车", type: "script", exp: "", records: [] }
+];
+const LOCAL = { skill: ["对白压缩", "短篇节奏技能库"], team: ["剧本三人团队", "短篇双人团队"], preset: ["雨夜都市", "废土旁白", "守门人"] };
+const emptyForm = (kind) => ({ kind, source: "", title: "", overview: "", content: "", body: "", provider: "", model: "", level: "", withRecords: false, records: [], editing: null });
+const st = { device: "pc", theme: "light", zone: "plaza", kind: "sample", q: "", type: "", model: "", sort: "latest", compare: false, split: false, by: "ai", reading: null, draft: {}, mineKind: "", form: null, dialog: null, menu: false, open: {}, loaded: {} };
+
+const options = (pairs, value) => pairs.map(([v, l]) => `<option value="${esc(v)}" ${v === value ? "selected" : ""}>${esc(l)}</option>`).join("");
+const flat = (model, label, pairs) => `<select class="flat-select" data-model="${model}" aria-label="${label}">${options(pairs, st[model])}</select>`;
+const box = (key, label, pairs, off) => `<select class="box-select" data-model="form.${key}" aria-label="${label}" ${off ? "disabled" : ""}>${options([["", "请选择"], ...pairs], st.form[key])}</select>`;
+const empty = (text) => `<div class="plaza-empty"><span>${text}</span></div>`;
+const find = (id) => items.find((x) => x.id === id);
+const heart = (i) => `<button type="button" class="text-button" aria-label="点赞" aria-pressed="${i.liked}" data-act="like" data-id="${i.id}"><span class="${i.liked ? "liked" : ""}">♥</span> ${i.likes}</button>`;
+const round = Math.round;
+
+function rows() {
+  const q = st.q.trim().toLowerCase(), sample = st.kind === "sample";
+  const list = items.filter((i) => i.kind === st.kind && (st.kind !== "experience" || !st.type || i.type === st.type) && (!sample || !st.model || i.model === st.model) && (!q || [i.title, i.overview, i.owner, i.body].join(" ").toLowerCase().includes(q)));
+  if (st.sort === "likes") list.sort((a, b) => b.likes - a.likes);
+  if (st.sort === "uses") list.sort((a, b) => b.uses - a.uses);
+  const m = METRICS.find((x) => x.id === st.sort);
+  if (m) list.sort((a, b) => (b.scores.n >= 3) - (a.scores.n >= 3) || (m.id === "ai" ? 1 : -1) * (a.scores[m.id] - b.scores[m.id]));
+  return list;
+}
+function card(i) {
+  if (i.kind === "sample") return `<article class="team-card"><div class="plaza-row card-tags"><span class="badge model">${esc(modelLabel(i))}</span></div>
+    <button class="card-title" type="button" data-act="read" data-id="${i.id}">${esc(i.title)}</button><p class="excerpt">${esc(i.body)}</p>
+    <div class="scores3">${METRICS.map((m) => `<div><b>${i.scores.n ? round(i.scores[m.id]) : "—"}</b><span>${m.name}</span></div>`).join("")}</div>
+    <div class="plaza-row card-actions">${heart(i)}<span>${i.scores.n} 人评分</span><span class="details-button">${esc(i.owner)}</span></div></article>`;
+  const k = KINDS[i.kind];
+  return `<article class="team-card"><div class="plaza-row card-tags"><span class="badge accent">${i.badges[0]}</span><span class="badge">${i.badges[1]}</span></div>
+    <button class="card-title" type="button" data-act="detail" data-id="${i.id}">${esc(i.title)}</button><p>${esc(i.overview)}</p><div class="plaza-row card-meta"><span>${esc(i.owner)}</span><span>v${i.version}</span></div>
+    <div class="plaza-row card-actions">${heart(i)}<span>${i.uses} 次下载</span><button type="button" class="secondary-button compact details-button" data-act="detail" data-id="${i.id}">详情</button><button type="button" class="primary-button compact" data-act="install" data-id="${i.id}" ${i.installed ? "disabled" : ""}>${i.installed ? k.done : k.action}</button></div></article>`;
+}
+const viewSwitch = () => st.kind !== "sample" ? "" : `<div class="seg"><button type="button" aria-pressed="${!st.compare}" data-act="compare" data-id="">文章</button><button type="button" aria-pressed="${st.compare}" data-act="compare" data-id="1">模型对比</button></div>`;
+function filters() {
+  const sample = st.kind === "sample";
+  const sorts = [["latest", "最新发布"], ["likes", "点赞最多"], ...(sample ? [["ai", "AI 味最低"], ["flow", "最流畅"], ["pull", "最吸引人"]] : [["uses", "下载最多"]])];
+  return `<form class="plaza-filters" data-submit="search">${viewSwitch()}<label class="search-field">${ICON.search}<input data-model="q" value="${esc(st.q)}" placeholder="搜索${KINDS[st.kind].tab}" aria-label="搜索"></label>
+    ${st.kind === "experience" ? flat("type", "写作类型", [["", "全部类型"], ...Object.entries(TYPES)]) : ""}${sample ? `<select class="flat-select" data-model="model" aria-label="模型"><option value="">全部模型</option>${PROVIDERS.map((p) => `<optgroup label="${p.name}">${options(p.models.map((m) => [m.name, m.name]), st.model)}</optgroup>`).join("")}</select>` : ""}${flat("sort", "排序", sorts)}<button class="primary-button compact" type="submit">搜索</button></form>`;
+}
+function ranking() {
+  const known = items.filter((i) => MODELS.includes(i.model) && i.scores.n), key = (i) => (st.split ? modelLabel(i) : i.model);
+  const rows = [...new Set(known.map(key))].map((label) => {
+    const list = known.filter((i) => key(i) === label), model = list[0].model, n = list.reduce((s, i) => s + i.scores.n, 0);
+    const avg = Object.fromEntries(METRICS.map((m) => [m.id, list.reduce((s, i) => s + i.scores[m.id], 0) / list.length]));
+    return { label, model, count: list.length, n, avg, ok: list.length >= 3 && n >= 10 };
+  });
+  return rows.sort((a, b) => b.ok - a.ok || (st.by === "ai" ? 1 : -1) * (a.avg[st.by] - b.avg[st.by]));
+}
+const comparePage = () => `<div class="plaza-filters">${viewSwitch()}<label class="check-line"><input type="checkbox" data-split ${st.split ? "checked" : ""}>区分思考等级</label></div><div class="table-wrap"><table><thead><tr><th>模型</th>${METRICS.map((m) => `<th><button type="button" aria-pressed="${st.by === m.id}" data-act="by" data-id="${m.id}">${m.name}${st.by === m.id ? (m.id === "ai" ? " ↑" : " ↓") : ""}</button></th>`).join("")}<th>篇数</th><th>评分次数</th></tr></thead>
+  <tbody>${ranking().map((r) => `<tr><td><button type="button" data-act="model" data-id="${r.model}">${r.label}</button></td>${r.ok ? METRICS.map((m) => `<td>${round(r.avg[m.id])}</td>`).join("") : `<td class="weak" colspan="3">评分不足</td>`}<td>${r.count}</td><td>${r.n}</td></tr>`).join("")}</tbody></table></div>`;
+function readPage() {
+  const i = find(st.reading), d = st.draft, ready = METRICS.every((m) => d[m.id] != null);
+  return `<button type="button" class="back" data-act="back">← 返回试笔</button><div class="read"><article><h2>${esc(i.title)}</h2><div class="read-meta"><span class="badge model">${esc(modelLabel(i))}</span><span>${esc(i.owner)}</span><span>${i.at}</span><span>${i.body.replace(/\s/g, "").length} 字</span></div>
+    <div class="read-actions"><button type="button" class="primary-button compact" data-act="copy" data-id="${i.id}">复制全文</button><button type="button" class="secondary-button compact" aria-label="点赞" aria-pressed="${i.liked}" data-act="like" data-id="${i.id}"><span class="${i.liked ? "liked" : ""}">♥</span> ${i.likes}</button></div>
+    ${i.note ? `<p class="note">${esc(i.note)}</p>` : ""}<div class="prose">${i.body.split("\n").map((p) => `<p>${esc(p)}</p>`).join("")}</div></article>
+    <aside class="rate"><h3>平均分 <small>${i.scores.n} 人评分</small></h3>${METRICS.map((m) => `<div class="bar"><div><span>${m.name}${m.hint ? `<em>${m.hint}</em>` : ""}</span><b>${round(i.scores[m.id])}</b></div><span class="track"><i style="width:${i.scores[m.id]}%"></i></span></div>`).join("")}<hr>
+    <h3>我的评分</h3>${METRICS.map((m) => `<label class="slide"><span>${m.name}<b data-out="${m.id}">${d[m.id] ?? "—"}</b></span><input type="range" min="0" max="100" value="${d[m.id] ?? 50}" class="${d[m.id] == null ? "unset" : ""}" style="--v:${d[m.id] ?? 50}%" data-rate="${m.id}" aria-label="${m.name}"><small><span>${m.low}</span><span>${m.high}</span></small></label>`).join("")}
+    <button type="button" class="primary-button" data-act="rate" data-id="${i.id}" ${ready ? "" : "disabled"}>${i.rated ? "修改评分" : "提交评分"}</button></aside></div>`;
+}
+const kindsBar = () => `<nav class="kinds" aria-label="内容类型">${Object.entries(KINDS).map(([id, k]) => `<button type="button" aria-pressed="${id === st.kind}" data-act="kind" data-id="${id}">${k.tab}</button>`).join("")}</nav>`;
+function plazaZone() {
+  if (st.reading) return readPage();
+  if (st.kind === "sample" && st.compare) return kindsBar() + comparePage();
+  const list = rows();
+  return `${kindsBar()}${filters()}${list.length ? `<div class="team-grid">${list.map(card).join("")}</div>` : empty("没有匹配的内容")}`;
+}
+
+const meta = (m) => m.status === "deleted" ? "保留至 2027/1/5" : [KINDS[m.kind].tab, m.badge, `v${m.version}`, m.score ? `AI 味 ${m.score.ai} · 流畅度 ${m.score.flow} · 吸引力 ${m.score.pull}` : "", `${m.at} 更新`].filter(Boolean).join(" · ");
+function mineRow(m) {
+  return `<li class="mine-row"><button class="mine-main" type="button"><span><strong>${esc(m.title)}</strong><small>${esc(meta(m))}</small></span></button><span class="badge" data-status="${m.status}">${STATUS[m.status]}</span>${m.status === "deleted" ? "" : `<div class="mine-actions"><label class="visibility-switch"><button type="button" role="switch" class="proto-switch" aria-checked="${m.enabled}" aria-label="${esc(m.title)}在广场显示" data-act="enable" data-id="${m.id}"><i></i></button><span>在广场显示</span></label><button class="secondary-button compact" type="button" data-act="edit" data-id="${m.id}">编辑</button><button class="danger-outline-button compact" type="button" data-act="ask-delete" data-id="${m.id}">删除</button></div>`}</li>`;
+}
+function publishZone() {
+  if (st.form) return formPage();
+  const list = mine.filter((m) => !st.mineKind || m.kind === st.mineKind);
+  return `<div class="new-row">${Object.entries(KINDS).map(([id, k]) => `<button type="button" data-act="new" data-id="${id}"><i>+</i>发布${k.tab}</button>`).join("")}</div>
+    <div class="plaza-heading"><h2>我的发布</h2>${flat("mineKind", "类型", [["", "全部类型"], ...Object.entries(KINDS).map(([id, k]) => [id, k.tab])])}</div>${list.length ? `<ul class="mine-list">${list.map(mineRow).join("")}</ul>` : empty("还没有发布过内容")}`;
+}
+function record(r, pick) {
+  const open = st.open[r.id];
+  return `<div class="rec"><div class="rec-head">${pick ? `<input type="checkbox" data-record="${r.id}" aria-label="${esc(r.title)}" ${st.form.records.includes(r.id) ? "checked" : ""}>` : ""}<button type="button" aria-expanded="${!!open}" data-act="expand" data-id="${r.id}"><strong>${esc(r.title)}</strong><small>${r.at} · ${r.changes.length} 处改动</small></button></div>
+    ${open ? `<div class="rec-body">${r.note ? `<small>${esc(r.note)}</small>` : ""}${r.changes.map((c) => `<div class="diff"><p class="del">${esc(c.before)}</p>${c.after ? `<p class="add">${esc(c.after)}</p>` : ""}<small>${esc(c.reason)}</small></div>`).join("")}</div>` : ""}</div>`;
+}
+function formPage() {
+  const f = st.form, name = KINDS[f.kind].tab, book = books.find((b) => b.id === f.source), locked = f.kind === "sample" && f.editing && f.locked;
+  const text = (key, label, rowsN, cls = "full-field") => `<label class="${cls}"><span>${label}</span><textarea rows="${rowsN}" data-model="form.${key}" aria-label="${label}">${esc(f[key])}</textarea></label>`;
+  const title = (label, cls = "") => `<label class="${cls}"><span>${label}</span><input data-model="form.title" maxlength="80" value="${esc(f.title)}" aria-label="${label}"></label>`;
+  let fields;
+  if (f.kind === "sample") fields = `${title("标题", "full-field")}${locked ? "" : `<div class="full-field model-row"><label><span>提供商</span>${box("provider", "提供商", [...PROVIDERS.map((p) => [p.name, p.name]), [CUSTOM, "自己输入"]])}</label>${f.provider === CUSTOM ? `<label><span>模型名称</span><input data-model="form.model" maxlength="80" value="${esc(f.model)}" aria-label="模型名称"></label><label><span>思考等级（选填）</span><input data-model="form.level" maxlength="20" value="${esc(f.level)}" aria-label="思考等级"></label>` : `<label><span>模型</span>${box("model", "模型", (PROVIDERS.find((p) => p.name === f.provider)?.models ?? []).map((m) => [m.name, m.name]), !f.provider)}</label>${levelsOf(f).length ? `<label><span>思考等级</span>${box("level", "思考等级", ["默认", ...levelsOf(f)].map((l) => [l, l]))}</label>` : ""}`}</div>`}
+    ${locked ? "" : `<label class="full-field"><span>正文 <b class="count">${f.body.length.toLocaleString("en-US")} / 20,000</b></span><textarea rows="13" data-model="form.body" aria-label="正文">${esc(f.body)}</textarea></label>`}${text("overview", "说明（选填）", 2)}<p class="full-field stable-help">只发布自己用模型写的正文，内容会公开。${locked ? "正文和模型在通过审核后不能修改。" : ""}</p>`;
+  else if (f.kind === "experience") fields = `<label><span>来源作品</span>${box("source", "来源作品", books.filter((b) => b.exp).map((b) => [b.id, `${b.title} · ${TYPES[b.type]}`]))}</label>${title("名称")}${text("overview", "简介", 2)}
+    ${book ? `<label class="full-field"><span>沉淀经验 <b class="count">${f.content.length.toLocaleString("en-US")} / 50,000</b></span><textarea rows="10" data-model="form.content" aria-label="沉淀经验">${esc(f.content)}</textarea></label>${book.records.length ? `<div class="full-field rec-block"><label class="check-line"><input type="checkbox" data-with ${f.withRecords ? "checked" : ""}>同时发布手搓记录<small>${f.withRecords ? `已选 ${f.records.length} / ${book.records.length} 条` : `${book.records.length} 条`}，含正文片段</small></label>${f.withRecords ? book.records.map((r) => record(r, true)).join("") : ""}</div>` : ""}<p class="full-field stable-help">内容会公开，请删去人名和不想公开的情节。</p>` : ""}`;
+  else fields = `<label><span>本地${name}</span>${box("source", `本地${name}`, LOCAL[f.kind].map((x) => [x, x]))}</label>${title("名称")}${text("overview", "简介", 3)}${f.kind === "preset" ? `<p class="full-field stable-help">试运行样例不会发布。</p>` : ""}`;
+  return `<div class="form-page"><button type="button" class="back" data-act="cancel">← 返回我的发布</button><h2>${f.editing ? `编辑「${esc(f.title)}」` : `发布${name}`}</h2><form class="publish-form" data-submit="publish">${fields}<div class="full-field publish-actions"><button class="primary-button" type="submit">提交审核</button></div></form></div>`;
+}
+function shell() {
+  return `<section class="combined-marketplace"><nav class="combined-marketplace-tabs zone-bar" aria-label="资源广场">${[["plaza", "广场"], ["publish", "发布"]].map(([id, l]) => `<button type="button" role="tab" aria-selected="${st.zone === id}" data-act="zone" data-id="${id}">${l}</button>`).join("")}<div class="acct"><button type="button" aria-expanded="${st.menu}" data-act="menu">南枝 ▾</button>${st.menu ? `<div class="acct-menu"><button type="button" data-act="menu">绑定邮箱</button><button type="button" data-act="menu">退出登录</button></div>` : ""}</div></nav>
+    <div class="combined-marketplace-panel sc"><section class="team-plaza-page">${st.zone === "plaza" ? plazaZone() : publishZone()}</section></div></section>`;
+}
+const pc = () => `<div class="pc-window"><div class="pc-side">${SIDEBAR}</div>${shell()}</div>`;
+const app = () => `<div class="phone"><div class="a-screen"><header class="a-head"><button type="button" aria-label="打开目录">‹</button><h1>资源广场</h1></header>${shell()}</div></div>`;
+function dialog() {
+  const d = st.dialog;
+  if (!d) return "";
+  const wrap = (head, body, foot, cls = "") => `<div class="sc"><div class="plaza-modal-backdrop ${st.device === "app" ? "in-phone" : ""}" data-act="backdrop"><section class="plaza-modal ${cls}" role="dialog" aria-modal="true"><header><div>${head}</div><button type="button" aria-label="关闭" data-act="close">×</button></header><div class="modal-scroll">${body}</div><footer>${foot}</footer></section></div></div>`;
+  const i = find(d.id);
+  if (d.name === "detail") {
+    const exp = i.kind === "experience", recs = i.records ?? [];
+    const body = !exp ? "" : `${recs.length ? `<div class="modal-tabs" role="tablist">${[["content", "沉淀经验"], ["records", `手搓记录 (${recs.length})`]].map(([id, l]) => `<button type="button" role="tab" aria-selected="${d.tab === id}" data-act="detail-tab" data-id="${id}">${l}</button>`).join("")}</div>` : ""}${d.tab === "records" ? `<div class="book-list">${recs.map((r) => record(r)).join("")}</div>` : `<pre class="exp-text">${esc(i.content)}</pre>`}`;
+    return wrap(`<span>v${i.version} · 作者 ${esc(i.owner)}</span><h2>${esc(i.title)}</h2>`, `<p class="plaza-muted">${esc(i.overview)}</p>${body}`, `${heart(i)}<button type="button" class="primary-button" data-act="install" data-id="${i.id}" ${i.installed ? "disabled" : ""}>${i.installed ? KINDS[i.kind].done : KINDS[i.kind].action}</button>`);
+  }
+  if (d.name === "books") {
+    const n = i.records.length, ok = d.picked.length && (d.content || d.records);
+    return wrap(`<h2>加载到作品</h2>`, `<div class="take"><label class="check-line"><input type="checkbox" data-take="content" ${d.content ? "checked" : ""}>沉淀经验</label>${n ? `<label class="check-line"><input type="checkbox" data-take="records" ${d.records ? "checked" : ""}>手搓记录 (${n})</label>` : ""}</div><div class="book-list">${books.map((b) => `<label class="book-row"><input type="checkbox" data-book="${b.id}" ${d.picked.includes(b.id) ? "checked" : ""}><strong>${b.title}</strong><span class="badge">${TYPES[b.type]}</span><small>${b.records.length} 条记录</small></label>`).join("")}</div>`,
+      `<button type="button" class="secondary-button" data-act="close">取消</button><button type="button" class="primary-button" data-act="load" ${ok ? "" : "disabled"}>${ok ? `加载到 ${d.picked.length} 本书` : "加载"}</button>`, "small");
+  }
+  const m = mine.find((x) => x.id === d.id);
+  return wrap(`<h2>删除「${esc(m.title)}」？</h2>`, `<p class="plaza-muted">会立即从广场隐藏。别人已经安装、加载或复制的内容不受影响。</p>`, `<button type="button" class="secondary-button" data-act="close">取消</button><button type="button" class="danger-button" data-act="delete" data-id="${m.id}">删除</button>`, "small");
+}
+function render(top) {
+  const keep = [".team-plaza-page", ".modal-scroll", ".kinds"].map((s) => [s, $(s)?.scrollTop ?? 0, $(s)?.scrollLeft ?? 0]);
+  document.documentElement.dataset.theme = st.theme;
+  $("#stage").innerHTML = st.device === "pc" ? pc() : app();
+  (st.device === "pc" ? $("#stage") : $(".a-screen")).insertAdjacentHTML("beforeend", dialog());
+  for (const [s, y, x] of keep) if ($(s)) { $(s).scrollTop = top && s === ".team-plaza-page" ? 0 : y; $(s).scrollLeft = x; }
+  document.querySelectorAll("#proto-bar button").forEach((b) => b.setAttribute("aria-pressed", String(st[b.dataset.set] === b.dataset.value)));
+}
+let timer;
+function toast(text, tone = "ok") {
+  const el = $("#toast"); el.textContent = text; el.dataset.tone = tone; el.hidden = false;
+  clearTimeout(timer); timer = setTimeout(() => (el.hidden = true), 2600);
+}
+const TOP = new Set(["zone", "kind", "compare", "model", "read", "back", "new", "edit", "cancel"]);
+const actions = {
+  zone(id) { st.zone = id; st.form = null; st.reading = null; }, menu() { st.menu = !st.menu; },
+  kind(id) { Object.assign(st, { kind: id, q: "", type: "", model: "", sort: "latest", compare: false }); },
+  compare(id) { st.compare = !!id; }, by(id) { st.by = id; },
+  model(id) { st.model = id; st.compare = false; },
+  read(id) { st.reading = id; st.draft = { ...find(id).rated }; }, back() { st.reading = null; },
+  copy(id) { const i = find(id); i.uses += 1; navigator.clipboard?.writeText(i.body).catch(() => {}); toast("已复制全文"); },
+  like(id) { const i = find(id); i.liked = !i.liked; i.likes += i.liked ? 1 : -1; },
+  rate(id) {
+    const i = find(id), s = i.scores, old = i.rated, n = old ? s.n : s.n + 1;
+    for (const m of METRICS) s[m.id] = (s[m.id] * s.n - (old?.[m.id] ?? 0) + st.draft[m.id]) / n;
+    s.n = n; i.rated = { ...st.draft }; toast(old ? "已修改评分" : "已提交评分");
+  },
+  close() { st.dialog = null; }, detail(id) { st.dialog = { name: "detail", id, tab: "content" }; }, "detail-tab"(id) { st.dialog.tab = id; },
+  expand(id) { st.open[id] = !st.open[id]; },
+  install(id) {
+    const i = find(id);
+    if (i.kind === "experience") { st.dialog = { name: "books", id, picked: [], content: true, records: i.records.length > 0 }; return; }
+    i.installed = true; i.uses += 1; st.dialog = null; toast(`${KINDS[i.kind].done}「${i.title}」`);
+  },
+  load() {
+    const { id, picked, content, records } = st.dialog, i = find(id), done = (st.loaded[id] ??= {});
+    let books_ = 0;
+    for (const b of picked) {
+      const got = (done[b] ??= {}), book = books.find((x) => x.id === b); let changed = false;
+      if (content && !got.content) { got.content = changed = true; book.exp = `${book.exp ? `${book.exp}\n\n` : ""}# 来自《${i.title}》\n\n${i.content}`; }
+      if (records) { const fresh = i.records.filter((r) => !book.records.some((x) => x.id === r.id)); if (fresh.length) { book.records = [...book.records, ...fresh]; changed = true; } }
+      if (changed) books_ += 1;
+    }
+    if (books_) i.uses += 1;
+    st.dialog = null; toast(books_ ? `已加载到 ${books_} 本书` : "所选的书已经有这些内容了", books_ ? "ok" : "info");
+  },
+  new(id) { st.form = emptyForm(id); st.open = {}; },
+  edit(id) {
+    const m = mine.find((x) => x.id === id);
+    st.form = { ...emptyForm(m.kind), title: m.title, editing: id, locked: m.status === "published" };
+    if (m.kind === "experience") Object.assign(st.form, { source: "b1", content: EXP_A, withRecords: true, records: ["r1", "r2"] });
+    else if (m.kind !== "sample") st.form.source = LOCAL[m.kind].includes(m.title) ? m.title : "";
+  },
+  cancel() { st.form = null; }, enable(id) { const m = mine.find((x) => x.id === id); m.enabled = !m.enabled; },
+  "ask-delete"(id) { st.dialog = { name: "delete", id }; }, delete(id) { mine.find((x) => x.id === id).status = "deleted"; st.dialog = null; toast("已删除"); }
+};
+document.addEventListener("click", (e) => {
+  const set = e.target.closest("[data-set]");
+  if (set) { st[set.dataset.set] = set.dataset.value; st.dialog = null; st.menu = false; return render(); }
+  const el = e.target.closest("[data-act]");
+  if (!el) { if (st.menu) { st.menu = false; render(); } return; }
+  if (el.disabled) return;
+  if (el.dataset.act === "backdrop") { if (e.target !== el) return; actions.close(); return render(); }
+  e.preventDefault(); if (el.dataset.act !== "menu") st.menu = false;
+  actions[el.dataset.act](el.dataset.id); render(TOP.has(el.dataset.act));
+});
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && (st.dialog || st.menu)) { st.dialog = null; st.menu = false; render(); } });
+document.addEventListener("input", (e) => {
+  const { model, rate } = e.target.dataset;
+  if (rate) {
+    st.draft[rate] = Number(e.target.value); e.target.classList.remove("unset"); e.target.style.setProperty("--v", `${e.target.value}%`); $(`[data-out=${rate}]`).textContent = e.target.value;
+    $("[data-act=rate]").disabled = !METRICS.every((m) => st.draft[m.id] != null); return;
+  }
+  if (!model || e.target.tagName === "SELECT") return;
+  if (model.startsWith("form.")) st.form[model.slice(5)] = e.target.value; else st[model] = e.target.value;
+  const limit = { "form.content": "50,000", "form.body": "20,000" }[model];
+  if (limit) $(".count").textContent = `${e.target.value.length.toLocaleString("en-US")} / ${limit}`;
+});
+document.addEventListener("change", (e) => {
+  const { model, book, record: rec, take } = e.target.dataset, flip = (l, x) => l.includes(x) ? l.filter((y) => y !== x) : [...l, x];
+  if (book) st.dialog.picked = flip(st.dialog.picked, book);
+  else if (rec) st.form.records = flip(st.form.records, rec);
+  else if (take) st.dialog[take] = e.target.checked;
+  else if ("split" in e.target.dataset) st.split = e.target.checked;
+  else if ("with" in e.target.dataset) { st.form.withRecords = e.target.checked; st.form.records = e.target.checked ? books.find((b) => b.id === st.form.source).records.map((r) => r.id) : []; }
+  else if (model && e.target.tagName === "SELECT") {
+    if (!model.startsWith("form.")) st[model] = e.target.value;
+    else {
+      st.form[model.slice(5)] = e.target.value;
+      if (model === "form.provider") Object.assign(st.form, { model: "", level: "" });
+      if (model === "form.model") st.form.level = "";
+      if (model === "form.source") {
+        if (st.form.kind === "experience") Object.assign(st.form, { content: books.find((b) => b.id === e.target.value)?.exp ?? "", withRecords: false, records: [] });
+        else if (!st.form.editing) st.form.title = e.target.value;
+      }
+    }
+  } else return;
+  render();
+});
+document.addEventListener("submit", (e) => {
+  e.preventDefault();
+  if (e.target.dataset.submit !== "publish") return render();
+  const f = st.form, warn = (t) => toast(t, "warn"), isSample = f.kind === "sample";
+  if (!isSample && !f.source) return warn(f.kind === "experience" ? "请先选择来源作品" : `请先选择本地${KINDS[f.kind].tab}`);
+  if (!f.title.trim()) return warn(isSample ? "请填写标题" : "请填写名称");
+  if (isSample && !f.locked) {
+    if (!f.model.trim()) return warn(f.provider === CUSTOM ? "请填写模型名称" : "请选择使用的模型");
+    if (levelsOf(f).length && !f.level) return warn("请选择思考等级");
+    if (!f.body.trim()) return warn("请粘贴正文");
+    if (f.body.length > 20000) return warn("正文不能超过 20,000 字");
+  }
+  if (f.kind === "experience" && !f.content.trim()) return warn("请填写沉淀经验");
+  const book = books.find((b) => b.id === f.source), at = "2026/12/26 20:10";
+  const badge = isSample ? modelLabel({ model: f.model.trim(), level: f.level.trim() }) : f.kind === "experience" ? `${TYPES[book.type]}${f.records.length ? ` · 含 ${f.records.length} 条记录` : ""}` : "本地内容";
+  if (f.editing) { const m = mine.find((x) => x.id === f.editing); Object.assign(m, { title: f.title.trim(), version: m.version + 1, status: "pending", at, ...(f.kind === "experience" ? { badge } : {}) }); }
+  else mine.unshift({ id: `n${Date.now()}`, kind: f.kind, title: f.title.trim(), badge, version: 1, status: "pending", enabled: true, at });
+  st.form = null; st.mineKind = ""; toast("已提交，审核通过后会在广场显示"); render(true);
+});
+render();
+</script></body></html>

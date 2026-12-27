@@ -93,6 +93,13 @@ export default {
   },
   conversationModelOptions: {
     officialSite: "Official site",
+    siteAgentWorkOnly: "Works only",
+    priceUnit: "Per 1M tokens",
+    priceInput: "Input",
+    priceOutput: "Output",
+    priceIn: "In",
+    priceOut: "Out",
+    workRequired: "Use this model in a writing workspace.",
     customModels: "Custom models",
     freeModels: "Free models",
     minimal: "Minimal",

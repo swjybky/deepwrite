@@ -22,6 +22,7 @@ import type {
   AgentEvaluationSnapshot,
   AgentProviderRuntimeConfig,
   AgentRuntimeRef,
+  AgentToolProviderCall,
   AgentUsage,
   AgentUsageObservationStatus,
   SubagentBatchTask,
@@ -307,6 +308,7 @@ export type AgentRuntimeEvent =
         toolCallId: string;
         toolName: string;
         args: unknown;
+        providerCall?: AgentToolProviderCall;
         runtime: AgentRuntimeRef;
       };
     }

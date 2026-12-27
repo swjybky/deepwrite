@@ -21,6 +21,7 @@ import {
 } from "../deepwrite-site-official-model-config";
 import { loadDeepWriteSiteOfficialCatalog } from "../deepwrite-site-official-catalog";
 import { queryDeepWriteSiteOfficialQuota } from "../deepwrite-site-official-quota";
+import { querySiteTools, querySiteToolUsage } from "../deepwrite-site-tools";
 import { safeErrorDetails } from "./errors";
 import type { IpcCommandContext } from "./command-types";
 import { rejectedResult } from "./errors";
@@ -37,7 +38,9 @@ async function resolveConfiguredKey(
 ): Promise<{ current: ModelSettings; apiKey: string }> {
   const store = ctx.requireModelConfigStore();
   const current = await store.list();
-  const configured = current.models.find(isDeepWriteSiteOfficialModel);
+  const configured = current.models.find(
+    (model) => isDeepWriteSiteOfficialModel(model) && model.hasApiKey
+  );
   if (!configured) throw new Error("请先添加官方小站模型密钥。");
   const apiKey = await store.resolveDraftApiKey({ id: configured.id });
   if (!apiKey) throw new Error("官方小站模型密钥不可用，请重新添加。");
@@ -86,6 +89,41 @@ export async function handleSiteOfficialModelCommands(
   ctx: SiteOfficialModelCommandContext,
   command: CommandEnvelope
 ): Promise<CommandResult | undefined> {
+  if (command.type === "models.querySiteTools") {
+    try {
+      return {
+        status: "accepted",
+        requestId: command.id,
+        payload: await querySiteTools(ctx.remoteFetch)
+      };
+    } catch {
+      return rejectedResult(
+        command.id,
+        "models.site_tools_unavailable",
+        "官方小站服务目录暂不可用。"
+      );
+    }
+  }
+  if (command.type === "models.querySiteToolUsage") {
+    const state = siteOfficialOperationState(ctx.requireModelConfigStore());
+    const revision = state.revision;
+    try {
+      if (!state.busy) {
+        const { apiKey } = await resolveConfiguredKey(ctx);
+        const usage = await querySiteToolUsage(apiKey, ctx.remoteFetch);
+        if (state.revision === revision && !state.busy) {
+          return { status: "accepted", requestId: command.id, payload: usage };
+        }
+      }
+    } catch {
+      // Do not expose provider bodies or schema errors to the renderer.
+    }
+    return rejectedResult(
+      command.id,
+      "models.site_tool_usage_unavailable",
+      "语音与搜索用量暂不可用。"
+    );
+  }
   if (command.type === "models.saveSiteOfficialToken") {
     try {
       const store = ctx.requireModelConfigStore();

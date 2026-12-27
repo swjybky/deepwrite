@@ -20,7 +20,6 @@ const props = defineProps<{
 const emit = defineEmits<{
   selectHost: [hostId: string];
   testConnection: [hostId: string];
-  manageProjects: [host: OfficialAgentHost];
 }>();
 
 const selectedHost = computed(() =>
@@ -148,9 +147,6 @@ function hostTone(host: OfficialAgentHost): "online" | "busy" | "offline" {
               max: host.maxQueueSize
             })
           }}</span>
-          <span>{{
-            t("hostProjectLimit", { max: host.maxProjectsPerUser })
-          }}</span>
           <span
             v-if="host.id === selectedHostId && latencyMs !== undefined"
             class="agent-host-rtt"
@@ -181,14 +177,6 @@ function hostTone(host: OfficialAgentHost): "online" | "busy" | "offline" {
             @click="emit('testConnection', host.id)"
           >
             {{ testing ? t("testing") : t("testConnection") }}
-          </button>
-          <button
-            type="button"
-            class="agent-host-btn"
-            :disabled="host.healthStatus === 'offline'"
-            @click="emit('manageProjects', host)"
-          >
-            {{ t("manageProjects") }}
           </button>
         </div>
       </article>

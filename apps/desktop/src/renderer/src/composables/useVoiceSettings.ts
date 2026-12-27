@@ -40,7 +40,7 @@ export function useVoiceSettings(context: VoiceSettingsContext) {
   let editSnapshot: VoiceSettings | undefined;
 
   function syncRememberedAccessMode(profileId: VoiceProfileId): void {
-    if (profileId === "deepseek-api") return;
+    if (profileId === "deepseek-api" || profileId === "official-site") return;
     rememberedAccessMode.value = profileId.endsWith("token-plan")
       ? "token-plan"
       : "api";
@@ -201,6 +201,7 @@ export function useVoiceSettings(context: VoiceSettingsContext) {
     if (!api || !loaded.value || saving.value || disposed) return false;
     const input: VoiceSettingsInput = {
       activeProfileId: settings.value.activeProfileId,
+      sitePriceVersion: settings.value.sitePriceVersion,
       language: settings.value.language,
       microphoneId: settings.value.microphoneId,
       profiles: settings.value.profiles.map((profile) => ({
@@ -214,6 +215,7 @@ export function useVoiceSettings(context: VoiceSettingsContext) {
       }))
     };
     for (const profile of input.profiles) {
+      if (profile.id === "official-site") continue;
       try {
         const url = new URL(profile.baseUrl);
         if (
@@ -253,6 +255,17 @@ export function useVoiceSettings(context: VoiceSettingsContext) {
     }
   }
 
+  async function selectSite(version: string): Promise<void> {
+    if (!loaded.value || saving.value || disposed) return;
+    const previous = settings.value;
+    settings.value = {
+      ...previous,
+      activeProfileId: "official-site",
+      sitePriceVersion: version
+    };
+    if (!(await save(true))) settings.value = previous;
+  }
+
   async function updateSelection<
     K extends "activeProfileId" | "language" | "microphoneId"
   >(field: K, value: VoiceSettings[K]): Promise<void> {
@@ -276,6 +289,7 @@ export function useVoiceSettings(context: VoiceSettingsContext) {
   return {
     settings,
     updateSelection,
+    selectSite,
     beginEdit,
     cancelEdit,
     currentProfile,

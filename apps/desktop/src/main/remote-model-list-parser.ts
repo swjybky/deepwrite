@@ -26,6 +26,7 @@ function remoteCandidate(record: Record<string, unknown>, id: string) {
     description: record.description,
     provider: record.provider,
     api: record.api,
+    executionMode: recordValue(record, "execution_mode", "executionMode"),
     requestModelId: recordValue(record, "requestModelId", "request_model_id"),
     supportsDeveloperRole: recordValue(
       record,
@@ -71,7 +72,8 @@ function remoteCandidate(record: Record<string, unknown>, id: string) {
     discount: record.discount,
     input: record.input,
     output: record.output,
-    cache: record.cache
+    cache: record.cache,
+    cacheWrite: recordValue(record, "cacheWrite", "cache_write")
   };
 }
 
@@ -115,10 +117,16 @@ export function parseRemoteModelList(payload: unknown): RemoteModelListItem[] {
       : Array.isArray(record?.models)
         ? record.models
         : [];
+  const rate = record?.cnyPerUsdMicros;
   const models = new Map<string, RemoteModelListItem>();
   for (const item of items) {
     const parsed = parseRemoteModelItem(item);
-    if (parsed && !models.has(parsed.id)) models.set(parsed.id, parsed);
+    if (parsed && !models.has(parsed.id)) {
+      if (typeof rate === "number" && Number.isSafeInteger(rate) && rate > 0) {
+        parsed.cnyPerUsdMicros = rate;
+      }
+      models.set(parsed.id, parsed);
+    }
     if (models.size >= 2_000) break;
   }
   return [...models.values()].sort((left, right) =>

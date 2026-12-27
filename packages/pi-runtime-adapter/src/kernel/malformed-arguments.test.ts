@@ -27,16 +27,19 @@ const runtimeConfig: AgentProviderRuntimeConfig = {
   temperatureOptions: [0.1, 0.7, 1]
 };
 
-function sse(delta: object, finishReason: string) {
+function sse(delta: object, finishReason: string, more: object[] = []) {
   const chunk = (choice: object) =>
     `data: ${JSON.stringify({ id: "c", object: "chat.completion.chunk", choices: [{ index: 0, ...choice }] })}\n\n`;
   return new Response(
-    `${chunk({ delta: { role: "assistant", ...delta }, finish_reason: null })}${chunk({ delta: {}, finish_reason: finishReason })}data: [DONE]\n\n`,
+    [{ role: "assistant", ...delta }, ...more]
+      .map((part) => chunk({ delta: part, finish_reason: null }))
+      .join("") +
+      `${chunk({ delta: {}, finish_reason: finishReason })}data: [DONE]\n\n`,
     { headers: { "content-type": "text/event-stream" } }
   );
 }
 const say = (content: string) => sse({ content }, "stop");
-const call = (args: string, extra: object = {}) =>
+const call = (args: string, extra: object = {}, finishReason = "tool_calls") =>
   sse(
     {
       ...extra,
@@ -50,7 +53,7 @@ const call = (args: string, extra: object = {}) =>
         }
       ]
     },
-    "tool_calls"
+    finishReason
   );
 
 /** One cached main conversation against an endpoint that replays `replies`. */
@@ -66,6 +69,7 @@ function conversation(replies: Response[]) {
     })
   );
   const saved: string[] = [];
+  const events: AgentRuntimeEvent[] = [];
   const tool: AgentTool = {
     name: "save_note",
     label: "保存",
@@ -94,7 +98,7 @@ function conversation(replies: Response[]) {
     prompt: string,
     promptLocale: "zh-CN" | "en-US" = "zh-CN"
   ) => {
-    const events: AgentRuntimeEvent[] = [];
+    events.length = 0;
     for await (const event of kernel.run({
       target: { runId, sessionId: "session", runtimeConfig, promptLocale },
       eventSource: { runId, sessionId: "session" },
@@ -107,7 +111,7 @@ function conversation(replies: Response[]) {
       events.push(event);
     return events.find((event) => event.type === "agent.completed")?.payload;
   };
-  return { requests, saved, send };
+  return { requests, saved, send, events };
 }
 
 const callsIn = (messages: WireMessage[]) =>
@@ -168,6 +172,131 @@ describe("main conversation calls with malformed arguments", () => {
     expect(retry.map(({ role }) => role)).toEqual(["system", "user"]);
     expect(retry[1]!.content).toContain("保存笔记");
     expect(retry[1]!.content).toContain(broken);
+  });
+
+  it("ends the run after three identical validation errors despite different received arguments", async () => {
+    const chat = conversation([
+      call('{"tail":"one"}'),
+      call('{"tail":"two"}'),
+      call('{"tail":"three"}'),
+      call(valid),
+      say("已保存。")
+    ]);
+    await chat.send("run_1", "保存笔记");
+    expect(chat.requests).toHaveLength(3);
+    expect(chat.saved).toEqual([]);
+    expect(
+      chat.events.filter((e) => e.type === "agent.tool_completed")
+    ).toHaveLength(3);
+    expect(chat.events.filter((e) => e.type === "agent.error")).toMatchObject([
+      {
+        payload: {
+          code: "pi_agent.repeated_invalid_arguments",
+          message: expect.stringMatching(/save_note.*3/u)
+        }
+      }
+    ]);
+    expect(chat.events.some((e) => e.type === "agent.completed")).toBe(false);
+    expect(await chat.send("run_2", "重新保存")).toMatchObject({
+      content: "已保存。"
+    });
+    expect(chat.saved).toHaveLength(1);
+  });
+
+  it("also breaks repeated malformed JSON calls before another model request", async () => {
+    const chat = conversation([
+      call(broken),
+      call(broken),
+      call(broken),
+      say("extra")
+    ]);
+    await chat.send("run_1", "save", "en-US");
+    expect(chat.requests).toHaveLength(3);
+    expect(chat.events.at(-1)).toMatchObject({
+      type: "agent.error",
+      payload: {
+        code: "pi_agent.repeated_invalid_arguments",
+        message: expect.stringContaining("save_note")
+      }
+    });
+  });
+
+  it("allows correction when the error changes or another call succeeds", async () => {
+    const chat = conversation([
+      call("{}"),
+      call("{}"),
+      call(broken),
+      call("{}"),
+      call("{}"),
+      call(valid),
+      call("{}"),
+      call("{}"),
+      call(valid),
+      say("done")
+    ]);
+    expect(await chat.send("run_1", "save")).toMatchObject({ content: "done" });
+    expect(chat.saved).toHaveLength(2);
+  });
+
+  it("keeps raw argument boundaries and both stop reasons without recording other provider fields", async () => {
+    const first = '{ "tail" : "';
+    const second = '一段文字" }';
+    const chat = conversation([
+      sse(
+        {
+          reasoning_content: "not part of the tool",
+          tool_calls: [
+            {
+              index: 0,
+              id: "call_0",
+              type: "function",
+              function: { name: "save_note", arguments: first }
+            }
+          ]
+        },
+        "tool_calls",
+        [{ tool_calls: [{ index: 0, function: { arguments: second } }] }]
+      ),
+      call(valid),
+      say("done")
+    ]);
+    await chat.send("run_1", "save");
+    const tools = chat.events.filter((e) => e.type === "agent.tool_requested");
+    expect(tools).toMatchObject([
+      {
+        payload: {
+          args: { tail: "一段文字" },
+          providerCall: {
+            api: "openai-completions",
+            stopReason: "toolUse",
+            rawStopReason: "tool_calls",
+            argumentDeltas: [first, second]
+          }
+        }
+      },
+      { payload: { providerCall: { argumentDeltas: [valid] } } }
+    ]);
+    expect(JSON.stringify(tools)).not.toContain("not part of the tool");
+    expect(JSON.stringify(chat.requests)).not.toContain("argumentDeltas");
+  });
+
+  it("distinguishes a real length stop from invalid arguments and keeps the unfinished text", async () => {
+    const partial = '{"text":"unfinished';
+    const chat = conversation([
+      call("{}"),
+      call("{}"),
+      call(partial, {}, "length"),
+      call("{}"),
+      say("done")
+    ]);
+    expect(await chat.send("run_1", "save")).toMatchObject({ content: "done" });
+    expect(chat.saved).toHaveLength(0);
+    const tools = chat.events.filter((e) => e.type === "agent.tool_requested");
+    expect(tools[2]?.payload.providerCall).toMatchObject({
+      stopReason: "length",
+      rawStopReason: "length",
+      argumentDeltas: [partial]
+    });
   });
 
   it("keeps a call that was really empty", async () => {

@@ -12,6 +12,7 @@ import type { WebSearchProviderClient } from "./types";
 /** A new search provider registers its client here; the type checks the table is complete. */
 export const WEB_SEARCH_CLIENTS = {
   deepseek: deepSeekWebSearchClient,
+  "official-site": { ...deepSeekWebSearchClient, id: "official-site" },
   tavily: searchApiClient("tavily"),
   exa: searchApiClient("exa"),
   brave: searchApiClient("brave"),

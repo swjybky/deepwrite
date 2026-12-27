@@ -312,4 +312,4 @@ export async function dispatchSyncRequest(
       return { kind: "cancelled" };
   }
 }
-export { syncErrorMessage } from "../preload";
+export { knownSyncErrorMessage, syncErrorMessage } from "../preload";

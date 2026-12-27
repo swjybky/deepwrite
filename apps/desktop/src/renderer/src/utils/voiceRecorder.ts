@@ -11,6 +11,7 @@ export interface VoiceRecorder {
 
 export interface VoiceRecorderOptions {
   microphoneId: string;
+  maxDurationMs?: number;
   signal: AbortSignal;
   onProgress: (elapsedMs: number, level: number) => void;
   onLimit: () => void;
@@ -59,7 +60,9 @@ export async function createVoiceRecorder(
     options.signal.addEventListener("abort", cleanup, { once: true });
     context = new AudioContext();
     const sampleRate = context.sampleRate;
-    const maxFrames = Math.floor((VOICE_MAX_DURATION_MS * sampleRate) / 1_000);
+    const maxFrames = Math.floor(
+      ((options.maxDurationMs ?? VOICE_MAX_DURATION_MS) * sampleRate) / 1_000
+    );
     source = context.createMediaStreamSource(stream);
     processor = context.createScriptProcessor(4_096, 1, 1);
     silence = context.createGain();

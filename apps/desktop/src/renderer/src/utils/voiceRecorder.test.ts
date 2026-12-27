@@ -85,6 +85,19 @@ describe("voice audio capture", () => {
     expect(context.track.stop).toHaveBeenCalledOnce();
   });
 
+  it("trims the final capture block to the provider limit before encoding", async () => {
+    const context = setup();
+    const recorder = await createVoiceRecorder({
+      ...context.options,
+      maxDurationMs: 100
+    });
+    context.process(new Float32Array(4_096));
+    expect(context.options.onLimit).not.toHaveBeenCalled();
+    context.process(new Float32Array(4_096));
+    expect(context.options.onLimit).toHaveBeenCalledOnce();
+    expect(recorder.stop().durationMs).toBe(100);
+  });
+
   it("stops tracks when acquisition resolves after an abort", async () => {
     const context = setup();
     context.controller.abort();

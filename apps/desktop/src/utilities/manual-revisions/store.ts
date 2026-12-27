@@ -42,6 +42,7 @@ import {
   revisionDirectory,
   writeAtomic
 } from "./io";
+import { fromPublicRecord, toPublicRecord } from "./public-records";
 
 const compress = promisify(gzip),
   decompress = promisify(gunzip);
@@ -528,9 +529,37 @@ export class ManualRevisionStore implements ManualRevisionsApi {
     });
   }
 
+  publicRecords(input: ManualRevisionInput<"publicRecords">) {
+    return this.queued(input, async (root, book) => {
+      const directory = await revisionDirectory(root, "formal");
+      const records: ManualRevisionResult<"publicRecords">["records"] = [];
+      let invalid = 0;
+      for (const id of await recordIds(directory)) {
+        try {
+          const record = toPublicRecord(await loadRecord(directory, book, id));
+          if (record) records.push(record);
+        } catch {
+          invalid += 1;
+        }
+      }
+      records.sort(
+        (a, b) => b.savedAt.localeCompare(a.savedAt) || b.id.localeCompare(a.id)
+      );
+      return { records, invalid };
+    });
+  }
+
   async importRecords(input: ManualRevisionInput<"importRecords">) {
-    const { source, sourceTitle, ...targetBook } =
-      ManualRevisionInputs.importRecords.parse(input);
+    const {
+      source,
+      sourceTitle: title,
+      ...targetBook
+    } = ManualRevisionInputs.importRecords.parse(input);
+    // A published name may quote a book. Nested marks keep it in one piece.
+    const sourceTitle =
+      source.kind === "published"
+        ? title.replaceAll("《", "〈").replaceAll("》", "〉")
+        : title;
     // Read the source before queueing on the target: two books sharing with
     // each other at the same time must not wait for one another.
     const exported =
@@ -541,7 +570,21 @@ export class ManualRevisionStore implements ManualRevisionsApi {
             sourceTitle,
             ...(source.recordIds ? { recordIds: source.recordIds } : {})
           })
-        : { records: source.texts.map((text) => ({ text })), invalid: 0 };
+        : {
+            records:
+              source.kind === "texts"
+                ? source.texts.map((text) => ({ text }))
+                : [],
+            invalid: 0
+          };
+    const candidates =
+      source.kind === "published"
+        ? source.records.map((record) => () => fromPublicRecord(record))
+        : exported.records.map(
+            ({ text }) =>
+              () =>
+                parseManualRevisionMarkdown(text)
+          );
     return this.queued(targetBook, async (root, book) => {
       const directory = await revisionDirectory(root, "formal", true);
       const known = new Set(await recordIds(directory));
@@ -549,11 +592,9 @@ export class ManualRevisionStore implements ManualRevisionsApi {
       let { invalid } = exported;
       let skipped = 0;
       const incoming: ManualRevisionRecord[] = [];
-      for (const { text } of exported.records) {
+      for (const readRecord of candidates) {
         try {
-          const record = foreignRecordSchema.parse(
-            parseManualRevisionMarkdown(text)
-          );
+          const record = foreignRecordSchema.parse(readRecord());
           const adopted = ManualRevisionRecordSchema.parse(
             adoptManualRevisionRecord(record, book, sourceTitle)
           );

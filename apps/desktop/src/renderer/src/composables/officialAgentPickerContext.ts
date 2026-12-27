@@ -4,7 +4,7 @@ import type {
   OfficialAgentHost
 } from "@deepwrite/contracts/renderer";
 import { externalThoughtOption } from "./thinkingLabels";
-import type { PopupSelectOption } from "../types/popupSelect";
+import type { ModelSelectOption } from "../utils/modelSelectOptions";
 import { useOfficialAgentSetup } from "./useOfficialAgentSetup";
 import type { AgentConversationController } from "./useAgentConversation";
 
@@ -74,13 +74,13 @@ export function useOfficialAgentPicker(
   let syncGeneration = 0;
   let lastSyncedKey: string | undefined;
 
-  async function syncWorkInBackground(force = false): Promise<void> {
+  async function syncWorkInBackground(): Promise<void> {
     const work = workId();
     const syncTarget = target();
     const hostId = state.value?.selectedHostId;
     if (!enabled.value || !work || !hostId || !api) return;
     const syncKey = JSON.stringify([work, syncTarget ?? null, hostId]);
-    if (!force && lastSyncedKey === syncKey) return;
+    if (lastSyncedKey === syncKey) return;
     const generationAtStart = ++syncGeneration;
     preparing.value = true;
     try {
@@ -107,18 +107,18 @@ export function useOfficialAgentPicker(
       () => Boolean(selection.value)
     ],
     ([isEnabled, work]) => {
-      if (!isEnabled || !work) {
+      if (!isEnabled || !work || !selection.value) {
         lastSyncedKey = undefined;
         syncGeneration += 1;
         preparing.value = false;
         return;
       }
-      void syncWorkInBackground(false);
+      void syncWorkInBackground();
     },
     { immediate: true }
   );
 
-  const modelOptions = computed<PopupSelectOption[]>(() => {
+  const modelOptions = computed<ModelSelectOption[]>(() => {
     if (!visibleInPicker.value) return [];
     if (selectedHostUnavailableReason.value || !state.value?.selectedHostId) {
       return [
@@ -131,11 +131,16 @@ export function useOfficialAgentPicker(
       ];
     }
     if (availableModels.value.length) {
-      return availableModels.value.map(({ id, name }) => ({
-        value: officialAgentOptionId(id),
-        label: name,
-        group: OFFICIAL_AGENT_MODEL_GROUP
-      }));
+      return availableModels.value.map(
+        ({ id, name, pricingUsdPerMillion }) => ({
+          value: officialAgentOptionId(id),
+          label: name,
+          ...(pricingUsdPerMillion
+            ? { prices: { usd: pricingUsdPerMillion } }
+            : {}),
+          group: OFFICIAL_AGENT_MODEL_GROUP
+        })
+      );
     }
     return [
       {
@@ -197,7 +202,6 @@ export function useOfficialAgentPicker(
         ? { thoughtLevel: level }
         : {})
     });
-    void syncWorkInBackground(true);
   }
 
   function selectThought(value: string): void {

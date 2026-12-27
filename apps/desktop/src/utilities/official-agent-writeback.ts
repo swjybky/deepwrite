@@ -213,8 +213,11 @@ export class OfficialAgentWritebackStore {
         catalog,
         entry
       );
-      if (action === "apply") {
-        if (!hasWritebackBase(entry, dirty, source)) {
+      if (action !== "discard") {
+        if (
+          !source ||
+          (action === "apply" && !hasWritebackBase(entry, dirty, source))
+        ) {
           results.push({ path, status: "conflict" });
           continue;
         }
@@ -236,7 +239,7 @@ export class OfficialAgentWritebackStore {
             libraryId: entry.libraryId,
             entryId: entry.entryId,
             baseProjectRevision: source.document.projectRevision,
-            baseRevision: entry.baseRevision,
+            baseRevision: source.document.revision,
             content
           });
         } catch (error) {

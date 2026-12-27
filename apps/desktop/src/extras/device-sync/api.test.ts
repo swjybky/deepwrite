@@ -56,6 +56,38 @@ describe("device sync preload and Main contract boundary", () => {
     expect(envelope.payload).toEqual({ operation: "run", command });
   });
 
+  it("accepts one batch action at a time, once per item, and never an app update", () => {
+    const accepts = (...items: unknown[]) =>
+      syncRequestSchema.safeParse({
+        operation: "run",
+        command: { kind: "resolve-all", items }
+      }).success;
+    for (const kind of [
+      "retry",
+      "skip",
+      "fetch-from-cloud",
+      "repair-cloud",
+      "ignore-device",
+      "keep-both"
+    ]) {
+      const targets = ["a", "b"].map((id) => ({
+        key: `${kind === "ignore-device" ? "device" : "book"}:${id}`,
+        exit: ["ignore-device", "keep-both"].includes(kind)
+          ? { kind, deviceId: `device_${id}` }
+          : { kind }
+      }));
+      expect(accepts(...targets)).toBe(true);
+      expect(accepts(...targets, targets[0])).toBe(false);
+      expect(
+        accepts(...targets, { key: "book:c", exit: { kind: "use-local" } })
+      ).toBe(false);
+    }
+    expect(accepts({ key: "book:a", exit: { kind: "update-app" } })).toBe(
+      false
+    );
+    expect(accepts()).toBe(false);
+  });
+
   it("rejects an unknown way out at the Main boundary", () => {
     expect(
       syncRequestSchema.safeParse({

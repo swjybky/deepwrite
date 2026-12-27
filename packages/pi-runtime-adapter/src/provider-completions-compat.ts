@@ -24,6 +24,7 @@ const SYSTEM_ROLE_PROVIDERS = [
   "zai-coding-cn",
   "moonshotai",
   "moonshotai-cn",
+  "kimi-coding",
   "opencode",
   "cloudflare-workers-ai",
   "cloudflare-ai-gateway",

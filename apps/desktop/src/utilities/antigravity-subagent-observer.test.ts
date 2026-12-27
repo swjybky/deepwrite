@@ -377,6 +377,50 @@ describe("Antigravity brain subagent observer", () => {
     }
   });
 
+  it("completes a child as soon as Antigravity 1.6 reports it idle", async () => {
+    const parentId = "parent-idle";
+    const childId = "child-idle";
+    const system = (id: string) =>
+      join(root, "antigravity-acp", "brain", id, ".system_generated");
+    const output: AgentRuntimeEvent[] = [];
+    const events = createAntigravityEvents(
+      { runId: "run_idle", sessionId: "session_idle" },
+      runtime,
+      (event) => output.push(event)
+    );
+    const observer = createAntigravitySubagentObserver({
+      home: root,
+      parentSessionId: parentId,
+      sink: events
+    });
+    events.start();
+    await writeJson(join(system(parentId), "subagents", "c.json"), {
+      conversationId: childId,
+      subagentDescriptor: { typeName: "critic" }
+    });
+    await writeJson(join(system(childId), "messages", "m1.json"), {
+      sender: parentId,
+      content: "核对"
+    });
+    await writeJson(join(system(parentId), "messages", "note.json"), {
+      sender: "system",
+      content: "Something else happened.",
+      sourceMetadata: { conversationId: childId }
+    });
+    await observer.pollNow();
+    expect(output.at(-1)?.type).toBe("subagent.started");
+    await writeJson(join(system(parentId), "messages", "idle.json"), {
+      sender: "system",
+      content: `Subagent ${childId} has gone idle. This was the subagent's most recent response: 第一处矛盾\n第二处矛盾`,
+      sourceMetadata: { conversationId: childId }
+    });
+    await observer.pollNow();
+    expect(output.at(-1)).toMatchObject({
+      type: "subagent.completed",
+      payload: { status: "completed", summary: "第一处矛盾\n第二处矛盾" }
+    });
+  });
+
   it("ignores historical Turn 1 subagents on session/resume and observes a Turn 2 follow-up", async () => {
     const parentId = "parent-resumed";
     const childId = "child-existing";

@@ -20,5 +20,6 @@ export default {
   finished: "处理完成",
   thinking: "思考中",
   compactingContext: "压缩上下文中",
+  subagentStarted: "已开始，等待输出",
   subagentRunning: "子智能体执行中"
 };

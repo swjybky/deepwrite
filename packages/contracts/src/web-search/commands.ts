@@ -17,7 +17,12 @@ export const WebSearchTestInputSchema = z
     apiKey: z.string().trim().max(WEB_SEARCH_API_KEY_MAX_LENGTH).optional(),
     query: z.string().trim().min(1).max(128).optional()
   })
-  .strict();
+  .strict()
+  .refine(
+    (input) =>
+      input.providerId !== "official-site" ||
+      (input.baseUrl === undefined && input.apiKey === undefined)
+  );
 export type WebSearchTestInput = z.infer<typeof WebSearchTestInputSchema>;
 
 const HttpUrlSchema = z

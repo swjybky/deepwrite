@@ -30,6 +30,7 @@ import {
   rm,
   readFile
 } from "./folder-catalog-store.test-support";
+import { sha256Hex } from "@deepwrite/shared/node";
 import { prepareAntigravityMapping } from "./antigravity-mapping";
 import {
   antigravityMappingChanges,
@@ -135,25 +136,26 @@ async function prepared() {
 it("loads only live virtual copies and retains a single writeback baseline across both providers", async () => {
   const { mapping, args, input } = await prepared();
   const active = await readLocalAgentContext(mapping, input);
-  expect(active.references).toContain("保持短句和悬念");
-  expect(active.references).toContain("守夜人从不在白天出现");
-  expect(active.references).not.toContain("门外一直在下雨");
-  expect(active.references).not.toContain(".deepwrite");
-  expect(active.target).toBeUndefined();
-  const { target } = await readLocalAgentContext(mapping, {
-    ...input,
-    prompt: "修改素材《守夜人》"
-  });
-  const edit = { ...target!, content: "副本改动" };
+  // Skills are only pointed at. The agent loads them from its own folder.
+  expect(active).toContain("[.agent/skills/正文技能/SKILL.md]");
+  expect(active).not.toContain("保持短句和悬念");
+  expect(active).toContain("守夜人从不在白天出现");
+  expect(active).not.toContain("门外一直在下雨");
+  expect(active).not.toContain(".deepwrite");
+  const path = "素材/人物素材/守夜人.md";
+  const edit = {
+    workId: args.workId,
+    path,
+    previous: sha256Hex(await readFile(join(mapping.cwd, path))),
+    content: "副本改动"
+  };
   await editBoundLocalCopy(userData, edit, store, long);
   await expect(
     editBoundLocalCopy(userData, edit, store, long)
   ).rejects.toThrow();
   const next = await prepareAntigravityMapping(userData, args, store, long);
   expect(next.cwd).toEqual(mapping.cwd);
-  expect((await readLocalAgentContext(next, input)).references).toContain(
-    "副本改动"
-  );
+  expect(await readLocalAgentContext(next, input)).toContain("副本改动");
   const book = asCreativeBook((await store.indexSnapshot()).books[0]);
   await store.updateBook({
     bookId: book.id,
@@ -162,8 +164,13 @@ it("loads only live virtual copies and retains a single writeback baseline acros
     linkedSkillIdsByKind: { general: [] }
   });
   const detached = await prepareAntigravityMapping(userData, args, store, long);
-  expect((await readLocalAgentContext(detached, input)).references).toBe("");
-  expect(await readFile(join(mapping.cwd, edit.path), "utf8")).toBe("副本改动");
+  expect(await readLocalAgentContext(detached, input)).toBe("");
+  expect(
+    await readFile(
+      join(mapping.cwd, ".deepwrite", "pending", edit.path),
+      "utf8"
+    )
+  ).toBe("副本改动");
   expect(
     await antigravityMappingChanges(
       userData,
@@ -185,26 +192,22 @@ it("gives Pi path-scoped skill and material tools without exposing manuscript fi
   const { call } = piCopyTools(mapping, save);
   const index = (await call("read", {})).content[0]!.text;
   const material = mapping.activePaths.find((file) =>
-    file.startsWith("materials/")
+    file.startsWith("素材/")
   )!;
   const skill = mapping.activePaths.find((file) => file.endsWith("SKILL.md"))!;
   expect(index).toContain(material);
   expect(index).toContain(skill);
-  const context = await readLocalAgentContext(
-    { ...mapping, provider: "pi" },
-    {
-      ...input,
-      prompt: "修改素材《守夜人》"
-    }
-  );
-  expect(context.target).toBeUndefined();
-  expect(context.references).toContain(material);
+  const context = await readLocalAgentContext(mapping, {
+    ...input,
+    prompt: "修改素材《守夜人》"
+  });
+  expect(context).toContain(material);
   for (const path of [
     "../outside.md",
     ".pi/settings.json",
     ".deepwrite/manifest.json",
     "stages/draft/intro.body.md",
-    join(mapping.cwd, material)
+    join(root, material)
   ]) {
     expect((await call("read", { path })).isError).toBe(true);
     expect((await call("write", { path, content: "unreviewed" })).isError).toBe(
@@ -265,9 +268,7 @@ it("preserves the unread tail when Pi changes are automatically written back", a
     store,
     long
   );
-  const path = mapping.activePaths.find((file) =>
-    file.startsWith("materials/")
-  )!;
+  const path = mapping.activePaths.find((file) => file.startsWith("素材/"))!;
   const { call } = piCopyTools(
     mapping,
     (edit) => editBoundLocalCopy(userData, edit, store, long).then(() => {}),
@@ -412,8 +413,7 @@ it.each(["codex", "claude-code", "pi"] as const)(
           "edit",
           "list",
           "read",
-          "search",
-          "write"
+          "search"
         ]);
         const contextTarget = { kind: "agents_md", id: "agents_md" };
         const child = { agentId: "member" };
@@ -717,42 +717,12 @@ it("passes the native Codex roster and member prompts unchanged", async () => {
   expect(sdk).toHaveBeenCalledTimes(1);
 });
 
-it("forwards current userPrompt separately from history and surfaces missing Codex delegation receipts cleanly", async () => {
-  const { mapping, input } = await prepared();
-  const { LocalTeamDelegationError } = await import("./local-agent-members");
-  sdk.mockImplementationOnce(async (run) => {
-    expect(run.userPrompt).toBe("请 #掌世者·正文 写第91章");
-    expect(run.prompt).toContain("请 #掌世者·正文 写第91章");
-    throw new LocalTeamDelegationError([
-      { displayName: "掌世者·正文", nativeName: "entry-4651dd6af6b2" }
-    ]);
-  });
-  const events = await execute(
-    "codex",
-    mapping,
-    { ...input, prompt: "请 #掌世者·正文 写第91章" },
-    [
-      {
-        nativeName: "entry-4651dd6af6b2",
-        description: "掌世者·正文 — 正文主笔",
-        prompt: "write",
-        tools: "none"
-      }
-    ]
-  );
-  expect(events.at(-1)).toMatchObject({
-    type: "agent.error",
-    payload: {
-      code: "local_agent.delegation",
-      message: expect.stringContaining("掌世者·正文")
-    }
-  });
-});
-
 it("projects native Codex child callbacks into the DW subagent event stream", async () => {
   const { mapping, input } = await prepared();
   sdk.mockImplementationOnce(async (run) => {
     run.memberStarted?.("child-thread", "writer", "draft the scene");
+    run.memberThinking?.("child-thread", "read first");
+    await run.call("read", { id: "missing" }, { agentId: "child-thread" });
     run.memberMessage?.("child-thread", "scene draft");
     run.memberCompleted?.("child-thread", "scene draft", "completed");
     run.text("final");
@@ -766,6 +736,20 @@ it("projects native Codex child callbacks into the DW subagent event stream", as
     }
   ]);
   expect(events.map((event) => event.type)).toContain("subagent.started");
+  // What a member does shows on its own card, not among the main agent's steps.
+  expect(
+    events.flatMap((event) =>
+      event.type === "subagent.activity" ? [event.payload.activity.type] : []
+    )
+  ).toEqual([
+    "thinking_delta",
+    "tool_requested",
+    "tool_completed",
+    "message_delta"
+  ]);
+  expect(events.map((event) => event.type)).not.toContain(
+    "agent.tool_requested"
+  );
   expect(events).toContainEqual(
     expect.objectContaining({
       type: "subagent.activity",
@@ -891,13 +875,8 @@ it("displays unidentified Codex roles safely, preserves aborted unfinished tasks
   );
 });
 
-it("does not edit a copy for a negative instruction or replay a previous provider's turns", async () => {
+it("does not replay a previous provider's turns", async () => {
   const { mapping, input } = await prepared();
-  const { target } = await readLocalAgentContext(mapping, {
-    ...input,
-    prompt: "请不要修改素材《守夜人》，只查阅正文。"
-  });
-  expect(target).toBeUndefined();
   sdk.mockImplementation(async (run) => run.text("done"));
   await execute("codex", mapping, { ...input, runId: "known" });
   const conversationHistory = [
@@ -921,7 +900,7 @@ it("does not edit a copy for a negative instruction or replay a previous provide
   expect(sdk.mock.calls[1]?.[0].prompt).toContain("previous answer");
   expect(sdk.mock.calls[2]?.[0].prompt).not.toContain("previous answer");
 });
-it("rejects late callbacks after cancellation and drops partial copy edits", async () => {
+it("rejects late callbacks after cancellation", async () => {
   const { mapping, input } = await prepared();
   const abort = new AbortController();
   let late: LocalSdkRun["call"] | undefined;
@@ -939,25 +918,10 @@ it("rejects late callbacks after cancellation and drops partial copy edits", asy
     payload: { code: "pi_agent.aborted" }
   });
   expect((await late!("write", {})).isError).toBe(true);
-  sdk.mockImplementationOnce(async (run) => {
-    expect(run.tools).toEqual([]);
-    run.text('{"replacement":"unfinished');
-  });
-  const partial = await execute("codex", mapping, {
-    ...input,
-    prompt: "修改素材《守夜人》"
-  });
-  expect(partial.at(-1)).toMatchObject({
-    type: "agent.error",
-    payload: { code: "local_agent.copy" }
-  });
-  expect((await readLocalAgentContext(mapping, input)).references).toContain(
-    "守夜人从不在白天出现。"
-  );
 });
 
 it.each(["codex", "claude-code", "pi"] as const)(
-  "maps WeMedia works for %s with read/edit/write/create/delete and protects AGENTS.md from subagents",
+  "maps WeMedia works for %s with read/edit/create/delete and protects AGENTS.md from subagents",
   async (provider) => {
     const created = await store.createWeMediaBook({
       title: "自媒体测试文",
@@ -1006,8 +970,7 @@ it.each(["codex", "claude-code", "pi"] as const)(
         "edit",
         "list",
         "read",
-        "search",
-        "write"
+        "search"
       ]);
       const child = { agentId: "member" };
       expect(

@@ -11,6 +11,7 @@ import VoiceInputBar from "./VoiceInputBar.vue";
 import VoiceUsagePanel from "./VoiceUsagePanel.vue";
 import VoiceTtsSettingsSection from "./VoiceTtsSettingsSection.vue";
 import { useVoiceSettings } from "../composables/useVoiceSettings";
+import { useSiteTools } from "../composables/useSiteTools";
 import { useVoiceInput } from "../composables/useVoiceInput";
 import {
   VOICE_LANGUAGE_OPTIONS,
@@ -23,8 +24,11 @@ const t = registerFeatureMessages("components.voiceSettingsPanel", {
   "en-US": voiceSettingsPanelEn
 });
 
-const props = defineProps<{ runtimeAvailable: boolean }>();
-const activeTab = ref<"asr" | "tts">("asr");
+const props = defineProps<{
+  runtimeAvailable: boolean;
+  initialTab?: "asr" | "tts";
+}>();
+const activeTab = ref<"asr" | "tts">(props.initialTab ?? "asr");
 const configuration = useVoiceSettings({
   api: () => deepwriteApi()?.voice,
   notifications: uiMessage
@@ -71,31 +75,46 @@ const profileLabel = computed(
 );
 
 const editing = ref(false);
+const { catalog, confirmSiteTool, siteToolPrice } = useSiteTools();
+const isSite = computed(() => currentProfile.value.id === "official-site");
+const isDeepSeek = computed(
+  () => isSite.value || currentProfile.value.id === "deepseek-api"
+);
 const configuredOptions = computed(() =>
   settings.value.profiles
-    .filter((profile) => profile.hasApiKey)
+    .filter((profile) =>
+      profile.id === "official-site"
+        ? catalog.value || isSite.value
+        : profile.hasApiKey
+    )
     .map((profile) => ({
       value: profile.id,
-      label: VOICE_PROFILE_LABELS[profile.id]
+      label: VOICE_PROFILE_LABELS[profile.id],
+      ...(profile.id === "official-site"
+        ? { description: siteToolPrice("asr") }
+        : {})
     }))
 );
-const canAdd = computed(() =>
-  settings.value.profiles.some((profile) => !profile.hasApiKey)
+const available = computed(() =>
+  settings.value.profiles.find(
+    (profile) => profile.id !== "official-site" && !profile.hasApiKey
+  )
 );
-function selectProfile(value: string): void {
+async function selectProfile(value: string): Promise<void> {
+  if (value === "official-site") {
+    const version = await confirmSiteTool("asr");
+    if (version) await configuration.selectSite(version);
+    return;
+  }
   const profile = settings.value.profiles.find(
     (profile) => profile.id === value
   );
-  if (profile) void updateSelection("activeProfileId", profile.id);
+  if (profile) await updateSelection("activeProfileId", profile.id);
 }
 function openEditor(add = false): void {
   configuration.beginEdit();
-  if (add) {
-    const available = settings.value.profiles.find(
-      (profile) => !profile.hasApiKey
-    );
-    if (available) settings.value.activeProfileId = available.id;
-  }
+  if (add && available.value)
+    settings.value.activeProfileId = available.value.id;
   editing.value = true;
 }
 function cancelEdit(): void {
@@ -165,9 +184,13 @@ onBeforeUnmount(configuration.dispose);
         <span class="settings-item-text">
           <strong>{{ t("currentVoiceModel") }}</strong>
           <small>{{
-            keyConfigured
-              ? currentProfile.model
-              : t("addAServiceToUseVoiceInput")
+            isSite
+              ? keyConfigured
+                ? siteToolPrice("asr")
+                : t("missingSiteKey")
+              : keyConfigured
+                ? currentProfile.model
+                : t("addAServiceToUseVoiceInput")
           }}</small>
         </span>
         <PopupSelect
@@ -176,6 +199,7 @@ onBeforeUnmount(configuration.dispose);
           :model-value="settings.activeProfileId"
           :options="configuredOptions"
           :accessible-label="t('currentVoiceConfiguration')"
+          :placeholder="t('chooseService')"
           align="end"
           :disabled="disabled"
           @update:model-value="selectProfile(String($event))"
@@ -190,7 +214,16 @@ onBeforeUnmount(configuration.dispose);
         >
         <div class="voice-model-actions">
           <button
-            v-if="keyConfigured"
+            v-if="isSite"
+            class="voice-button"
+            type="button"
+            :disabled="disabled"
+            @click="selectProfile('official-site')"
+          >
+            {{ t("confirmPrice") }}
+          </button>
+          <button
+            v-else-if="keyConfigured"
             class="voice-button"
             type="button"
             :disabled="disabled"
@@ -199,7 +232,7 @@ onBeforeUnmount(configuration.dispose);
             {{ t("edit") }}
           </button>
           <button
-            v-if="canAdd"
+            v-if="available"
             class="voice-button is-primary"
             type="button"
             :disabled="disabled"
@@ -274,17 +307,17 @@ onBeforeUnmount(configuration.dispose);
         <div class="settings-item settings-select-item">
           <span class="settings-item-text"
             ><strong>{{ t("recognitionLanguage") }}</strong
-            ><small>{{
+            ><small v-if="!isDeepSeek">{{
               t("chooseTheSpeechRecognitionLanguageChangesApplyImmediately")
             }}</small></span
           >
           <PopupSelect
             class="general-select-control"
-            :model-value="settings.language"
+            :model-value="isDeepSeek ? 'auto' : settings.language"
             :options="VOICE_LANGUAGE_OPTIONS"
             :accessible-label="t('speechRecognitionLanguage')"
             align="end"
-            :disabled="disabled"
+            :disabled="disabled || isDeepSeek"
             @update:model-value="
               updateSelection(
                 'language',
@@ -316,7 +349,9 @@ onBeforeUnmount(configuration.dispose);
           <span class="settings-item-text"
             ><strong>{{ t("recordingDevice") }}</strong
             ><small>{{
-              t("microphoneAccessIsRequiredForYourFirstRecordingEach")
+              isDeepSeek
+                ? t("deepSeekRecordingLimit")
+                : t("microphoneAccessIsRequiredForYourFirstRecordingEach")
             }}</small></span
           >
           <button
@@ -339,7 +374,9 @@ onBeforeUnmount(configuration.dispose);
         <span class="settings-item-text"
           ><strong>{{ t("testRecognition") }}</strong
           ><small>{{
-            t("recordWithTheCurrentConfigurationTestUsageCountsToward")
+            isSite
+              ? t("siteTest")
+              : t("recordWithTheCurrentConfigurationTestUsageCountsToward")
           }}</small></span
         >
         <button

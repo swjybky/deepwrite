@@ -89,6 +89,7 @@ export async function connectedSyncRemote(
     forceFullSnapshot?: boolean | undefined;
     autoSync?: boolean | undefined;
     noPushBack?: boolean | undefined;
+    patient?: boolean | undefined;
   }
 ): Promise<SyncRemotePort> {
   const provider = credentialProviderFor(config);
@@ -107,9 +108,10 @@ export async function connectedSyncRemote(
     return options.remote(config, credential, signal, extra);
   }
   return new SyncRemote(
-    options.transport(config, credential),
+    options.transport(config, credential, { patient: extra?.patient }),
     options.runtime,
-    signal
+    signal,
+    options.local.downloads
   );
 }
 export async function connectSync(

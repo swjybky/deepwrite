@@ -20,7 +20,7 @@ export const ExternalControlAgentSelectionSchema = z.discriminatedUnion(
     z
       .object({
         provider: z.literal("official-agent"),
-        model: z.string().trim().min(1).max(200),
+        model: z.string().trim().min(1).max(240),
         thoughtLevel: z.string().trim().min(1).max(80).optional()
       })
       .strict()

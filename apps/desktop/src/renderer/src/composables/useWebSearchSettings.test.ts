@@ -127,6 +127,31 @@ describe("useWebSearchSettings loading", () => {
 });
 
 describe("useWebSearchSettings switch", () => {
+  it("leaves the switch and private provider unchanged on cancellation and never sends credentials to the site tester", async () => {
+    const { controller, api, scope } = await setup(
+      makeApi(settings({ enabled: false }))
+    );
+    controller.draft.apiKey = "typed-private-key";
+    controller.draft.baseUrl = "https://private.example.test";
+    await controller.selectProvider("official-site", undefined);
+    expect(controller.draft.activeProviderId).toBe("deepseek");
+    expect(api.saveSettings).not.toHaveBeenCalled();
+    await controller.selectProvider("official-site", "r1");
+    expect(api.saveSettings).toHaveBeenCalledWith({
+      enabled: false,
+      activeProviderId: "official-site",
+      perRunCallLimit: 20,
+      sitePriceVersion: "r1",
+      profiles: [{ providerId: "official-site", maxResults: 8 }]
+    });
+    expect(controller.canImport.value).toBe(false);
+    await controller.test();
+    expect(api.test).toHaveBeenCalledWith({ providerId: "official-site" });
+    await controller.selectProvider("official-site", "r2");
+    expect(controller.settings.value?.sitePriceVersion).toBe("r2");
+    scope.stop();
+  });
+
   it("flips once without a page-level busy state, then settles on Main's reply", async () => {
     const reply = deferred<WebSearchSettings>();
     const api = makeApi();

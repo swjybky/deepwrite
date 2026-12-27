@@ -69,6 +69,7 @@ import {
   refreshOfficialAgentOverview,
   rejectedOfficialAgentCommand,
   resolveOfficialAgentSessionTicket,
+  resolveSiteModelSession,
   syncOfficialAgentWork
 } from "./ipc/official-agent-commands";
 import { handleBookTemplateCommands } from "./ipc/book-template-commands";
@@ -264,6 +265,7 @@ import { AppearanceService } from "./appearance-service";
 import { AgentTeamConfigStore } from "./agent-team-config-store";
 import { GeneralSettingsStore } from "./general-settings-store";
 import { VoiceService } from "./voice/voice-service";
+import { createSiteToolAccess } from "./deepwrite-site-tools";
 import { VoiceTtsService } from "./voice/tts-service";
 import { ImageService } from "./image/image-service";
 import { handleImageCommands } from "./image/image-commands";
@@ -359,6 +361,7 @@ import {
   registerAgentTeamMarketplaceIpc,
   type AgentTeamMarketplaceClient
 } from "../extras/agent-team-marketplace";
+import { registerPlazaIpc, type PlazaClient } from "../extras/plaza";
 import { registerFeedbackIpc, type FeedbackClient } from "../extras/feedback";
 import {
   registerRankRadarIpc,
@@ -475,6 +478,8 @@ async function resolveSiteOfficialApiKey(): Promise<string | undefined> {
   });
   return resolved?.trim() || undefined;
 }
+
+const siteTools = createSiteToolAccess(resolveSiteOfficialApiKey);
 
 const officialAgentDebouncedSync = createOfficialAgentDebouncedSync(
   async (work) => {
@@ -721,6 +726,7 @@ const officialMcp = createOfficialMcp({
   relay: externalRelay
 });
 let agentTeamMarketplaceClient: AgentTeamMarketplaceClient | undefined;
+let plazaClient: PlazaClient | undefined;
 let feedbackClient: FeedbackClient | undefined;
 let rankRadarService: RankRadarService | undefined;
 let cloudBackupService: CloudBackupService | undefined;
@@ -1514,22 +1520,32 @@ const supervisor: UtilitySupervisor = new UtilitySupervisor({
         );
       }
     }
-    if (context.message.command.type === "officialAgent.refreshSessionToken") {
+    const { command } = context.message;
+    if (
+      command.type === "officialAgent.refreshSessionToken" ||
+      command.type === "officialAgent.issueSiteModelSession"
+    ) {
       try {
-        const ticket = await resolveOfficialAgentSessionTicket(
-          {
-            store: requireOfficialAgentStore(),
-            tokenCache: officialAgentTokenCache,
-            resolveSiteApiKey: resolveSiteOfficialApiKey,
-            fetch: electronRemoteFetch,
-            siteApiBaseUrl: resolveOfficialAgentSiteApiBaseUrl()
-          },
-          {
-            hostId: context.message.command.payload.hostId,
-            scope: context.message.command.payload.scope,
-            forceRefresh: context.message.command.payload.forceRefresh ?? true
-          }
-        );
+        const ticketContext = {
+          store: requireOfficialAgentStore(),
+          tokenCache: officialAgentTokenCache,
+          resolveSiteApiKey: resolveSiteOfficialApiKey,
+          fetch: electronRemoteFetch,
+          siteApiBaseUrl: resolveOfficialAgentSiteApiBaseUrl()
+        };
+        const ticket =
+          command.type === "officialAgent.issueSiteModelSession"
+            ? await resolveSiteModelSession(
+                ticketContext,
+                command.payload,
+                command.payload.scope,
+                !command.payload.renewal
+              )
+            : await resolveOfficialAgentSessionTicket(ticketContext, {
+                hostId: command.payload.hostId,
+                scope: command.payload.scope,
+                forceRefresh: command.payload.forceRefresh ?? true
+              });
         return {
           status: "accepted",
           requestId: context.message.command.id,
@@ -2234,6 +2250,7 @@ function registerIpc(): void {
     () => agentTeamMarketplaceClient,
     resolveDialogWindow
   );
+  registerPlazaIpc(() => plazaClient, resolveDialogWindow);
   registerFeedbackIpc(() => feedbackClient, resolveDialogWindow);
   registerRankRadarIpc(() => rankRadarService, resolveDialogWindow);
 
@@ -3724,6 +3741,7 @@ function registerIpc(): void {
           ? await resolveSiteOfficialApiKey().catch(() => undefined)
           : undefined;
         if (previousSiteKey !== currentSiteKey) {
+          siteTools.invalidate();
           const store = requireOfficialAgentStore();
           await clearOfficialAgentAccount({
             store,
@@ -4031,7 +4049,9 @@ function registerIpc(): void {
           officialAgentFetch: electronRemoteFetch,
           officialAgentSiteApiBaseUrl: resolveOfficialAgentSiteApiBaseUrl(),
           onOfficialAgentWorkPrepared: (work) =>
-            officialAgentDebouncedSync.remember(work),
+            work
+              ? officialAgentDebouncedSync.remember(work)
+              : officialAgentDebouncedSync.cancel(),
           activeRuns,
           supervisor,
           pendingUsageContexts,
@@ -4210,6 +4230,9 @@ if (!hasSingleInstanceLock) {
     }
     const services = await desktopStartup.step("services", () =>
       createDesktopServices({
+        siteTools,
+        onSiteKeyInvalidated: (generation) =>
+          supervisor.invalidateSiteWebSearch(generation),
         userDataPath,
         configurationPath,
         appVersion: app.getVersion(),
@@ -4261,11 +4284,13 @@ if (!hasSingleInstanceLock) {
       deviceSyncService,
       marketplaceClient,
       agentTeamMarketplaceClient,
+      plazaClient,
       feedbackClient,
       rankRadarService
     } = services);
     if (quitting || shutdownComplete) return;
     voiceTtsService = new VoiceTtsService(configurationPath, {
+      siteTools,
       emitEvent: (ownerId, event) => {
         for (const window of BrowserWindow.getAllWindows()) {
           if (window.isDestroyed()) continue;

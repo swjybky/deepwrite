@@ -1,11 +1,13 @@
 import type { VoiceTtsProfileId } from "@deepwrite/contracts";
 import type { VoiceFetcher } from "./voice-provider";
+import { siteVoiceError, siteVoiceHeaders } from "./site-voice";
 
 export interface TtsCloudProviderConfig {
   id: VoiceTtsProfileId;
   baseUrl: string;
   model: string;
   apiKey: string;
+  site?: { version: string; groupId: string };
 }
 
 export interface StreamCloudTtsSegmentOptions {
@@ -340,10 +342,15 @@ async function streamBinaryPcmResponse(
     }
     carry = combined.subarray(even);
   };
+  const cancel = () => {
+    void reader.cancel().catch(() => undefined);
+  };
+  signal.addEventListener("abort", cancel, { once: true });
   try {
+    if (signal.aborted) cancel();
     while (true) {
-      if (signal.aborted) throw new TtsProviderError("朗读已取消。");
       const { value, done } = await reader.read();
+      if (signal.aborted) throw new TtsProviderError("朗读已取消。");
       if (done) break;
       const chunk = Buffer.from(value);
       bytesRead += chunk.byteLength;
@@ -380,6 +387,7 @@ async function streamBinaryPcmResponse(
     if (bytesRead === 0 || emittedBytes === 0)
       throw new TtsProviderError("朗读服务没有返回音频。");
   } finally {
+    signal.removeEventListener("abort", cancel);
     reader.releaseLock();
   }
 }
@@ -390,10 +398,11 @@ async function streamDeepSeek(
   const { config, text, voice, signal, fetcher, onChunk } = options;
   const response = await post(
     fetcher,
-    deepSeekTtsUrl(config.baseUrl),
+    config.site ? `${config.baseUrl}/tts` : deepSeekTtsUrl(config.baseUrl),
     {
       method: "POST",
       headers: {
+        ...(config.site ? siteVoiceHeaders(config.site) : {}),
         Authorization: `Bearer ${config.apiKey}`,
         "Content-Type": "application/json"
       },
@@ -407,6 +416,7 @@ async function streamDeepSeek(
     signal
   );
   if (!response.ok) {
+    if (config.site) throw new TtsProviderError(await siteVoiceError(response));
     await response.body?.cancel().catch(() => undefined);
     throw deepSeekStatusError(response.status);
   }
@@ -455,7 +465,8 @@ export async function streamCloudTtsSegment(
       await streamMimo(options);
     else if (config.id === "aliyun-token-plan" || config.id === "aliyun-api")
       await streamAliyun(options);
-    else if (config.id === "deepseek-api") await streamDeepSeek(options);
+    else if (config.id === "deepseek-api" || config.id === "official-site")
+      await streamDeepSeek(options);
     else await streamOpenAiCompatible(options);
   } catch (error) {
     if (signal.aborted) throw error;

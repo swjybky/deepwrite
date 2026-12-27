@@ -1,4 +1,7 @@
-import type { OfficialAgentCredentialScope } from "@deepwrite/contracts";
+import type {
+  OfficialAgentCredentialScope,
+  SiteModelSessionToken
+} from "@deepwrite/contracts";
 import { zstdCompressSync } from "node:zlib";
 import WebSocket from "ws";
 import {
@@ -124,6 +127,10 @@ export type OfficialAgentTokenRefresher = (
 
 export interface OfficialAgentWsClientOptions {
   scope?: OfficialAgentCredentialScope;
+  siteModel?:
+    | Pick<SiteModelSessionToken, "publicModelId" | "upstreamModelId">
+    | undefined;
+  siteRunId?: string | undefined;
   hostId: string;
   wsUrl: string;
   token: string;
@@ -179,6 +186,7 @@ interface PendingRequest {
 interface RunSubscription {
   handler: OfficialAgentRunFrameHandler;
   cancelRequested: boolean;
+  reattached?: boolean;
   lastSeq: number;
   pendingCancelWorkId?: string;
   cancelRetry?: NodeJS.Timeout;
@@ -298,7 +306,8 @@ export function positiveInt(value: unknown): number | undefined {
 
 export class OfficialAgentWsClient {
   readonly hostId: string;
-  private readonly scope: OfficialAgentCredentialScope | undefined;
+  readonly scope: OfficialAgentCredentialScope | undefined;
+  readonly billingMode: "site_cny" | "agent_wallet";
   private wsUrlValue: string;
   private tokenValue: string;
   private tokenExpiresAtValue: string;
@@ -329,6 +338,7 @@ export class OfficialAgentWsClient {
   constructor(options: OfficialAgentWsClientOptions) {
     this.hostId = options.hostId;
     this.scope = options.scope;
+    this.billingMode = options.siteModel ? "site_cny" : "agent_wallet";
     this.wsUrlValue = options.wsUrl;
     this.tokenValue = options.token;
     this.tokenExpiresAtValue = options.tokenExpiresAt;
@@ -482,7 +492,19 @@ export class OfficialAgentWsClient {
     this.connectionAbort = new AbortController();
     this.connectPromise = this.connectWithTokenRenewal()
       .catch((error: unknown) => {
-        if (error instanceof OfficialAgentAuthError) {
+        if (
+          error instanceof OfficialAgentAuthError ||
+          (this.billingMode === "site_cny" &&
+            error instanceof OfficialAgentProtocolError &&
+            [
+              "identity_changed",
+              "site_insufficient_balance",
+              "invalid_api_key",
+              "model_not_found",
+              "model_not_agent_host",
+              "model_pricing_unavailable"
+            ].includes(error.code))
+        ) {
           this.authFailed = true;
           this.notifyRunsOfFatalError(error.code, error.message);
         }
@@ -938,8 +960,16 @@ export class OfficialAgentWsClient {
     }
   }
 
+  // An attach response (or a reconnect authentication failure) is never
+  // proof that the original run.start was rejected.
+  isInitialRunConnection(runId: string): boolean {
+    const entry = this.runs.get(runId);
+    return this.authenticated && !!entry && !entry.reattached;
+  }
+
   private reattachActiveRuns(): void {
     for (const [runId, entry] of this.runs.entries()) {
+      entry.reattached = true;
       this.sendFrame({
         v: OFFICIAL_AGENT_PROTOCOL_VERSION,
         ch: "run",
@@ -1244,8 +1274,10 @@ export class OfficialAgentWsClient {
       if (
         frame.ch === "run" &&
         (frame.op === "cancelled" || frame.op === "finished")
-      )
+      ) {
         this.unregisterRun(runId);
+        if (this.billingMode === "site_cny") this.close();
+      }
     };
     entry.cancelRetry ??= setInterval(() => this.sendRunCancel(runId), 5_000);
     entry.cancelRetry.unref?.();
@@ -1294,6 +1326,8 @@ export class OfficialAgentWsClient {
   close(): void {
     if (this.closed) return;
     this.closed = true;
+    for (const [key, client] of clients)
+      if (client === this) clients.delete(key);
     this.connectionAbort?.abort();
     this.authenticated = false;
     this.stopHeartbeat();
@@ -1315,8 +1349,13 @@ export class OfficialAgentWsClient {
   }
 }
 
-let activePoolEntry: { key: string; client: OfficialAgentWsClient } | null =
-  null;
+const clients = new Map<string, OfficialAgentWsClient>();
+
+export function hasPendingOfficialAgentCancellation(workId: string): boolean {
+  return [...clients.values()].some((client) =>
+    client.hasPendingCancellationForWork(workId)
+  );
+}
 
 export function getOfficialAgentClient(
   options: OfficialAgentWsClientOptions
@@ -1325,35 +1364,42 @@ export function getOfficialAgentClient(
     options.scope?.credentialGeneration,
     options.scope?.tenantId,
     options.hostId,
-    options.wsUrl
+    options.wsUrl,
+    options.siteModel ? "site_cny" : "agent_wallet",
+    options.siteModel?.publicModelId,
+    options.siteModel?.upstreamModelId,
+    // Site tickets and their renewal callbacks are scoped to an accepted run.
+    options.siteRunId
   ]);
-  if (
-    activePoolEntry &&
-    activePoolEntry.key === key &&
-    !activePoolEntry.client.isClosed()
-  ) {
-    activePoolEntry.client.updateCredentials({
+  for (const client of clients.values()) {
+    if (
+      client.scope?.credentialGeneration !==
+        options.scope?.credentialGeneration ||
+      client.scope?.tenantId !== options.scope?.tenantId
+    )
+      client.close();
+  }
+  const existing = clients.get(key);
+  if (existing) {
+    existing.updateCredentials({
       token: options.token,
       tokenExpiresAt: options.tokenExpiresAt,
       refreshToken: options.refreshToken,
       resolveProxy: options.resolveProxy
     });
-    return activePoolEntry.client;
-  }
-  if (activePoolEntry) {
-    activePoolEntry.client.close();
-    activePoolEntry = null;
+    return existing;
   }
   const client = new OfficialAgentWsClient(options);
-  activePoolEntry = { key, client };
+  clients.set(key, client);
   return client;
 }
 
-export async function closeOfficialAgentConnections(): Promise<void> {
-  if (!activePoolEntry) return;
-  const { client } = activePoolEntry;
-  activePoolEntry = null;
-  client.close();
+export async function closeOfficialAgentConnections(
+  walletOnly = false
+): Promise<void> {
+  for (const client of clients.values()) {
+    if (!walletOnly || client.billingMode === "agent_wallet") client.close();
+  }
 }
 
 export async function pingOfficialAgent(

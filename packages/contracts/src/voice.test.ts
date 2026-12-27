@@ -15,20 +15,21 @@ function input() {
     profiles: settings.profiles.map(({ id, model }) => ({
       id,
       model,
-      baseUrl: "https://voice.example.test/v1"
+      baseUrl: id === "official-site" ? "" : "https://voice.example.test/v1"
     }))
   };
 }
 
 describe("voice contracts", () => {
-  it("keeps five independent profiles and rejects ambiguous configuration", () => {
+  it("keeps independent profiles and rejects ambiguous configuration", () => {
     const defaults = createDefaultVoiceSettings();
     expect(defaults.profiles.map((profile) => profile.id)).toEqual([
       "mimo-token-plan",
       "mimo-api",
       "aliyun-token-plan",
       "aliyun-api",
-      "deepseek-api"
+      "deepseek-api",
+      "official-site"
     ]);
     expect(defaults.profiles[4]).toEqual({
       id: "deepseek-api",
@@ -36,7 +37,7 @@ describe("voice contracts", () => {
       model: "deepseek-asr",
       hasApiKey: false
     });
-    expect(VoiceSettingsInputSchema.parse(input()).profiles).toHaveLength(5);
+    expect(VoiceSettingsInputSchema.parse(input()).profiles).toHaveLength(6);
     const duplicate = input();
     duplicate.profiles[1]!.id = duplicate.profiles[0]!.id;
     expect(VoiceSettingsInputSchema.safeParse(duplicate).success).toBe(false);
@@ -53,6 +54,19 @@ describe("voice contracts", () => {
     expect(VoiceSettingsInputSchema.safeParse(deepseekHttp).success).toBe(
       false
     );
+  });
+
+  it.each([
+    { apiKey: "private" },
+    { baseUrl: "https://private.example.test" },
+    { model: "other" }
+  ])("rejects site ASR overrides %o", (override) => {
+    const settings = input();
+    Object.assign(
+      settings.profiles.find((profile) => profile.id === "official-site")!,
+      override
+    );
+    expect(VoiceSettingsInputSchema.safeParse(settings).success).toBe(false);
   });
 
   it("never accepts credentials as public settings", () => {
@@ -80,6 +94,12 @@ describe("voice contracts", () => {
       durationMs: 1000
     };
     expect(VoiceTranscribeInputSchema.safeParse(recording).success).toBe(true);
+    expect(
+      VoiceTranscribeInputSchema.safeParse({
+        ...recording,
+        profileId: "official-site"
+      }).success
+    ).toBe(false);
     expect(
       VoiceTranscribeInputSchema.safeParse({
         ...recording,

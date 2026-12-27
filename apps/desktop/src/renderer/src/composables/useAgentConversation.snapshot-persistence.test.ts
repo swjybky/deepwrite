@@ -723,6 +723,15 @@ describe("agent conversation controller: snapshot-persistence", () => {
               id: "tc-compact-1",
               name: "spawn_subagent",
               args: {},
+              providerCalls: [
+                {
+                  turnId: "run_edit_1:turn:1",
+                  api: "openai-completions",
+                  stopReason: "toolUse",
+                  rawStopReason: "tool_calls",
+                  argumentDeltas: ["{", " }"]
+                }
+              ],
               status: "completed" as const,
               requestedAt: "2026-11-23T09:00:10.000Z",
               completedAt: "2026-11-23T09:00:50.000Z",
@@ -820,9 +829,16 @@ describe("agent conversation controller: snapshot-persistence", () => {
     };
     expect(exported.format).toBe("deepwrite.conversation-recovery");
     expect(exported.record.draft).toBe("保留中的草稿");
-    expect(exported.record.messages[1]?.toolCalls?.[0]?.id).toBe(
-      "tc-compact-1"
-    );
+    expect(exported.record.messages[1]?.toolCalls?.[0]).toMatchObject({
+      id: "tc-compact-1",
+      providerCalls: [
+        {
+          stopReason: "toolUse",
+          rawStopReason: "tool_calls",
+          argumentDeltas: ["{", " }"]
+        }
+      ]
+    });
     expect(exported.record.messages[1]?.editProposals?.[0]?.id).toBe(
       "prop-compacted-1"
     );

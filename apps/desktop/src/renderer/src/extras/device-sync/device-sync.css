@@ -78,6 +78,7 @@
 }
 .sync-card-heading {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
   gap: 12px;
@@ -148,6 +149,11 @@
   border-color: var(--theme-line);
   background: var(--surface-muted);
   color: var(--text-primary);
+}
+.sync-button.danger:not(:disabled) {
+  color: var(--danger-text);
+  background: var(--danger-soft);
+  border-color: transparent;
 }
 .sync-button.quiet {
   background: transparent;

@@ -103,6 +103,29 @@ describe("model configuration persistence", () => {
     expect(saveModels).toHaveBeenCalledTimes(2);
   });
 
+  it("keeps site prices and the agent badge when saving a custom model", async () => {
+    const { props, draft, saveModels } = setup();
+    const site = {
+      ...model("deepwrite-site-official-writer"),
+      executionMode: "official_agent" as const,
+      cnyPerUsdMicros: 6_350_000,
+      input: 0,
+      output: 6.35
+    };
+    props.modelSettings = {
+      models: [site, model("existing")],
+      defaultModelId: "existing"
+    };
+    await nextTick();
+    draft.saveModelEditor({ model: model("added") });
+    expect(saveModels.mock.calls[0]![0].models[0]).toMatchObject({
+      executionMode: "official_agent",
+      cnyPerUsdMicros: 6_350_000,
+      input: 0,
+      output: 6.35
+    });
+  });
+
   it("saves new models immediately without changing the existing default", () => {
     const { draft, saveModels } = setup();
     draft.saveModelEditor({ model: model("added") });

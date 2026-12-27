@@ -24,7 +24,7 @@ function input() {
 }
 
 describe("voice read-aloud contracts", () => {
-  it("starts with seven independent profiles and safe defaults", () => {
+  it("starts with independent profiles and safe defaults", () => {
     const settings = createDefaultVoiceTtsSettings();
     expect(settings.activeProfileId).toBe("mimo-token-plan");
     expect(settings.editorButtonEnabled).toBe(false);
@@ -39,7 +39,8 @@ describe("voice read-aloud contracts", () => {
       "aliyun-api",
       "deepseek-api",
       "openai-compatible",
-      "local-kokoro"
+      "local-kokoro",
+      "official-site"
     ]);
     expect(
       settings.profiles.find((profile) => profile.id === "deepseek-api")
@@ -102,7 +103,21 @@ describe("voice read-aloud contracts", () => {
     );
   });
 
-  it("requires seven unique profiles and rejects ambiguous configuration", () => {
+  it.each([
+    { apiKey: "private" },
+    { baseUrl: "https://private.example.test" },
+    { model: "other" },
+    { voice: "custom" }
+  ])("rejects site TTS overrides %o", (override) => {
+    const settings = input();
+    Object.assign(
+      settings.profiles.find((profile) => profile.id === "official-site")!,
+      override
+    );
+    expect(VoiceTtsSettingsInputSchema.safeParse(settings).success).toBe(false);
+  });
+
+  it("requires unique profiles and rejects ambiguous configuration", () => {
     const duplicate = input();
     duplicate.profiles[1]!.id = duplicate.profiles[0]!.id;
     expect(VoiceTtsSettingsInputSchema.safeParse(duplicate).success).toBe(

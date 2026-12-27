@@ -4,6 +4,7 @@ import {
 } from "./external-agent-team";
 import {
   scriptScreenplayFormatRequirements,
+  SiteModelRouteSchema,
   type LocalAgentProvider
 } from "@deepwrite/contracts";
 import type { LocalAgentSetup } from "../local-agent-setup";
@@ -36,6 +37,7 @@ import {
   OfficialAgentConfigError,
   type OfficialAgentStore
 } from "../official-agent-store";
+import { mappedRole } from "../../utilities/work-mapping-layout";
 import { rejectedAntigravityCommand } from "./antigravity-commands";
 import type { IpcCommandContext } from "./command-types";
 import {
@@ -43,6 +45,7 @@ import {
   prepareOfficialAgentMappingBundle,
   rejectedOfficialAgentCommand,
   resolveOfficialAgentSessionTicket,
+  resolveSiteModelSession,
   type OfficialAgentActiveWork
 } from "./official-agent-commands";
 
@@ -57,7 +60,7 @@ export type ExternalAgentHostContext = Pick<IpcCommandContext, "supervisor"> &
     officialAgentFetch?: SiteAgentFetcher | undefined;
     officialAgentSiteApiBaseUrl?: string | undefined;
     onOfficialAgentWorkPrepared?:
-      ((work: OfficialAgentActiveWork) => void) | undefined;
+      ((work: OfficialAgentActiveWork | undefined) => void) | undefined;
   };
 
 type WorkArgs = [
@@ -136,7 +139,7 @@ async function prepareMappedWork(
   );
   const mapping = await requestAntigravityWork(
     ctx.supervisor.requestCommand.bind(ctx.supervisor),
-    instructions
+    { ...instructions, agent: channel }
   );
   if (mapping.workId !== workId)
     throw new Error("Unexpected mapping identity.");
@@ -231,7 +234,12 @@ function localHost(
             cwd: mapping.cwd,
             tmp: mapping.tmp,
             activePaths: mapping.activePaths,
-            rules: instructions.instructions,
+            // The rest is in the agent's own folder. Claude Code gives its rule
+            // file less weight, so the role stays in the system prompt.
+            rules:
+              provider === "claude-code"
+                ? mappedRole(instructions.instructions, instructions.rules)
+                : "",
             members
           };
         }
@@ -285,7 +293,8 @@ export const externalAgentHosts = {
   },
   "official-agent"(
     ctx: ExternalAgentHostContext,
-    selection: ExternalAgentSelection
+    selection: ExternalAgentSelection,
+    siteAgent = false
   ) {
     function requireStore(): OfficialAgentStore {
       if (
@@ -298,6 +307,7 @@ export const externalAgentHosts = {
           "官方智能体尚未初始化，请重启应用后重试。"
         );
       }
+      if (siteAgent) return ctx.officialAgent;
       const state = ctx.officialAgent.getStateSync();
       if (!state.hasSiteApiKey) {
         throw new OfficialAgentConfigError(
@@ -342,9 +352,10 @@ export const externalAgentHosts = {
           fetch: ctx.officialAgentFetch,
           siteApiBaseUrl: ctx.officialAgentSiteApiBaseUrl
         };
-        const ticket = await resolveOfficialAgentSessionTicket(ticketContext);
-        const assertCurrent = () =>
-          assertOfficialAgentScope(ticketContext, ticket.scope, ticket.hostId);
+        const generation = ticketContext.tokenCache.credentialGeneration;
+        const walletTicket = siteAgent
+          ? undefined
+          : await resolveOfficialAgentSessionTicket(ticketContext);
         return {
           release: () => undefined,
           async prepareRuntime(
@@ -367,20 +378,50 @@ export const externalAgentHosts = {
               wemediaProfile,
               presetManagement
             );
-            await store.recordWorkHostBinding(
-              bundle.workId,
-              ticket.hostId,
-              assertCurrent
+            if (generation !== ticketContext.tokenCache.credentialGeneration)
+              throw new OfficialAgentConfigError(
+                "operation_failed",
+                locale === "en-US"
+                  ? "The Official Site key changed. Please retry."
+                  : "官方小站密钥已更改，请重试。"
+              );
+            const ticket =
+              walletTicket ??
+              (await resolveSiteModelSession(ticketContext, {
+                publicModelId: selection.model,
+                dwSessionId: payload.sessionId,
+                workId: bundle.workId
+              }));
+            if (walletTicket) {
+              const assertCurrent = () =>
+                assertOfficialAgentScope(
+                  ticketContext,
+                  ticket.scope,
+                  ticket.hostId
+                );
+              await store.recordWorkHostBinding(
+                bundle.workId,
+                ticket.hostId,
+                assertCurrent
+              );
+              assertCurrent();
+            }
+            // The debounced uploader is bound to the manually selected wallet node.
+            ctx.onOfficialAgentWorkPrepared?.(
+              walletTicket
+                ? {
+                    workId: bundle.workId,
+                    target,
+                    scope: ticket.scope,
+                    hostId: ticket.hostId
+                  }
+                : undefined
             );
-            assertCurrent();
-            ctx.onOfficialAgentWorkPrepared?.({
-              workId: bundle.workId,
-              target,
-              scope: ticket.scope,
-              hostId: ticket.hostId
-            });
             return {
               provider: "official-agent",
+              ...("publicModelId" in ticket
+                ? { siteModel: SiteModelRouteSchema.parse(ticket) }
+                : {}),
               workId: bundle.workId,
               hostId: ticket.hostId,
               scope: ticket.scope,

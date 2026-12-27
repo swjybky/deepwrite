@@ -8,7 +8,7 @@ export default {
   deepWriteOfficialSite: "DeepWrite 官方小站",
   officialSiteModelsAndKey: "官方小站",
   connectToTheDeepWriteApiGatewayUsingAModelKey:
-    "配置一次官方小站密钥，即可统一使用「模型」中转与「智能体」云端多主机服务。",
+    "配置一次密钥，即可使用已授权的官方小站服务。",
   officialSiteTablist: "官方小站功能切换",
   modelsTab: "模型",
   agentTab: "智能体",
@@ -45,21 +45,15 @@ export default {
   transferTheSourceKeySRemainingQuotaToThe:
     "将来源密钥的剩余额度逐个转入当前密钥",
   addQuota: "增加额度",
-  modelCatalog: "模型目录",
   modelsFromTheOfficialSite: "官方小站提供模型",
   valueModels: "{arg0} 个模型",
   awaitingConfiguration: "暂无模型",
   available: "可用",
-  input: "输入",
-  output: "/ 输出",
-  cache: "/ 缓存",
   testing: "测试中…",
   testConnection: "测试联通",
   cancelTest: "取消测试",
   cancelingTest: "取消中…",
   valueEnabledStatus: "{arg0}启用状态",
   officialSiteModelsAppearHereAfterYouAddA:
-    "暂时没有可用模型，可点击右上角刷新重新获取目录。",
-  inputOutputCachePerMillionTokensMessage:
-    "输入 {arg0} / 输出 {arg1} / 缓存 {arg2}（每百万 Token）"
+    "暂时没有可用模型，可点击右上角刷新重新获取目录。"
 };

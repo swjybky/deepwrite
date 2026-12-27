@@ -35,6 +35,10 @@ export default {
 
   conflictsTitle: "两边改了同一处",
   problemsTitle: "需要处理",
+  deletedInCloudTitle: "云端已删除（{count} 项）",
+  deletedHereTitle: "本机已删除（{count} 项）",
+  versionsTitle: "云端有多个版本（{count} 项）",
+  problemsChanged: "同步状态已变化，请重新确认。",
   changesTitle: "改动",
   choose: "选择",
   allUseLocal: "全部用本机的",
@@ -43,6 +47,37 @@ export default {
     "这 {count} 项都用本机的？\n没选的那份会留在“记录”里，可以恢复。",
   allUseCloudConfirm:
     "这 {count} 项都用云端的？\n没选的那份会留在“记录”里，可以恢复。",
+  allKeep: "全部留下",
+  allKeepConfirm: "留下这 {count} 项本机内容？\n本机的版本会重新同步到云端。",
+  allDeleteHere: "本机全部删除",
+  allDeleteHereConfirm:
+    "在本机删除这 {count} 项？\n删除前的本机版本会留在“记录”里，可以恢复。",
+  allTakeBack: "全部取回",
+  allTakeBackConfirm: "从云端取回这 {count} 项？\n云端的版本会恢复到本机。",
+  allDeleteInCloud: "云端全部删除",
+  allDeleteInCloudConfirm:
+    "在云端删除这 {count} 项？\n其他设备下次同步时也会收到删除请求。",
+  batchKeepBoth: "各留两份（{count} 项）",
+  batchKeepBothConfirm:
+    "这 {count} 项都保留两份？\n每项保留本机版本，另存一份云端最新的未删除版本。",
+  allUseLatest: "全部用最新版本",
+  allUseLatestConfirm:
+    "这 {count} 项都用云端最新的未删除版本？\n其他版本会留在“记录”里，可以恢复。",
+  batchRetry: "重试 {count} 项",
+  batchRetryConfirm: "重新尝试同步这 {count} 项？",
+  batchRetrySyncConfirm:
+    "重试这 {count} 项？\n其中有整类内容需要重新检查，会重新同步所有已开启的内容。",
+  batchSkip: "跳过 {count} 项",
+  batchSkipConfirm:
+    "跳过这 {count} 项？\n本机会停止同步这些内容，可在“设置”里重新开启。",
+  batchFetch: "从云端取回 {count} 项",
+  batchFetchConfirm:
+    "从云端取回这 {count} 项？\n本机无法读取的内容会被移到一旁。",
+  batchRepair: "用本机补上 {count} 项",
+  batchRepairConfirm: "用本机版本补上云端不完整的 {count} 项？",
+  batchIgnore: "忽略 {count} 台设备",
+  batchIgnoreConfirm:
+    "忽略这 {count} 台设备？\n在同步记录恢复正常前，将跳过这些设备。",
   changedOnBoth: "两边都改了",
   changedHere: "本机",
   stateBoth: "待同步",
@@ -67,7 +102,6 @@ export default {
   problemLocalUnreadable: "本机的文件夹找不到或读不了",
   problemCloudDamaged: "云端这一份不完整",
   problemCloudNewer: "云端这一份来自更新的版本，请先更新应用",
-  problemCloudUnreachable: "这次没能从云端读到它",
   problemLibraryUnavailable: "它用到的资料库还没同步好",
   problemNameTaken: "本机有另一份同名的，请先改个名字",
   problemDeviceUnreadable: "它的同步记录读不了，其他设备不受影响",

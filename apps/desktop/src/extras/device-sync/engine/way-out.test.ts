@@ -166,7 +166,7 @@ describe("both devices changed the same place", () => {
   });
 });
 
-describe("settling every conflict at once", () => {
+describe("settling a batch of sync problems", () => {
   const OTHER = "book:other";
   const LIBRARY = "skill-library:skill_example";
   const library = (text: string): SyncItem => ({
@@ -208,7 +208,7 @@ describe("settling every conflict at once", () => {
   const settle = (
     client: Client,
     status: SyncStatus,
-    kind: "use-local" | "use-version",
+    kind: Exclude<SyncExit["kind"], "update-app">,
     keys = [KEY, OTHER, LIBRARY]
   ) =>
     client.service.run({
@@ -245,6 +245,129 @@ describe("settling every conflict at once", () => {
       expect(texts(b)).toEqual(expected);
     }
   );
+
+  it.each(["local", "cloud"])(
+    "cancels the whole batch if a %s version changed before confirmation",
+    async (side) => {
+      const { a, b, status } = await conflicts();
+      if (side === "cloud") {
+        a.workspace.delete(OTHER);
+        await sync(a);
+      } else b.workspace.set(OTHER, item("刚刚写的", "other"));
+      const before = texts(b);
+      await expect(settle(b, status, "use-version")).rejects.toThrow(
+        "同步状态已发生变化"
+      );
+      expect(texts(b)).toEqual(before);
+      expect((await b.service.status()).history).toEqual(status.history);
+    }
+  );
+
+  it("handles opposite deletions separately and keeps the removed works in history", async () => {
+    const ids = ["first", "second"];
+    const { a, b } = await pair([
+      item(BASE),
+      item("另一本", "other"),
+      ...ids.map((id) => item("保留", id))
+    ]);
+    a.workspace.delete(KEY);
+    a.workspace.delete(OTHER);
+    for (const id of ids) {
+      a.workspace.set(`book:${id}`, item(`修订${id}`, id));
+      b.workspace.delete(`book:${id}`);
+    }
+    await sync(a);
+    const after = await settle(b, await sync(b), "use-version", [KEY, OTHER]);
+    const remaining = ids.map((id) => `book:${id}`);
+    expect(after.problems).toMatchObject(
+      remaining.map((key) => ({ key, reason: "deleted-here" }))
+    );
+    expect(
+      after.history
+        .filter(({ reason }) => reason === "before-delete")
+        .map(({ key }) => key)
+        .sort()
+    ).toEqual([KEY, OTHER]);
+    expect(b.workspace.size).toBe(0);
+    const restored = await settle(b, after, "use-version", remaining);
+    expect(restored.problems).toEqual([]);
+    expect(remaining.map((key) => body(b, key))).toEqual([
+      "修订first",
+      "修订second"
+    ]);
+  });
+
+  it("repairs multiple damaged uploads using their own local copies", async () => {
+    const { a, b, dav } = await pair([item(BASE), item("原文", "other")]);
+    const before = new Set(dav.files.keys());
+    a.workspace.set(KEY, item("远端"));
+    a.workspace.set(OTHER, item("另一份远端", "other"));
+    await sync(a);
+    for (const path of dav.files.keys())
+      if (!before.has(path) && path.includes("/objects/"))
+        dav.files.set(path, "broken");
+    const after = await settle(b, await sync(b), "repair-cloud", [KEY, OTHER]);
+    expect(after.problems).toEqual([]);
+    await expectSettled(b, a);
+    expect([body(a), body(a, OTHER)]).toEqual([BASE, "原文"]);
+  });
+
+  it("keeps both copies of each selected work without settling the library", async () => {
+    const { b, status } = await conflicts();
+    const after = await settle(b, status, "keep-both", [KEY, OTHER]);
+    expect(after.problems.map(({ key }) => key)).toEqual([LIBRARY]);
+    expect(
+      [...b.workspace.values()].map((work) => work.files["draft.md"])
+    ).toEqual(
+      expect.arrayContaining(["原文甲", "原文乙", "另一本甲", "另一本乙"])
+    );
+    expect(after.progress).toMatchObject({ completed: 4, total: 4 });
+  });
+
+  it.each(["skip", "fetch-from-cloud"] as const)(
+    "%s on several unreadable works leaves other problems alone",
+    async (kind) => {
+      const { b } = await pair([
+        item(BASE),
+        item("另一本", "other"),
+        item("未选择", "later")
+      ]);
+      for (const key of b.workspace.keys()) b.unreadable.set(key, key);
+      b.workspace.clear();
+      const before = await sync(b);
+      if (kind === "skip") await b.options.credentials.delete("webdav");
+      const after = await settle(b, before, kind, [KEY, OTHER]);
+      expect(after.problems.map(({ key }) => key)).toEqual(["book:later"]);
+      if (kind === "skip") {
+        expect(after.config?.excludedKeys).toEqual([KEY, OTHER]);
+        expect(b.workspace.size).toBe(0);
+      } else expect([body(b), body(b, OTHER)]).toEqual([BASE, "另一本"]);
+    }
+  );
+
+  it("rechecks unreadable devices together and ignores them without transferring works", async () => {
+    const { b, dav, space } = await pair();
+    for (const name of ["c", "d"]) {
+      const peer = device(name, dav, [item(name, name)]);
+      await connect(peer, space);
+      await sync(peer);
+      for (const path of dav.files.keys())
+        if (path.includes(`/devices/${peer.metadata()!.deviceId}/`))
+          dav.files.set(path, "{broken");
+    }
+    const status = await b.service.check();
+    const keys = status.problems.map(({ key }) => key);
+    expect(keys).toHaveLength(2);
+    b.workspace.set(KEY, item("本机改动"));
+    const writes = dav.puts.length;
+    const again = await settle(b, status, "retry", keys);
+    expect(again.problems).toHaveLength(2);
+    expect((await settle(b, again, "ignore-device", keys)).problems).toEqual(
+      []
+    );
+    expect(dav.puts).toHaveLength(writes);
+    expect((await b.service.check()).problems).toEqual([]);
+  });
 
   it("leaves conflicts it was not asked about waiting", async () => {
     const { b, status } = await conflicts();

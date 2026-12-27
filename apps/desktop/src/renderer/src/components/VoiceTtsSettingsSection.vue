@@ -12,8 +12,10 @@ import VoiceTtsLocalInstallerCard from "./VoiceTtsLocalInstallerCard.vue";
 import VoiceTtsProfileFields from "./VoiceTtsProfileFields.vue";
 import { useVoiceTtsSettings } from "../composables/useVoiceTtsSettings";
 import { useVoiceTtsState } from "../composables/useVoiceTtsState";
+import { useSiteTools } from "../composables/useSiteTools";
 import { useEditorReadAloud } from "../composables/useEditorReadAloud";
 import {
+  DEEPSEEK_VOICE_PRESETS,
   LOCAL_KOKORO_VOICE_PRESETS,
   TTS_SPEED_OPTIONS,
   VOICE_TTS_PROFILE_LABELS,
@@ -48,6 +50,7 @@ const {
   setReadSelectionOnly,
   setSpeed,
   setLocalVoice,
+  setSiteVoice,
   setLocalMirrorBaseUrl,
   installLocal,
   cancelLocalInstall,
@@ -80,23 +83,37 @@ function voiceLabelFor(profile: {
   );
 }
 
+const { catalog, confirmSiteTool, siteToolPrice } = useSiteTools();
+const isSite = computed(() => currentProfile.value.id === "official-site");
 const configuredOptions = computed(() =>
   settings.value.profiles
-    .filter((profile) => isTtsProfileReady(profile, localStatus.value))
+    .filter((profile) =>
+      profile.id === "official-site"
+        ? catalog.value || isSite.value
+        : isTtsProfileReady(profile, localStatus.value)
+    )
     .map((profile) => ({
       value: profile.id,
       label: VOICE_TTS_PROFILE_LABELS[profile.id],
-      description: `${profile.model} · ${voiceLabelFor(profile)}`
+      description:
+        profile.id === "official-site"
+          ? siteToolPrice("tts")
+          : `${profile.model} · ${voiceLabelFor(profile)}`
     }))
 );
 const activeModelSummary = computed(() => {
   const profile = currentProfile.value;
+  if (isSite.value)
+    return profile.hasApiKey ? siteToolPrice("tts") : t("missingSiteKey");
+  if (!isTtsProfileReady(profile, localStatus.value))
+    return t("noReadAloudModelConfigured");
   return `${profile.model} · ${voiceLabelFor(profile)}`;
 });
-const canAdd = computed(() =>
-  settings.value.profiles.some(
+const available = computed(() =>
+  settings.value.profiles.find(
     (profile) =>
       profile.id !== "local-kokoro" &&
+      profile.id !== "official-site" &&
       !isTtsProfileReady(profile, localStatus.value)
   )
 );
@@ -106,24 +123,20 @@ const canEdit = computed(
     isTtsProfileReady(currentProfile.value, localStatus.value)
 );
 
-function selectProfile(value: string): void {
+async function selectProfile(value: string): Promise<void> {
+  if (value === "official-site") {
+    const version = await confirmSiteTool("tts");
+    if (version) await setActiveProfile(value, version);
+    return;
+  }
   const profile = settings.value.profiles.find(
     (profile) => profile.id === value
   );
-  if (profile) void setActiveProfile(profile.id);
+  if (profile) await setActiveProfile(profile.id);
 }
 
 function openEditor(add = false): void {
-  let target: VoiceTtsProfileId | undefined;
-  if (add) {
-    const available = settings.value.profiles.find(
-      (profile) =>
-        profile.id !== "local-kokoro" &&
-        !isTtsProfileReady(profile, localStatus.value)
-    );
-    target = available?.id;
-  }
-  beginEdit(target);
+  beginEdit(add ? available.value?.id : undefined);
   editing.value = true;
 }
 
@@ -157,7 +170,7 @@ const testDisabled = computed(
 );
 
 onMounted(() => {
-  void ttsState.ensureLoaded();
+  void ttsState.reload();
 });
 
 onBeforeUnmount(() => {
@@ -181,11 +194,7 @@ function updateMirror(value: string): void {
       <div class="settings-item settings-select-item">
         <span class="settings-item-text">
           <strong>{{ t("currentTtsModel") }}</strong>
-          <small>{{
-            configuredOptions.length
-              ? activeModelSummary
-              : t("noReadAloudModelConfigured")
-          }}</small>
+          <small>{{ activeModelSummary }}</small>
         </span>
         <PopupSelect
           v-if="configuredOptions.length"
@@ -193,9 +202,24 @@ function updateMirror(value: string): void {
           :model-value="settings.activeProfileId"
           :options="configuredOptions"
           :accessible-label="t('currentTtsModelConfiguration')"
+          :placeholder="t('selectReadAloudService')"
           align="end"
           :disabled="uiDisabled"
           @update:model-value="selectProfile(String($event))"
+        />
+      </div>
+      <div v-if="isSite" class="settings-item settings-select-item">
+        <span class="settings-item-text"
+          ><strong>{{ t("voicePreset") }}</strong></span
+        >
+        <PopupSelect
+          class="general-select-control"
+          :model-value="currentProfile.voice"
+          :options="DEEPSEEK_VOICE_PRESETS"
+          :accessible-label="t('chooseVoicePreset')"
+          align="end"
+          :disabled="uiDisabled"
+          @update:model-value="setSiteVoice(String($event))"
         />
       </div>
       <div class="settings-item">
@@ -205,7 +229,16 @@ function updateMirror(value: string): void {
         >
         <div class="voice-model-actions">
           <button
-            v-if="canEdit"
+            v-if="isSite"
+            class="voice-button"
+            type="button"
+            :disabled="uiDisabled"
+            @click="selectProfile('official-site')"
+          >
+            {{ t("confirmPrice") }}
+          </button>
+          <button
+            v-else-if="canEdit"
             class="voice-button"
             type="button"
             :disabled="uiDisabled"
@@ -214,7 +247,7 @@ function updateMirror(value: string): void {
             {{ t("edit") }}
           </button>
           <button
-            v-if="canAdd"
+            v-if="available"
             class="voice-button is-primary"
             type="button"
             :disabled="uiDisabled"
@@ -354,7 +387,9 @@ function updateMirror(value: string): void {
         <div class="tts-test-header">
           <span class="settings-item-text"
             ><strong>{{ t("streamingTest") }}</strong
-            ><small>{{ t("streamingTestHint") }}</small></span
+            ><small>{{
+              isSite ? t("siteTest") : t("streamingTestHint")
+            }}</small></span
           >
           <EditorReadAloudButton
             :state="testStatus"

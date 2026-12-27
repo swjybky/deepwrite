@@ -6,6 +6,7 @@ import {
   isAgentSyncKey,
   isDeviceLocalSyncKey,
   isSyncKeyExcluded,
+  knownSyncErrorMessage,
   mergeSyncClocks,
   sameSyncContent,
   syncCopyTitle,
@@ -14,6 +15,7 @@ import {
   syncEqual,
   syncKey,
   SyncItemValidationError,
+  SyncTransportError,
   withoutSyncReferences,
   type LoadedSyncDevice,
   type SyncCommand,
@@ -39,7 +41,8 @@ import {
 import { indexSyncCandidates, readSyncCandidates } from "./candidates";
 import { connectedSyncRemote, loadSyncMetadata } from "./connection";
 import { readSyncDevices } from "./devices";
-import { publishSync, withSyncBaselines } from "./persistence";
+import { publishFinished, publishSync, withSyncBaselines } from "./persistence";
+import { AgentIndexWriteError } from "./agent-index";
 import {
   latestSyncCandidates,
   planSyncItem,
@@ -74,6 +77,11 @@ interface ItemMode {
   repair?: boolean;
 }
 
+/** Uploads between two publications: often enough that little is lost, rare enough to cost few requests. */
+const PUBLISH_EVERY = 20;
+/** Items in a row the cloud did not answer for before the run stops asking. */
+const OUTAGE_LIMIT = 3;
+
 export async function runSync(
   options: SyncServiceOptions,
   state: SyncRunState,
@@ -101,6 +109,7 @@ export async function runSync(
     (command.kind === "sync" && command.verify === true) ||
     (command.kind === "overwrite" && command.side === "cloud");
   const remote = await connectedSyncRemote(options, config, signal, {
+    patient: true,
     ...(force ? { forceFullSnapshot: true } : {}),
     ...(auto ? { autoSync: true, noPushBack: auto.noPushBack } : {})
   });
@@ -132,7 +141,6 @@ export async function runSync(
 }
 
 class SyncRun {
-  private readonly devices: LoadedSyncDevice[];
   private readonly own: LoadedSyncDevice["commit"] | undefined;
   private readonly cloud: ReturnType<typeof indexSyncCandidates>;
   /** This device's items as they stand while the run changes them. */
@@ -140,6 +148,7 @@ class SyncRun {
   private readonly unreadable: Set<string>;
   private readonly blockedKinds: Set<string>;
   private readonly published: Record<string, SyncRevision>;
+  private readonly publishedBefore: Record<string, SyncRevision>;
   private readonly accepted: SyncMetadata["baselines"] = {};
   private readonly received: Record<string, SyncRevision> = {};
   private readonly finished = new Set<string>();
@@ -148,6 +157,12 @@ class SyncRun {
   private uploaded = 0;
   private agentUploads = 0;
   private downloaded = 0;
+  /** Uploads other devices can already see. */
+  private announced = 0;
+  private outages = 0;
+  private outage: SyncTransportError | null = null;
+  /** Something could not be downloaded, so the packs kept so far are still needed. */
+  private incomplete = false;
 
   constructor(
     private readonly options: SyncServiceOptions,
@@ -161,11 +176,10 @@ class SyncRun {
     >,
     private readonly agentsUnavailable: boolean
   ) {
-    this.devices = metadata.devices;
-    this.own = this.devices.find(
+    this.own = metadata.devices.find(
       (device) => device.commit.deviceId === metadata.deviceId
     )?.commit;
-    this.cloud = indexSyncCandidates(this.devices);
+    this.cloud = indexSyncCandidates(metadata.devices);
     this.local = new Map(snapshot.items.map((item) => [syncKey(item), item]));
     this.unreadable = new Set(snapshot.issues.map((entry) => entry.key));
     this.blockedKinds = new Set(
@@ -179,6 +193,7 @@ class SyncRun {
         ([key]) => !isDeviceLocalSyncKey(key)
       )
     );
+    this.publishedBefore = { ...this.published };
     remote.setFileProgress((filesCompleted, filesTotal) => {
       this.state.progress = {
         ...this.state.progress,
@@ -192,6 +207,7 @@ class SyncRun {
     try {
       if (command.kind === "resolve" || command.kind === "resolve-all") {
         const items = command.kind === "resolve" ? [command] : command.items;
+        if (command.kind === "resolve-all") this.checkBatch(items);
         const targets = new Set(items.map(({ key }) => key));
         this.carryIssues(targets);
         await this.resolve(items);
@@ -202,6 +218,12 @@ class SyncRun {
         if (command.kind !== "pull") await this.dropGoneReferences(null);
       }
       await this.publish();
+      // Only a run over everything knows that no other work still waits for its packs.
+      if (
+        (command.kind === "sync" || command.kind === "pull") &&
+        !this.incomplete
+      )
+        await this.options.local.downloads.clear();
     } catch (error) {
       // What arrived before the run stopped is known; only its upload is left. Written once, not per work: the
       // sync state holds a copy of every work.
@@ -307,7 +329,10 @@ class SyncRun {
       return mode.choice || change.upload || change.download;
     }).length;
     await this.prefetch(work);
-    for (const { key, mode } of work) await this.item(key, mode, force);
+    for (const { key, mode } of work) {
+      await this.item(key, mode, force);
+      await this.keepUp();
+    }
   }
 
   /** One request per work would make a first sync of many works mostly waiting. */
@@ -388,9 +413,58 @@ class SyncRun {
   }
   private publishedAt(deviceId: string): string {
     return (
-      this.devices.find(({ commit }) => commit.deviceId === deviceId)?.commit
-        .createdAt ?? ""
+      this.metadata.devices.find(({ commit }) => commit.deviceId === deviceId)
+        ?.commit.createdAt ?? ""
     );
+  }
+
+  /** Check the whole selection before the first write. A device may now publish a deletion instead of the version shown. */
+  private checkBatch(items: Resolution[]): void {
+    const pending = new Map(
+      this.metadata.pendingIssues.map((issue) => [issue.key, issue])
+    );
+    const current = items.every(({ key, exit }) => {
+      if (this.excluded(key)) return false;
+      if (exit.kind === "retry") return true;
+      if (exit.kind === "fetch-from-cloud") return this.unreadable.has(key);
+      const issue = pending.get(key);
+      if (
+        !issue ||
+        this.unreadable.has(key) ||
+        !this.available(key) ||
+        !sameSyncContent(issue.local, this.local.get(key) ?? null)
+      )
+        return false;
+      if (exit.kind === "repair-cloud")
+        return issue.remoteFault === "damaged" && !!issue.local;
+      if (
+        exit.kind !== "use-local" &&
+        exit.kind !== "use-version" &&
+        exit.kind !== "keep-both"
+      )
+        return false;
+      const latest = latestRevisions(this.cloud.get(key) ?? []);
+      const shown = latest.filter(({ revision }) =>
+        issue.versions.some(
+          (version) =>
+            syncEqual(version.clock, revision.clock) &&
+            (version.item === null) === (revision.files === null)
+        )
+      );
+      const base = this.metadata.baselines[key]?.revision.clock;
+      return (
+        shown.some(
+          ({ deviceId }) =>
+            exit.kind === "use-local" || deviceId === exit.deviceId
+        ) &&
+        latest.every(
+          (entry) =>
+            shown.includes(entry) ||
+            (base && clockIncludes(base, entry.revision.clock))
+        )
+      );
+    });
+    if (!current) throw new Error("同步状态已发生变化，请刷新后重试。");
   }
 
   private async resolve(items: Resolution[]): Promise<void> {
@@ -399,11 +473,48 @@ class SyncRun {
     const ordered = [...items].sort(
       (a, b) => syncDependencyOrder(a.key) - syncDependencyOrder(b.key)
     );
-    if (ordered.length > 1)
+    if (
+      ordered.length > 1 &&
+      !ordered.some(({ exit }) => exit.kind === "repair-cloud")
+    )
       await this.prefetch(
         ordered.map(({ key }) => ({ key, mode: { direction: "both" } }))
       );
-    for (const item of ordered) await this.leave(item);
+    for (const item of ordered) {
+      await this.leave(item);
+      await this.keepUp();
+    }
+  }
+  /** Publishes finished uploads now and then, and ends the run when the cloud no longer answers. */
+  private async keepUp(): Promise<void> {
+    if (this.outage && this.outages >= OUTAGE_LIMIT) {
+      await this.announce().catch(() => this.checkCancelled());
+      throw this.outage;
+    }
+    if (this.uploaded - this.announced >= PUBLISH_EVERY) await this.announce();
+  }
+  private async announce(): Promise<void> {
+    if (!this.remote.publishesPartially || this.uploaded === this.announced)
+      return;
+    this.announced = this.uploaded;
+    try {
+      this.metadata = await publishFinished(
+        this.options,
+        this.remote,
+        this.metadata,
+        this.config.spaceId,
+        this.publishedBefore,
+        this.accepted
+      );
+    } catch (error) {
+      // The end of the run reports a team index that cannot be written.
+      if (!(error instanceof AgentIndexWriteError)) throw error;
+    }
+  }
+  private noteOutage(error: unknown): void {
+    if (!(error instanceof SyncTransportError && error.unavailable)) return;
+    this.outage = error;
+    this.outages++;
   }
   private async leave({ key, exit }: Resolution): Promise<void> {
     switch (exit.kind) {
@@ -452,7 +563,9 @@ class SyncRun {
   }
   private failWith(key: string, title: string, error: unknown): void {
     this.checkCancelled();
+    this.noteOutage(error);
     const invalid = error instanceof SyncItemValidationError ? error : null;
+    const known = knownSyncErrorMessage(error);
     this.fail(
       key,
       title,
@@ -461,7 +574,12 @@ class SyncRun {
           ? "agentNameConflict"
           : "validationFailed"
         : "transferFailed",
-      invalid ? { message: invalid.message, paths: invalid.paths } : {}
+      invalid
+        ? { message: invalid.message, paths: invalid.paths }
+        : known
+          ? // Without a descriptor the page shows this reason instead of the general text.
+            { message: known, messageText: undefined }
+          : {}
     );
   }
   private titleOf(key: string, fallback = key): string {
@@ -495,8 +613,10 @@ class SyncRun {
         return this.unchanged(key, baseline, verify);
     }
     this.finished.add(key);
+    const outages = this.outages;
     try {
       await this.transferItem(key, mode, upload || download);
+      if (this.outages === outages) this.outages = 0;
     } catch (error) {
       this.failWith(key, this.titleOf(key), error);
     }
@@ -590,7 +710,8 @@ class SyncRun {
     const shared = sharedAgentItem(initial, baseline);
     const sharedBaseline = baseline && sharedAgentBaseline(baseline);
     // Content at hand would hide that the cloud copy is damaged.
-    if (!mode.repair && sharedBaseline)
+    if (mode.repair) await this.options.local.downloads.clear();
+    else if (sharedBaseline)
       await this.remote.reuseItems([sharedBaseline.item]);
     this.progress("readingChanges", key, this.titleOf(key));
     const loaded = await readSyncCandidates(
@@ -600,7 +721,10 @@ class SyncRun {
       key,
       this.signal
     );
+    this.noteOutage(loaded.outage);
     if (loaded.issues.length) {
+      if (loaded.issues.some((issue) => !issue.remoteFault))
+        this.incomplete = true;
       if (
         mode.repair &&
         initial &&
@@ -816,7 +940,7 @@ class SyncRun {
   }
 
   private async keepBoth(key: string, deviceId: string): Promise<void> {
-    this.total = 2;
+    this.total++;
     const loaded = await readSyncCandidates(
       this.remote,
       this.cloud.get(key) ?? [],
@@ -1041,7 +1165,7 @@ class SyncRun {
     ]);
     await publishSync(
       this.options,
-      this.devices,
+      this.metadata.devices,
       this.state.issues,
       this.remote,
       this.metadata,

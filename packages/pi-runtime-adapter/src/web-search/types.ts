@@ -24,6 +24,10 @@ export interface WebSearchHit {
 
 export type WebSearchFailureKind =
   | "auth"
+  | "site_auth"
+  | "site_key_changed"
+  | "forbidden"
+  | "price_changed"
   | "balance"
   | "rate_limit"
   | "timeout"
@@ -49,6 +53,7 @@ export class WebSearchProviderError extends Error {
 export type WebSearchFetch = typeof fetch;
 
 export interface WebSearchProviderContext {
+  site?: { priceVersion: string; idempotencyKey: string };
   apiKey: string;
   baseUrl: string;
   fetch: WebSearchFetch;

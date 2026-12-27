@@ -1,6 +1,9 @@
 import type { Api, Model } from "@earendil-works/pi-ai";
+import { getBuiltinModel } from "@earendil-works/pi-ai/providers/all";
 import { findLongestModelIdBoundaryMatch } from "./model-id-matching";
 import { OPENAI_RUNTIME_MODELS } from "./runtime-model-catalog-openai";
+
+const KIMI_K32_FLASH = getBuiltinModel("kimi-coding", "k3.2-flash");
 
 /**
  * Runtime model metadata that DeepWrite needs before the pinned pi-ai catalog
@@ -287,6 +290,15 @@ const DEEPWRITE_RUNTIME_MODELS = [
     maxTokens: 500_000
   } satisfies Model<"openai-responses">,
   ...OPENAI_RUNTIME_MODELS,
+  // The Coding Plan has the Flash capabilities, but its endpoint is not a
+  // default destination for keys configured under a public or gateway ID.
+  ...["kimi-k3.2-flash", "kimi3.2-flash"].map((id) => ({
+    ...KIMI_K32_FLASH,
+    id,
+    provider: "moonshotai",
+    baseUrl: "",
+    compat: { ...KIMI_K32_FLASH.compat, supportsDeveloperRole: false }
+  })),
   {
     id: "kimi-k3",
     name: "Kimi K3",

@@ -32,7 +32,10 @@ function isCommandResultShape(value: unknown): value is CommandResult {
 }
 
 function parseInboundMessage(raw: unknown): UtilityInboundMessage | undefined {
-  if (STRICT_INTERNAL_IPC) {
+  if (
+    STRICT_INTERNAL_IPC ||
+    (isRecord(raw) && raw.kind === "utility.siteWebSearch.invalidate")
+  ) {
     const parsed = UtilityInboundMessageSchema.safeParse(raw);
     return parsed.success ? parsed.data : undefined;
   }
@@ -95,6 +98,7 @@ export interface UtilityRuntimeOptions {
     emitEvent: (event: SystemEventEnvelope) => void,
     context?: UtilityCommandHandlerContext
   ) => Promise<CommandResult> | CommandResult;
+  onSiteKeyInvalidated?: (generation: number) => void;
   onStopping?: () => void;
   onShutdown?: () => Promise<void> | void;
 }
@@ -406,6 +410,11 @@ export function bootUtility(
           "Utility command request failed schema validation."
         );
       }
+      return;
+    }
+    if (inbound.kind === "utility.siteWebSearch.invalidate") {
+      if (worker === "agent")
+        options.onSiteKeyInvalidated?.(inbound.generation);
       return;
     }
     if (inbound.kind === "utility.internal.command.result") {

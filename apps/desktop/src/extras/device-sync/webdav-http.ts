@@ -1,7 +1,16 @@
-import { davError, davNetworkError, WebDavError } from "./webdav-errors";
+import {
+  BUSY_STATUSES,
+  davError,
+  davNetworkError,
+  WebDavError
+} from "./webdav-errors";
 
 export type DavFetch = (url: string, init: RequestInit) => Promise<Response>;
 export const MAX_DAV_TEXT = 32 * 1024 * 1024;
+const BUSY_WAITS_MS = [1000, 2000, 4000];
+/** A rate limit lasts far longer than a hiccup, and stopping a sync halfway costs more than waiting. */
+const PATIENT_BUSY_WAITS_MS = [2000, 5000, 15_000, 30_000, 60_000, 60_000];
+const PATIENT_NETWORK_WAITS_MS = [2000, 8000, 20_000];
 const REDIRECTS = new Set([301, 302, 303, 307, 308]);
 
 function wait(ms: number, signal?: AbortSignal): Promise<void> {
@@ -48,11 +57,14 @@ async function readText(response: Response): Promise<string> {
 
 export class WebDavHttpClient {
   private nextRequestAt = 0;
+  /** A long wait was in vain; the next requests ask once instead of waiting as long again. */
+  private gaveUp = false;
   constructor(
     private readonly endpoint: URL,
     private readonly base: URL,
     private readonly authorization: string,
-    private readonly request: DavFetch
+    private readonly request: DavFetch,
+    private readonly patient = false
   ) {}
 
   private async follow(
@@ -131,14 +143,22 @@ export class WebDavHttpClient {
       )
     )
       throw new WebDavError("请求超出同步目录。");
-    for (let attempt = 0; attempt < 4; attempt++) {
+    const busyWaits = this.patient ? PATIENT_BUSY_WAITS_MS : BUSY_WAITS_MS;
+    const networkWaits = this.patient ? PATIENT_NETWORK_WAITS_MS : [];
+    const longestWait = this.patient ? 120_000 : 30_000;
+    let refused = 0;
+    let dropped = 0;
+    let timedOut = false;
+    for (;;) {
       await wait(Math.max(0, this.nextRequestAt - Date.now()), signal);
       this.nextRequestAt = Date.now() + 150;
       const controller = new AbortController();
       const abort = () => controller.abort();
-      const timeout = setTimeout(abort, 30_000);
+      // A large file on a slow line needs more than the usual time.
+      const timeout = setTimeout(abort, timedOut ? 60_000 : 30_000);
       signal?.addEventListener("abort", abort, { once: true });
-      let retryDelay: number;
+      let failure: Error;
+      let retryDelay: number | undefined;
       try {
         if (signal?.aborted) throw new WebDavError("同步已取消。");
         const response = await this.follow(
@@ -148,29 +168,37 @@ export class WebDavHttpClient {
           controller.signal
         );
         const content = await readText(response);
-        if (![429, 502, 503, 504].includes(response.status) || attempt === 3)
+        if (!BUSY_STATUSES.includes(response.status)) {
+          this.gaveUp = false;
           return {
             status: response.status,
             headers: response.headers,
             content
           };
+        }
+        failure = davError(response.status);
+        retryDelay = busyWaits[refused++];
         const retry = response.headers.get("retry-after");
-        retryDelay =
-          retry && /^\d+$/.test(retry)
-            ? Number(retry) * 1000
-            : 1000 * 2 ** attempt;
-        if (retryDelay > 30_000) throw davError(response.status);
+        if (retryDelay !== undefined && retry && /^\d+$/.test(retry))
+          retryDelay = Number(retry) * 1000;
       } catch (error) {
         if (signal?.aborted) throw new WebDavError("同步已取消。");
-        if (controller.signal.aborted)
-          throw new WebDavError("连接网盘超时，请重试。");
-        throw davNetworkError(error);
+        timedOut = controller.signal.aborted;
+        failure = timedOut
+          ? new WebDavError("连接网盘超时，请重试。", true)
+          : davNetworkError(error);
+        if (!(failure instanceof WebDavError && failure.unavailable))
+          throw failure;
+        retryDelay = networkWaits[dropped++];
       } finally {
         clearTimeout(timeout);
         signal?.removeEventListener("abort", abort);
       }
+      if (retryDelay === undefined || retryDelay > longestWait || this.gaveUp) {
+        this.gaveUp = this.patient;
+        throw failure;
+      }
       await wait(retryDelay, signal);
     }
-    throw new WebDavError("连接网盘失败。");
   }
 }

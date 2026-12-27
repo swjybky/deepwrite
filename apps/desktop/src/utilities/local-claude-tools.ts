@@ -2,7 +2,6 @@ import {
   BUILTIN_TOOL_NAMES,
   createSdkMcpServer,
   tool,
-  type AgentDefinition,
   type HookCallback,
   type Options,
   type Query,
@@ -49,9 +48,10 @@ export function claudeTools(run?: LocalSdkRun) {
   );
   const names = [...members.keys()];
   const mcpNames = tools.map((t) => qualified(t.name));
-  const memberMcpNames = tools
-    .filter((t) => !isMainAgentOnlyToolName(t.name))
-    .map((t) => qualified(t.name));
+  const native: string[] = [
+    ...(names.length ? ["Agent"] : []),
+    ...(run?.skills.length ? ["Skill"] : [])
+  ];
   if (
     members.size !== (run?.members.length ?? 0) ||
     names.some(
@@ -59,26 +59,6 @@ export function claudeTools(run?: LocalSdkRun) {
     )
   )
     throw new Error("Invalid Claude Code team.");
-  const agents: Record<string, AgentDefinition> = Object.fromEntries(
-    [...members].map(([name, member]) => {
-      const full = member.tools === "full";
-      return [
-        name,
-        {
-          description: member.description,
-          prompt: member.prompt,
-          tools: full ? memberMcpNames : [],
-          disallowedTools: full
-            ? [...BUILTIN_TOOL_NAMES]
-            : [...BUILTIN_TOOL_NAMES, "mcp__*"],
-          skills: [],
-          model: "inherit",
-          background: false,
-          omitClaudeMd: true
-        }
-      ];
-    })
-  );
   const calls = new Map<
     string,
     { name: string; args: unknown; agentId: string | undefined }
@@ -87,6 +67,7 @@ export function claudeTools(run?: LocalSdkRun) {
   const delegations = new Map<string, string>();
   const tasks = new Map<string, { name: string; callId: string }>();
   let sessionId: string | undefined;
+  let delegated = false;
   const active = () => !!sessionId && !!run && !run.signal.aborted;
   const guard: HookCallback = async (input) => {
     if (
@@ -108,7 +89,8 @@ export function claudeTools(run?: LocalSdkRun) {
       if (!args.success || !members.has(args.data.subagent_type)) return denied;
       const { subagent_type, description, prompt } = args.data;
       delegations.set(input.tool_use_id, subagent_type);
-      // Force a foreground task, even on CLIs that default to background.
+      // Members run in the background. Claude Code hands each result to the
+      // main agent when it is ready, which starts another turn if necessary.
       return {
         hookSpecificOutput: {
           hookEventName: "PreToolUse",
@@ -117,18 +99,21 @@ export function claudeTools(run?: LocalSdkRun) {
             subagent_type,
             description,
             prompt,
-            run_in_background: false
+            run_in_background: true
           }
         }
       };
     }
+    if (input.tool_name === "Skill" && root && !input.mcp_server)
+      return run?.skills.includes(String(record(input.tool_input).skill))
+        ? {}
+        : denied;
     if (
       !root &&
       (!input.agent_id ||
         !input.agent_type ||
         tasks.get(input.agent_id)?.name !== input.agent_type ||
-        members.get(input.agent_type)?.tools !== "full" ||
-        !memberMcpNames.includes(input.tool_name))
+        isMainAgentOnlyToolName(input.tool_name.slice(qualified("").length)))
     )
       return denied;
     if (
@@ -145,11 +130,15 @@ export function claudeTools(run?: LocalSdkRun) {
     return {};
   };
   const options: Options = {
-    agents,
-    tools: names.length ? ["Agent"] : [],
-    allowedTools: [...mcpNames, ...names.map((name) => "Agent(" + name + ")")],
+    // Members come from the book's `.claude/agents` folder.
+    tools: native,
+    allowedTools: [
+      ...mcpNames,
+      ...(run?.skills.length ? ["Skill"] : []),
+      ...names.map((name) => "Agent(" + name + ")")
+    ],
     disallowedTools: [
-      ...BUILTIN_TOOL_NAMES.filter((name) => !names.length || name !== "Agent"),
+      ...BUILTIN_TOOL_NAMES.filter((name) => !native.includes(name)),
       "Agent(fork)"
     ],
     hooks: { PreToolUse: [{ hooks: [guard], onFailure: "block" }] }
@@ -227,9 +216,10 @@ export function claudeTools(run?: LocalSdkRun) {
         const actual = event.tools.map((name) =>
           name === "Task" ? "Agent" : name
         );
-        const expected = names.length ? [...mcpNames, "Agent"] : mcpNames;
+        const expected = [...mcpNames, ...native];
         if (
-          sessionId ||
+          // Each later turn of the run reports the same session again.
+          (sessionId && sessionId !== event.session_id) ||
           !same(actual, expected) ||
           !same(event.agents ?? [], names) ||
           !matches(event.mcp_servers) ||
@@ -248,13 +238,13 @@ export function claudeTools(run?: LocalSdkRun) {
         if (
           !event.tool_use_id ||
           !event.subagent_type ||
-          event.is_backgrounded ||
           !event.task_id ||
           tasks.has(event.task_id) ||
           delegations.get(event.tool_use_id) !== event.subagent_type
         )
           throw new Error("Unverified Claude Code team.");
         delegations.delete(event.tool_use_id);
+        delegated = true;
         tasks.set(event.task_id, {
           name: event.subagent_type,
           callId: event.tool_use_id
@@ -289,6 +279,18 @@ export function claudeTools(run?: LocalSdkRun) {
           status
         );
       }
+      if (event.type === "assistant" && event.parent_tool_use_id) {
+        // Tool calls are reported by the MCP callback, which has their results.
+        const member = [...tasks].find(
+          ([, { callId }]) => callId === event.parent_tool_use_id
+        )?.[0];
+        for (const block of member ? event.message.content : []) {
+          if (block.type === "text" && block.text.trim())
+            run?.memberMessage?.(member!, block.text);
+          if (block.type === "thinking" && block.thinking.trim())
+            run?.memberThinking?.(member!, block.thinking);
+        }
+      }
       if (
         event.type === "user" &&
         !event.parent_tool_use_id &&
@@ -304,12 +306,12 @@ export function claudeTools(run?: LocalSdkRun) {
             delegations.delete(item.tool_use_id);
         }
       }
-      if (
-        event.type === "result" &&
-        (!active() || tasks.size || delegations.size)
-      )
+      if (event.type === "result" && (!active() || delegations.size))
         throw new Error("Incomplete Claude Code run.");
     },
+    /** Whether this run delegated work, whose results may start more turns. */
+    delegated: () => delegated,
+    running: () => tasks.size > 0,
     close() {
       sessionId = undefined;
       calls.clear();

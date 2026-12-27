@@ -214,6 +214,9 @@ export function toEventEnvelope(
         toolCallId: event.payload.toolCallId,
         toolName: event.payload.toolName,
         args: event.payload.args,
+        ...(event.payload.providerCall
+          ? { providerCall: event.payload.providerCall }
+          : {}),
         runtime: event.payload.runtime
       },
       { id: createId("evt"), context }

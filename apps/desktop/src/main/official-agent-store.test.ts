@@ -21,6 +21,7 @@ import {
   createOfficialAgentDebouncedSync,
   clearOfficialAgentAccount,
   resolveOfficialAgentSessionTicket,
+  resolveSiteModelSession,
   syncOfficialAgentWork,
   type OfficialAgentCommandContext
 } from "./ipc/official-agent-commands";
@@ -628,6 +629,124 @@ describe("OfficialAgentStore v2 migration and IPC commands", () => {
     await syncOfficialAgentWork(ctx, { workId: "work-A", workType: "short" });
     expect(uploaded).toEqual(["account-B"]);
     expect(debouncedSync.getActive()?.scope.tenantId).toBe("tenant-B");
+  });
+
+  it("binds site turns and writeback to their site route and rejects changed tenants, ticket identities and keys", async () => {
+    const store = new OfficialAgentStore(tempDir);
+    const tokenCache = new OfficialAgentSessionTokenCache();
+    const input = {
+      workId: "short-work",
+      dwSessionId: "session",
+      publicModelId: "writer"
+    };
+    const claims = {
+      host_id: "site-host",
+      tenant_id: "key-1",
+      billing_mode: "site_cny",
+      site_model_id: "model",
+      public_model_id: "writer",
+      source_id: "source",
+      upstream_model_id: "locked"
+    };
+    const fetch = vi.fn<SiteAgentFetcher>(async () =>
+      jsonResponse({
+        data: {
+          host_id: claims.host_id,
+          host_name: "Host",
+          ws_url: "wss://site.example.test/ws",
+          public_model_id: "writer",
+          upstream_model_id: "locked",
+          has_fallback_hosts: true,
+          routing_reason: "load",
+          max_tenant_concurrent_runs: 2,
+          queue_timeout_seconds: 300,
+          token: `dwgt_v1.${Buffer.from(JSON.stringify(claims)).toString("base64url")}.fixture`,
+          expires_at: new Date(Date.now() + 900000).toISOString()
+        }
+      })
+    );
+    const ctx = {
+      store,
+      tokenCache,
+      resolveSiteApiKey: async () => "fixture-key",
+      fetch,
+      siteApiBaseUrl: SITE_API_BASE
+    };
+    const { scope } = await resolveSiteModelSession(ctx, input);
+    expect(scope.tenantId).toBe("key-1");
+    expect(store.getStateSync().selectedHostId).toBeNull();
+    expect(
+      new OfficialAgentStore(tempDir).getStateSync().workHostBindings[
+        input.workId
+      ]
+    ).toMatchObject({
+      hostId: "site-host",
+      siteModel: { publicModelId: "writer", dwSessionId: "session" }
+    });
+    await store.updateSnapshot({
+      tenantId: "key-1",
+      selectedHostId: "wallet-host"
+    });
+    const path = "materials/story/start.md";
+    const acks: CommandEnvelope[] = [];
+    const writeback = () =>
+      handleOfficialAgentCommands(
+        {
+          ...ctx,
+          request: async (worker, command) => {
+            if (worker === "agent") acks.push(command);
+            return {
+              status: "accepted",
+              requestId: command.id,
+              payload: {
+                results: [{ path, status: "applied" }],
+                ackEntries: [{ path, sha256: SHA_A }],
+                discardPaths: []
+              }
+            };
+          },
+          activeRuns: new Map(),
+          broadcastEvent: vi.fn(),
+          requireWorkspaceAgentConfigStore: () => ({}) as never,
+          requireLongAgentConfigStore: () => ({}) as never
+        },
+        makeCommand("officialAgent.applyMappingWriteback", {
+          workId: input.workId,
+          entries: [{ path, action: "apply" }]
+        })
+      );
+    await expect(writeback()).resolves.toMatchObject({ status: "accepted" });
+    expect(acks).toMatchObject([
+      {
+        type: "agent.official_agent_writeback_ack",
+        payload: {
+          hostId: "site-host",
+          siteModel: { publicModelId: "writer", upstreamModelId: "locked" },
+          scope,
+          ackEntries: [{ path, sha256: SHA_A }]
+        }
+      }
+    ]);
+    claims.host_id = "other-node";
+    await writeback();
+    expect(acks).toHaveLength(1);
+    claims.host_id = "site-host";
+    fetch.mockClear();
+    claims.tenant_id = "key-2";
+    await expect(
+      resolveSiteModelSession(ctx, input, scope)
+    ).rejects.toMatchObject({ code: "operation_failed" });
+    claims.tenant_id = "key-1";
+    claims.billing_mode = "agent_wallet";
+    await expect(
+      resolveSiteModelSession(ctx, input, scope)
+    ).rejects.toMatchObject({ code: "session_token_failed" });
+    tokenCache.invalidate();
+    await expect(
+      resolveSiteModelSession(ctx, input, scope)
+    ).rejects.toMatchObject({ code: "operation_failed" });
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(store.getStateSync().selectedHostId).toBe("wallet-host");
   });
 
   it("prepares managed runtime with dwgt_v1 ticket and rejects unconfigured/offline hosts with official_agent.* codes", async () => {

@@ -75,6 +75,36 @@ describe("DwPresetStore", () => {
     ).toEqual([]);
   });
 
+  it("installs a preset once under its own id and renames only on a name clash", async () => {
+    const s = store();
+    await s.create("冷面");
+    const preset = { ...createBlankDwPreset("mkt_a_v1"), name: "冷面" };
+    const first = await s.installPreset(preset);
+    expect(first).toMatchObject({ renamed: true, alreadyInstalled: false });
+    expect(first.preset.id).toBe("mkt_a_v1");
+    expect(first.preset.name).not.toBe("冷面");
+
+    const saved = await s.save({
+      ...(await s.get("mkt_a_v1")),
+      description: "我改过"
+    });
+    expect(await s.installPreset(preset)).toMatchObject({
+      alreadyInstalled: true
+    });
+    expect(await s.get("mkt_a_v1")).toEqual(saved);
+  });
+
+  it("does not overwrite an installed preset it cannot read", async () => {
+    await mkdir(directory, { recursive: true });
+    const file = join(directory, "mkt_a_v1.json");
+    await writeFile(file, "{", "utf8");
+    await expectError(
+      store().installPreset(createBlankDwPreset("mkt_a_v1")),
+      "dwPreset.invalid"
+    );
+    expect(await readFile(file, "utf8")).toBe("{");
+  });
+
   it("increments the version on save and rejects a stale version", async () => {
     const s = store();
     const created = await s.create("预设");

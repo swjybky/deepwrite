@@ -21,14 +21,14 @@ let cwd: string;
 beforeEach(async () => {
   parent = await mkdtemp(join(await realpath(tmpdir()), "dw-ag-permission-"));
   cwd = join(parent, "work-a");
-  await mkdir(join(cwd, "materials"), { recursive: true });
-  await mkdir(join(cwd, ".agents", "skills"), { recursive: true });
-  await mkdir(join(cwd, ".agents", "rules"), { recursive: true });
+  await mkdir(join(cwd, "素材"), { recursive: true });
+  await mkdir(join(cwd, ".agent", "skills"), { recursive: true });
+  await mkdir(join(cwd, ".agent", "rules"), { recursive: true });
   await mkdir(join(parent, "work-b"));
-  await writeFile(join(cwd, "materials", "note.md"), "Synthetic note");
-  await writeFile(join(cwd, "materials", "INDEX.md"), "# Mapped Materials");
+  await writeFile(join(cwd, "素材", "note.md"), "Synthetic note");
+  await writeFile(join(cwd, "素材", "INDEX.md"), "# Mapped Materials");
   await writeFile(
-    join(cwd, ".agents", "rules", "materials.md"),
+    join(cwd, ".agent", "rules", "materials.md"),
     "---\ntrigger: always_on\n---\n"
   );
 });
@@ -40,40 +40,45 @@ const gate = (tool: object) => antigravityPermissionReason(cwd, tool, tools);
 describe("Antigravity permission gate", () => {
   it("allows read/search and new edits within the allowed mapping folders", async () => {
     expect(
-      await gate({ kind: "read", rawInput: { Path: "materials/note.md" } })
+      await gate({ kind: "read", rawInput: { Path: "素材/note.md" } })
     ).toBeUndefined();
     expect(
-      await gate({ kind: "read", rawInput: { Path: "materials/INDEX.md" } })
+      await gate({ kind: "read", rawInput: { Path: "素材/INDEX.md" } })
     ).toBeUndefined();
     expect(
       await gate({
         kind: "read",
-        rawInput: { Path: ".agents/rules/materials.md" }
+        rawInput: { Path: ".agent/rules/materials.md" }
       })
     ).toBeUndefined();
     expect(
-      await gate({ kind: "search", rawInput: { SearchDirectory: "materials" } })
-    ).toBeUndefined();
-    expect(
-      await gate({
-        kind: "edit",
-        rawInput: { Path: "materials/new.md" },
-        locations: [{ path: join(cwd, "materials", "new.md") }]
-      })
+      await gate({ kind: "search", rawInput: { SearchDirectory: "素材" } })
     ).toBeUndefined();
     expect(
       await gate({
         kind: "edit",
-        rawInput: { Path: ".agents/skills/example/SKILL.md" }
+        rawInput: { Path: "素材/new.md" },
+        locations: [{ path: join(cwd, "素材", "new.md") }]
       })
     ).toBeUndefined();
+    expect(
+      await gate({
+        kind: "edit",
+        rawInput: { Path: ".agent/skills/example/SKILL.md" }
+      })
+    ).toBeUndefined();
+    // Another agent's folder is out of reach, even for reading.
+    for (const kind of ["read", "edit"])
+      expect(
+        await gate({ kind, rawInput: { Path: ".claude/skills/a/SKILL.md" } })
+      ).toBeTruthy();
   });
 
   it("denies paths from different works, traversal, and contradictory raw paths", async () => {
     expect(
       await gate({
         kind: "edit",
-        rawInput: { Path: "../work-a/materials/note.md" }
+        rawInput: { Path: "../work-a/素材/note.md" }
       })
     ).toBeTruthy();
     expect(
@@ -81,14 +86,14 @@ describe("Antigravity permission gate", () => {
         kind: "read",
         toolCallId: "child-uuid:call_1",
         locations: [{ path: join(parent, "work-b") }],
-        rawInput: { Path: "materials/note.md" }
+        rawInput: { Path: "素材/note.md" }
       })
     ).toBeTruthy();
     expect(
       await gate({
         kind: "edit",
         rawInput: { Path: join(parent, "work-b", "note.md") },
-        locations: [{ path: join(cwd, "materials", "note.md") }]
+        locations: [{ path: join(cwd, "素材", "note.md") }]
       })
     ).toBeTruthy();
   });
@@ -96,27 +101,27 @@ describe("Antigravity permission gate", () => {
   it.skipIf(process.platform === "win32")(
     "denies even in-root links, including unresolved raw paths and links in searched directories",
     async () => {
-      await symlink(join(cwd, "materials"), join(cwd, "alias"), "dir");
+      await symlink(join(cwd, "素材"), join(cwd, "alias"), "dir");
       await symlink(
         join(parent, "work-b"),
-        join(cwd, "materials", "elsewhere"),
+        join(cwd, "素材", "elsewhere"),
         "dir"
       );
       expect(
         await gate({
           kind: "read",
           rawInput: { Path: "alias/note.md" },
-          locations: [{ path: join(cwd, "materials", "note.md") }]
+          locations: [{ path: join(cwd, "素材", "note.md") }]
         })
       ).toBeTruthy();
       expect(
         await gate({
           kind: "edit",
-          rawInput: { Path: "materials/elsewhere/new.md" }
+          rawInput: { Path: "素材/elsewhere/new.md" }
         })
       ).toBeTruthy();
       expect(
-        await gate({ kind: "search", rawInput: { Path: "materials" } })
+        await gate({ kind: "search", rawInput: { Path: "素材" } })
       ).toBeTruthy();
     }
   );
@@ -132,15 +137,15 @@ describe("Antigravity permission gate", () => {
     for (const tool of [
       { kind: "execute", name: "run_command", rawInput: { Cwd: cwd } },
       { kind: "other", name: "mcp_deepwrite_unregistered" },
-      { kind: "delete", rawInput: { Path: "materials/note.md" } },
+      { kind: "delete", rawInput: { Path: "素材/note.md" } },
       { kind: "read", rawInput: { Query: "note" } },
       ...[
         "AGENTS.md",
-        "materials/INDEX.md",
+        "素材/INDEX.md",
         ".deepwrite/manifest.json",
-        ".agents/rules/deepwrite.md",
-        ".agents/rules/materials.md",
-        ".agents/agents/writer.md"
+        ".agent/rules/deepwrite.md",
+        ".agent/rules/materials.md",
+        ".agent/agents/writer.md"
       ].map((Path) => ({ kind: "edit", rawInput: { Path } }))
     ])
       expect(await gate(tool)).toBeTruthy();
@@ -200,6 +205,29 @@ describe("Antigravity permission gate", () => {
       args: { id: "AGENTS.md", append: "ok" }
     };
     const edits = new Set(["mcp_deepwrite_edit"]);
+    // An older skill may still call write, the former second name of edit.
+    expect(
+      await antigravityPermissionReason(
+        cwd,
+        { ...direct, name: "mcp_deepwrite_write" },
+        edits
+      )
+    ).toBeUndefined();
+    for (const args of [
+      { kind: "manual_revision", id: "experience", append: "x" },
+      { id: "manual_revision_experience", append: "x" }
+    ]) {
+      expect(
+        await antigravityPermissionReason(cwd, { ...direct, args }, edits)
+      ).toBeUndefined();
+      expect(
+        await antigravityPermissionReason(
+          cwd,
+          { ...direct, args, toolCallId: "child:call" },
+          edits
+        )
+      ).toContain("Only the main agent");
+    }
     expect(
       await antigravityPermissionReason(cwd, direct, edits)
     ).toBeUndefined();

@@ -15,7 +15,7 @@ export default {
   taskAssignedByPrimaryAgent: "主智能体下发的任务",
   subagentExecution: "子智能体执行过程",
   startingIndependentContextAndReceivingEvents:
-    "正在启动独立上下文并接收执行事件…",
+    "子智能体已开始，执行过程会显示在这里…",
   completionNotes: "结束说明",
   toolsMessage: "{arg0} 个工具",
   waitingForValue: "等待 {arg0}",
