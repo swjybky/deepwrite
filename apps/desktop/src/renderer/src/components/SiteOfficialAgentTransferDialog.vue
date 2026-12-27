@@ -62,8 +62,9 @@ const availableCnyDisplay = computed(() => {
   })}`;
 });
 
+// The legacy transfer fallback is not a published model price.
 const preview = computed(() =>
-  previewCnyToUsd(amountDraft.value, props.policy.cnyPerUsdMicros)
+  previewCnyToUsd(amountDraft.value, props.policy.cnyPerUsdMicros ?? 7_200_000)
 );
 
 const validationError = computed<string | null>(() => {
@@ -188,7 +189,7 @@ onBeforeUnmount(() => {
             <div class="transfer-summary-item">
               <span>{{ t("transferCurrentRate") }}</span>
               <strong>{{
-                t("transferRateFormula", { rate: policy.cnyPerUsd })
+                t("transferRateFormula", { rate: policy.cnyPerUsd || "7.2" })
               }}</strong>
             </div>
           </div>

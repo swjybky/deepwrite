@@ -117,10 +117,16 @@ export function parseRemoteModelList(payload: unknown): RemoteModelListItem[] {
       : Array.isArray(record?.models)
         ? record.models
         : [];
+  const rate = record?.cnyPerUsdMicros;
   const models = new Map<string, RemoteModelListItem>();
   for (const item of items) {
     const parsed = parseRemoteModelItem(item);
-    if (parsed && !models.has(parsed.id)) models.set(parsed.id, parsed);
+    if (parsed && !models.has(parsed.id)) {
+      if (typeof rate === "number" && Number.isSafeInteger(rate) && rate > 0) {
+        parsed.cnyPerUsdMicros = rate;
+      }
+      models.set(parsed.id, parsed);
+    }
     if (models.size >= 2_000) break;
   }
   return [...models.values()].sort((left, right) =>

@@ -9,6 +9,7 @@ describe("buildModelSelectOptions", () => {
       provider: "deepwrite-site",
       label: "Writer",
       executionMode: "official_agent" as const,
+      cnyPerUsdMicros: 6_350_000,
       input: 0,
       output: 3.25
     };
@@ -16,8 +17,22 @@ describe("buildModelSelectOptions", () => {
     expect(buildModelSelectOptions([model], true)[0]).toMatchObject({
       group: { key: "official" },
       disabled: false,
-      siteAgentPrice: expect.stringMatching(/¥0 .*¥3\.25/)
+      siteAgent: true,
+      prices: { cny: { input: 0, output: 3.25 } }
     });
+    const [unpriced] = buildModelSelectOptions([
+      { ...model, input: undefined, output: undefined }
+    ]);
+    expect(unpriced).toMatchObject({ siteAgent: true, disabled: true });
+    expect(unpriced).not.toHaveProperty("prices");
+    const [http] = buildModelSelectOptions([
+      { ...model, executionMode: "http" }
+    ]);
+    expect(http?.prices).toEqual({
+      cny: { input: 0, output: 3.25, cnyPerUsdMicros: 6_350_000 }
+    });
+    expect(http?.siteAgent).toBeUndefined();
+    expect(http?.disabled).toBeUndefined();
   });
   it("groups official, custom providers, and free models while forwarding provider and modelId", () => {
     const options = buildModelSelectOptions([

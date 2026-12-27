@@ -4,7 +4,7 @@ import type {
   OfficialAgentHost
 } from "@deepwrite/contracts/renderer";
 import { externalThoughtOption } from "./thinkingLabels";
-import type { PopupSelectOption } from "../types/popupSelect";
+import type { ModelSelectOption } from "../utils/modelSelectOptions";
 import { useOfficialAgentSetup } from "./useOfficialAgentSetup";
 import type { AgentConversationController } from "./useAgentConversation";
 
@@ -118,7 +118,7 @@ export function useOfficialAgentPicker(
     { immediate: true }
   );
 
-  const modelOptions = computed<PopupSelectOption[]>(() => {
+  const modelOptions = computed<ModelSelectOption[]>(() => {
     if (!visibleInPicker.value) return [];
     if (selectedHostUnavailableReason.value || !state.value?.selectedHostId) {
       return [
@@ -131,11 +131,16 @@ export function useOfficialAgentPicker(
       ];
     }
     if (availableModels.value.length) {
-      return availableModels.value.map(({ id, name }) => ({
-        value: officialAgentOptionId(id),
-        label: name,
-        group: OFFICIAL_AGENT_MODEL_GROUP
-      }));
+      return availableModels.value.map(
+        ({ id, name, pricingUsdPerMillion }) => ({
+          value: officialAgentOptionId(id),
+          label: name,
+          ...(pricingUsdPerMillion
+            ? { prices: { usd: pricingUsdPerMillion } }
+            : {}),
+          group: OFFICIAL_AGENT_MODEL_GROUP
+        })
+      );
     }
     return [
       {

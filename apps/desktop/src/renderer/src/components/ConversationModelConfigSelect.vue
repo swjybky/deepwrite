@@ -183,8 +183,8 @@ const selectedOption = computed(() =>
 const selectedSiteAgent = computed(() =>
   Boolean(
     selectedOption.value &&
-    "siteAgentPrice" in selectedOption.value &&
-    selectedOption.value.siteAgentPrice
+    "siteAgent" in selectedOption.value &&
+    selectedOption.value.siteAgent
   )
 );
 const selectedProvider = computed(() => {

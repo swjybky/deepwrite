@@ -131,7 +131,7 @@ export type OfficialAgentWallet = z.infer<typeof OfficialAgentWalletSchema>;
 export const OfficialAgentTransferPolicySchema = z.object({
   enabled: z.boolean(),
   cnyPerUsd: z.string(),
-  cnyPerUsdMicros: z.number().int().positive(),
+  cnyPerUsdMicros: z.number().int().positive().optional(),
   minTransferCny: z.string(),
   maxTransferCny: z.string(),
   minStartBalanceUsd: z.string()

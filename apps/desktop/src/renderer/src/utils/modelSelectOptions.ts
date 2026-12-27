@@ -6,6 +6,7 @@ import {
 import { MODEL_PROVIDER_OPTIONS } from "../components/modelProviderPresets";
 import { createScopedTranslator } from "../i18n";
 import type { PopupSelectOption } from "../types/popupSelect";
+import type { ModelTokenPrices } from "./officialAgentMoney";
 
 const t = createScopedTranslator("workspace.conversationModelOptions");
 
@@ -53,7 +54,8 @@ export interface ModelSelectOption extends PopupSelectOption {
   value: string;
   provider?: string;
   modelId?: string;
-  siteAgentPrice?: string;
+  siteAgent?: boolean;
+  prices?: ModelTokenPrices;
   group: { key: string; label: string };
 }
 
@@ -66,6 +68,7 @@ export function buildModelSelectOptions(
     | "provider"
     | "managedBy"
     | "executionMode"
+    | "cnyPerUsdMicros"
     | "input"
     | "output"
   > & { modelId?: string })[],
@@ -80,18 +83,16 @@ export function buildModelSelectOptions(
       ...(model.modelId ? { modelId: model.modelId } : {})
     };
     if (isDeepWriteSiteOfficialModel(model)) {
+      const { input, output, cnyPerUsdMicros } = model;
       official.push({
         value: model.id,
         label: model.label,
         ...metadata,
+        ...(input !== undefined || output !== undefined
+          ? { prices: { cny: { input, output, cnyPerUsdMicros } } }
+          : {}),
         ...(model.executionMode === "official_agent"
-          ? {
-              siteAgentPrice: t("siteAgentPrice", {
-                input: model.input === undefined ? "--" : `¥${model.input}`,
-                output: model.output === undefined ? "--" : `¥${model.output}`
-              }),
-              disabled: !allowSiteAgent
-            }
+          ? { siteAgent: true, disabled: !allowSiteAgent }
           : {}),
         group: { key: "official", label: t("officialSite") }
       });

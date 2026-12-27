@@ -45,23 +45,15 @@ export default {
   transferTheSourceKeySRemainingQuotaToThe:
     "将来源密钥的剩余额度逐个转入当前密钥",
   addQuota: "增加额度",
-  modelCatalog: "模型目录",
   modelsFromTheOfficialSite: "官方小站提供模型",
   valueModels: "{arg0} 个模型",
   awaitingConfiguration: "暂无模型",
   available: "可用",
-  agentRates:
-    "输入 {input} / 输出 {output} / 缓存读取 {read} / 写入 {write}（每百万 Token）",
-  input: "输入",
-  output: "/ 输出",
-  cache: "/ 缓存",
   testing: "测试中…",
   testConnection: "测试联通",
   cancelTest: "取消测试",
   cancelingTest: "取消中…",
   valueEnabledStatus: "{arg0}启用状态",
   officialSiteModelsAppearHereAfterYouAddA:
-    "暂时没有可用模型，可点击右上角刷新重新获取目录。",
-  inputOutputCachePerMillionTokensMessage:
-    "输入 {arg0} / 输出 {arg1} / 缓存 {arg2}（每百万 Token）"
+    "暂时没有可用模型，可点击右上角刷新重新获取目录。"
 };

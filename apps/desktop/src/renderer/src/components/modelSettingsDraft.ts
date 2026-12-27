@@ -105,6 +105,10 @@ export function toModelInput(model: DraftModel): ModelConfigInput {
     ...(model.managedBy ? { managedBy: model.managedBy } : {}),
     ...(model.status !== undefined ? { status: model.status } : {}),
     ...(model.discount !== undefined ? { discount: model.discount } : {}),
+    ...(model.executionMode ? { executionMode: model.executionMode } : {}),
+    ...(model.cnyPerUsdMicros
+      ? { cnyPerUsdMicros: model.cnyPerUsdMicros }
+      : {}),
     ...(model.input !== undefined ? { input: model.input } : {}),
     ...(model.output !== undefined ? { output: model.output } : {}),
     ...(model.cache !== undefined ? { cache: model.cache } : {}),

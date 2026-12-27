@@ -156,6 +156,8 @@ const ModelIdentitySchema = z
     status: z.union([z.literal(0), z.literal(1)]).optional(),
     /** Current billing multiplier (for example 0.65 means 6.5折). */
     discount: z.number().finite().positive().max(1).optional(),
+    /** Display rate from the public catalog, available even without a site key. */
+    cnyPerUsdMicros: z.number().int().positive().optional(),
     /** Official input price in CNY per million tokens. */
     input: z.number().finite().nonnegative().optional(),
     /** Official output price in CNY per million tokens. */

@@ -11,15 +11,13 @@ import {
   officialAgentConnectionDiagnostic,
   officialAgentPanelT as t
 } from "../composables/officialAgentPanelLabels";
-import { locale } from "../i18n";
+import { createScopedTranslator, locale } from "../i18n";
 import {
-  buildOfficialAgentModelPricingEntries,
   formatCnyAmount,
   formatUsdAmount,
-  parseDecimalMicros,
-  resolveOfficialAgentPricingRate,
-  type OfficialAgentPriceKind
+  parseDecimalMicros
 } from "../utils/officialAgentMoney";
+import ModelTokenPrices from "./ModelTokenPrices.vue";
 import SiteOfficialAgentHostSelector from "./SiteOfficialAgentHostSelector.vue";
 
 const props = defineProps<{
@@ -65,34 +63,16 @@ const transferDisabledReason = computed<string | null>(() => {
   return null;
 });
 
-const PRICE_KIND_LABEL_KEY: Record<
-  OfficialAgentPriceKind,
-  | "modelPriceInput"
-  | "modelPriceOutput"
-  | "modelPriceCacheRead"
-  | "modelPriceCacheWrite"
-> = {
-  input: "modelPriceInput",
-  output: "modelPriceOutput",
-  cacheRead: "modelPriceCacheRead",
-  cacheWrite: "modelPriceCacheWrite"
-};
+const modelT = createScopedTranslator("workspace.conversationModelOptions");
 
 const disabledModelSet = computed(
   () => new Set(props.state?.disabledModelIds ?? [])
 );
 const currentHostModels = computed(() => props.state?.models ?? []);
-const pricingRate = computed(() =>
-  resolveOfficialAgentPricingRate(policy.value)
-);
 const modelCatalogRows = computed(() =>
   currentHostModels.value.map((model) => ({
     model,
-    enabled: !disabledModelSet.value.has(model.id),
-    pricingEntries: buildOfficialAgentModelPricingEntries(
-      model.pricingUsdPerMillion,
-      pricingRate.value
-    )
+    enabled: !disabledModelSet.value.has(model.id)
   }))
 );
 const enabledModelsCount = computed(
@@ -286,28 +266,11 @@ watch(
 
       <section class="agent-models-card" aria-labelledby="agent-models-title">
         <header class="agent-models-header">
-          <div class="agent-models-heading">
-            <span class="agent-models-kicker">{{ t("modelsKicker") }}</span>
-            <div class="agent-models-title-row">
-              <h3 id="agent-models-title">{{ t("modelsTitle") }}</h3>
-              <span
-                v-if="pricingRate"
-                class="agent-models-rate-pill"
-                :class="`is-${pricingRate.tone}`"
-                :title="t('modelsRateTooltip', { rate: pricingRate.rateText })"
-              >
-                {{ t("modelsRateBadge", { rate: pricingRate.rateText }) }}
-              </span>
-            </div>
-            <p class="agent-models-subtitle">
-              {{
-                pricingRate
-                  ? t("modelsPricingHint", { rate: pricingRate.rateText })
-                  : t("modelsPricingHintUsdOnly")
-              }}
-            </p>
-          </div>
+          <h3 id="agent-models-title">{{ t("modelsTitle") }}</h3>
           <span class="agent-models-count">
+            <template v-if="currentHostModels.length"
+              >{{ modelT("priceUnit") }} ·
+            </template>
             {{
               currentHostModels.length > 0
                 ? t("modelsCount", {
@@ -329,50 +292,27 @@ watch(
           }}</span>
           <div class="agent-model-details">
             <div class="agent-model-title-row">
-              <strong>{{ row.model.name }}</strong>
-              <span
-                class="agent-model-pill"
-                :class="{ 'is-disabled': !row.enabled }"
-              >
-                {{
-                  row.enabled
-                    ? t("modelStatusEnabled")
-                    : t("modelStatusDisabled")
-                }}
+              <span class="agent-model-name">
+                <strong :title="row.model.name">{{ row.model.name }}</strong>
+                <span
+                  class="agent-model-pill"
+                  :class="{ 'is-disabled': !row.enabled }"
+                >
+                  {{
+                    row.enabled
+                      ? t("modelStatusEnabled")
+                      : t("modelStatusDisabled")
+                  }}
+                </span>
               </span>
+              <ModelTokenPrices
+                v-if="row.model.pricingUsdPerMillion"
+                :prices="{ usd: row.model.pricingUsdPerMillion }"
+                :policy="policy"
+              />
+            </div>
+            <div class="agent-thought-chips">
               <code class="agent-model-id">{{ row.model.id }}</code>
-            </div>
-            <div
-              v-if="row.pricingEntries"
-              class="agent-model-pricing"
-              :aria-label="t('modelPricingAriaLabel')"
-            >
-              <div
-                v-for="entry in row.pricingEntries"
-                :key="entry.kind"
-                class="agent-price-cell"
-              >
-                <span class="agent-price-label">{{
-                  t(PRICE_KIND_LABEL_KEY[entry.kind])
-                }}</span>
-                <div class="agent-price-values">
-                  <template v-if="entry.actualCny !== null">
-                    <strong class="agent-price-cny">{{
-                      entry.actualCny
-                    }}</strong>
-                    <span class="agent-price-arrow" aria-hidden="true">→</span>
-                    <span class="agent-price-usd">{{ entry.officialUsd }}</span>
-                  </template>
-                  <strong v-else class="agent-price-cny">{{
-                    entry.officialUsd
-                  }}</strong>
-                </div>
-              </div>
-            </div>
-            <div
-              v-if="row.model.thoughtLevels.length"
-              class="agent-thought-chips"
-            >
               <span
                 v-for="level in row.model.thoughtLevels"
                 :key="level.id"
@@ -625,29 +565,12 @@ watch(
 
 .agent-models-header {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
+  flex-wrap: wrap;
   justify-content: space-between;
   gap: 12px;
   padding: 15px 17px;
   border-bottom: 1px solid var(--theme-line-soft);
-}
-
-.agent-models-heading {
-  display: grid;
-  gap: 3px;
-  min-width: 0;
-}
-
-.agent-models-kicker {
-  color: var(--text-tertiary);
-  font-size: 11px;
-}
-
-.agent-models-title-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
 }
 
 .agent-models-header h3 {
@@ -656,47 +579,17 @@ watch(
   font-weight: 650;
 }
 
-.agent-models-rate-pill {
-  padding: 2px 9px;
-  border-radius: 999px;
-  font-size: 11px;
-  font-weight: 600;
-  line-height: 1.4;
-  font-variant-numeric: tabular-nums;
-}
-
-.agent-models-rate-pill.is-discount {
-  border: 1px solid color-mix(in srgb, var(--accent) 32%, transparent);
-  background: color-mix(in srgb, var(--accent) 13%, transparent);
-  color: var(--accent);
-}
-
-.agent-models-rate-pill.is-standard {
-  border: 1px solid var(--theme-line);
-  background: var(--surface-main);
-  color: var(--text-secondary);
-}
-
-.agent-models-subtitle {
-  margin: 2px 0 0;
-  color: var(--text-tertiary);
-  font-size: 11.5px;
-  line-height: 1.4;
-}
-
 .agent-models-count {
-  flex-shrink: 0;
-  white-space: nowrap;
-  color: var(--text-secondary);
-  font-size: 12px;
+  color: var(--text-tertiary);
+  font-size: 11px;
   font-variant-numeric: tabular-nums;
 }
 
 .agent-model-row {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 12px;
-  padding: 15px 17px;
+  padding: 11px 17px;
   border-bottom: 1px solid var(--theme-line-soft);
 }
 
@@ -722,14 +615,30 @@ watch(
   display: grid;
   flex: 1;
   min-width: 0;
-  gap: 9px;
+  gap: 4px;
+}
+
+.agent-model-title-row,
+.agent-model-name {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 8px;
 }
 
 .agent-model-title-row {
-  display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
+  gap: 4px 14px;
+}
+
+.agent-model-name strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-model-name .agent-model-pill {
+  flex-shrink: 0;
 }
 
 .agent-model-id {
@@ -753,88 +662,11 @@ watch(
   color: var(--text-tertiary);
 }
 
-.agent-model-pricing {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  border-radius: 10px;
-  background: var(--surface-muted);
-}
-
-.agent-price-cell {
-  position: relative;
-  display: grid;
-  gap: 3px;
-  min-width: 0;
-  padding: 9px 12px;
-}
-
-.agent-price-cell:not(:first-child)::before {
-  position: absolute;
-  top: 10px;
-  bottom: 10px;
-  left: 0;
-  width: 1px;
-  background: color-mix(in srgb, var(--theme-foreground) 8%, transparent);
-  content: "";
-}
-
-.agent-price-label {
-  color: var(--text-tertiary);
-  font-size: 11px;
-  line-height: 1.25;
-}
-
-.agent-price-values {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 4px;
-  font-variant-numeric: tabular-nums;
-  line-height: 1.3;
-}
-
-.agent-price-cny {
-  color: var(--text-primary);
-  font-size: 13px;
-  font-weight: 650;
-}
-
-.agent-price-arrow {
-  color: var(--text-tertiary);
-  font-size: 11px;
-  opacity: 0.72;
-}
-
-.agent-price-usd {
-  color: var(--text-secondary);
-  font-size: 11.5px;
-}
-
-@media (max-width: 820px) {
-  .agent-model-pricing {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .agent-price-cell:nth-child(odd)::before {
-    display: none;
-  }
-
-  .agent-price-cell:nth-child(n + 3)::after {
-    position: absolute;
-    top: 0;
-    right: 12px;
-    left: 12px;
-    height: 1px;
-    background: color-mix(in srgb, var(--theme-foreground) 7%, transparent);
-    content: "";
-  }
-}
-
 .agent-thought-chips {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 6px;
-  margin-top: 0;
 }
 
 .agent-thought-chip {

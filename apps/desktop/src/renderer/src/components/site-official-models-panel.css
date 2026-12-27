@@ -120,10 +120,6 @@
   white-space: nowrap;
 }
 
-.site-model-details .site-agent-rates {
-  white-space: normal;
-}
-
 .site-model-logo {
   display: grid;
   place-items: center;
@@ -201,7 +197,6 @@
 }
 
 .site-model-card h3 {
-  margin-top: 3px;
   font-size: 15px;
 }
 
@@ -210,19 +205,24 @@
   grid-template-columns: 38px minmax(0, 1fr) auto;
   align-items: center;
   gap: 12px;
-  min-height: 86px;
-  padding: 13px 17px;
+  padding: 11px 17px;
 }
 
 .site-model-row + .site-model-row {
   border-top: 1px solid var(--theme-line-soft);
 }
 
-.site-model-title-row {
+.site-model-title-row,
+.site-model-name {
   display: flex;
   align-items: center;
   min-width: 0;
   gap: 8px;
+}
+
+.site-model-title-row {
+  flex-wrap: wrap;
+  gap: 4px 14px;
 }
 
 .site-model-title-row strong,

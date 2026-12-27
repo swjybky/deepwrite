@@ -13,6 +13,7 @@ import { isDeepWriteSiteOfficialModel } from "@deepwrite/contracts/renderer";
 import { uiMessage } from "../ui-feedback";
 import AppIcon from "./AppIcon.vue";
 import ModelTestStatusNote from "./ModelTestStatusNote.vue";
+import ModelTokenPrices from "./ModelTokenPrices.vue";
 import SiteOfficialAgentProjectsDialog from "./SiteOfficialAgentProjectsDialog.vue";
 import SiteOfficialAgentTab from "./SiteOfficialAgentTab.vue";
 import SiteOfficialAgentTransferDialog from "./SiteOfficialAgentTransferDialog.vue";
@@ -32,6 +33,7 @@ import {
 import { formatUsdAmount } from "../utils/officialAgentMoney";
 
 const t = createScopedTranslator("components.siteOfficialModelsPanel");
+const modelT = createScopedTranslator("workspace.conversationModelOptions");
 
 const props = withDefaults(
   defineProps<{
@@ -211,10 +213,6 @@ function toggleModel(model: ModelConfig): void {
     modelId: model.id,
     enabled: model.enabled === false
   });
-}
-
-function formatPrice(value: number | undefined): string {
-  return value === undefined ? "--" : `¥${value}`;
 }
 
 function formatQuota(value: number | null | undefined): string {
@@ -408,13 +406,13 @@ function quotaSummary(): string {
 
       <section class="site-model-card" aria-labelledby="site-model-list-title">
         <header>
-          <div>
-            <span>{{ t("modelCatalog") }}</span>
-            <h3 id="site-model-list-title">
-              {{ t("modelsFromTheOfficialSite") }}
-            </h3>
-          </div>
+          <h3 id="site-model-list-title">
+            {{ t("modelsFromTheOfficialSite") }}
+          </h3>
           <span>
+            <template v-if="configuredModels.length"
+              >{{ modelT("priceUnit") }} ·
+            </template>
             {{
               configuredModels.length
                 ? t("valueModels", {
@@ -435,12 +433,18 @@ function quotaSummary(): string {
           }}</span>
           <div class="site-model-details">
             <div class="site-model-title-row">
-              <strong :title="model.label">{{ model.label }}</strong>
-              <span class="site-model-available">{{
-                model.executionMode === "official_agent"
-                  ? t("agentTab")
-                  : t("available")
-              }}</span>
+              <span class="site-model-name">
+                <strong :title="model.label">{{ model.label }}</strong>
+                <span class="site-model-available">{{
+                  model.executionMode === "official_agent"
+                    ? t("agentTab")
+                    : t("available")
+                }}</span>
+              </span>
+              <ModelTokenPrices
+                :prices="{ cny: model }"
+                :policy="agentSetup.state.value?.transferPolicy"
+              />
               <span
                 v-if="model.description?.trim()"
                 class="site-model-description"
@@ -455,28 +459,6 @@ function quotaSummary(): string {
                 model.executionMode === "official_agent"
                   ? ""
                   : ` · ${model.api}`
-              }}
-            </small>
-            <small
-              v-if="model.executionMode === 'official_agent'"
-              class="site-agent-rates"
-            >
-              {{
-                t("agentRates", {
-                  input: formatPrice(model.input),
-                  output: formatPrice(model.output),
-                  read: formatPrice(model.cache),
-                  write: formatPrice(model.cacheWrite)
-                })
-              }}
-            </small>
-            <small v-else>
-              {{
-                t("inputOutputCachePerMillionTokensMessage", {
-                  arg0: formatPrice(model.input) ?? "",
-                  arg1: formatPrice(model.output) ?? "",
-                  arg2: formatPrice(model.cache) ?? ""
-                })
               }}
             </small>
             <ModelTestStatusNote

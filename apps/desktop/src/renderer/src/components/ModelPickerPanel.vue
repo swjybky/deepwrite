@@ -20,6 +20,7 @@ import {
   OFFICIAL_AGENT_PICKER_CONTEXT
 } from "../composables/officialAgentPickerContext";
 import { isLocalSdk } from "../composables/useLocalAgentSetup";
+import { useOfficialAgentSetup } from "../composables/useOfficialAgentSetup";
 import { antigravityT } from "../composables/antigravityLabels";
 import { officialAgentT } from "../composables/officialAgentLabels";
 import { OFFICIAL_MODEL_REFRESH_CONTEXT_KEY } from "../composables/officialModelRefreshContext";
@@ -30,7 +31,8 @@ import { scrollSelectedIntoView } from "../utils/scrollSelectedIntoView";
 import AppIcon from "./AppIcon.vue";
 import ModelProviderIcon from "./ModelProviderIcon.vue";
 import { modelPickerT as t } from "./modelPickerLabels";
-import { createScopedTranslator } from "../i18n";
+import ModelTokenPrices from "./ModelTokenPrices.vue";
+import { createScopedTranslator, locale } from "../i18n";
 
 const modelT = createScopedTranslator("workspace.conversationModelOptions");
 
@@ -38,21 +40,11 @@ const CATEGORY_FAVORITES = "__favorites__";
 const CATEGORY_ALL = "__all__";
 const GROUP_OFFICIAL = "official";
 
-interface NormalizedModelOption {
-  value: string;
-  label: string;
-  provider?: string;
-  modelId?: string;
-  siteAgentPrice?: string;
-  disabled?: boolean;
-  group: { key: string; label: string };
-}
-
 interface ModelGroup {
   key: string;
   label: string;
   provider?: string;
-  options: NormalizedModelOption[];
+  options: ModelSelectOption[];
 }
 
 const props = withDefaults(
@@ -114,28 +106,12 @@ const searchQuery = ref("");
 const activeCategory = ref<string>(CATEGORY_ALL);
 const highlightedId = ref<string>("");
 
-const normalizedOptions = computed<NormalizedModelOption[]>(() =>
-  props.modelOptions.map((option) => {
-    const provider =
-      "provider" in option && typeof option.provider === "string"
-        ? option.provider
-        : undefined;
-    const modelId =
-      "modelId" in option && typeof option.modelId === "string"
-        ? option.modelId
-        : undefined;
-    return {
-      value: String(option.value),
-      label: option.label,
-      ...(provider ? { provider } : {}),
-      ...(modelId ? { modelId } : {}),
-      ...("siteAgentPrice" in option && option.siteAgentPrice
-        ? { siteAgentPrice: option.siteAgentPrice }
-        : {}),
-      ...(option.disabled ? { disabled: true } : {}),
-      group: option.group ?? { key: "default", label: t("model") }
-    };
-  })
+const normalizedOptions = computed<ModelSelectOption[]>(() =>
+  props.modelOptions.map((option) => ({
+    ...option,
+    value: String(option.value),
+    group: option.group ?? { key: "default", label: t("model") }
+  }))
 );
 
 const allGroups = computed<ModelGroup[]>(() => {
@@ -159,7 +135,7 @@ const allGroups = computed<ModelGroup[]>(() => {
 const trimmedQuery = computed(() => searchQuery.value.trim().toLowerCase());
 const isSearching = computed(() => trimmedQuery.value.length > 0);
 
-const visibleOptions = computed<NormalizedModelOption[]>(() => {
+const visibleOptions = computed<ModelSelectOption[]>(() => {
   if (isSearching.value) {
     const query = trimmedQuery.value;
     return normalizedOptions.value.filter((option) => {
@@ -220,6 +196,19 @@ const antigravityRefreshLabel = computed(() =>
   )
 );
 const officialAgentPicker = inject(OFFICIAL_AGENT_PICKER_CONTEXT, null);
+const priceUnitId = useId();
+const showsPrices = computed(() =>
+  visibleOptions.value.some((option) => option.prices)
+);
+// Older catalogs omit the rate. Non-workspace pickers have no active agent subscription.
+const { state: agentState } = useOfficialAgentSetup(
+  () =>
+    props.active &&
+    locale.value === "en-US" &&
+    normalizedOptions.value.some(
+      ({ prices }) => prices && "cny" in prices && !prices.cny.cnyPerUsdMicros
+    )
+);
 const openOfficialAgentSettings = inject(
   OFFICIAL_AGENT_OPEN_SETTINGS_KEY,
   null
@@ -541,7 +530,7 @@ function selectCategory(key: string): void {
   });
 }
 
-function selectModelOption(option: NormalizedModelOption): void {
+function selectModelOption(option: ModelSelectOption): void {
   if (option.disabled) return;
   highlightedId.value = option.value;
   emit("selectModel", option.value);
@@ -802,6 +791,13 @@ onBeforeUnmount(() => {
         >
           <AppIcon name="close" :size="12" />
         </button>
+        <span
+          v-if="showsPrices"
+          :id="priceUnitId"
+          class="model-picker-price-unit"
+          aria-hidden="true"
+          >{{ modelT("priceUnit") }}</span
+        >
       </label>
 
       <div
@@ -962,10 +958,11 @@ onBeforeUnmount(() => {
                 class="model-picker-option"
                 :class="{ 'is-selected': option.value === selectedModelId }"
                 :data-model-value="option.value"
+                :aria-describedby="option.prices ? priceUnitId : undefined"
                 :aria-selected="option.value === selectedModelId"
                 :disabled="option.disabled"
                 :title="
-                  option.siteAgentPrice && option.disabled
+                  option.siteAgent && option.disabled
                     ? modelT('workRequired')
                     : option.label
                 "
@@ -991,22 +988,29 @@ onBeforeUnmount(() => {
                   :size="14"
                 />
                 <span
-                  v-if="option.siteAgentPrice"
-                  class="model-picker-site-agent"
+                  v-if="option.prices || option.siteAgent"
+                  class="model-picker-priced-option"
                 >
-                  <span class="model-picker-site-agent-name">
+                  <span class="model-picker-priced-name">
                     <span class="model-picker-option-label">{{
                       option.label
                     }}</span>
-                    <span class="model-picker-native-label">{{
-                      modelT("siteAgent")
-                    }}</span>
+                    <span
+                      v-if="option.siteAgent"
+                      class="model-picker-native-label"
+                      >{{
+                        modelT(
+                          option.disabled ? "siteAgentWorkOnly" : "siteAgent"
+                        )
+                      }}</span
+                    >
                   </span>
-                  <small>{{
-                    option.disabled
-                      ? modelT("workRequired")
-                      : option.siteAgentPrice
-                  }}</small>
+                  <ModelTokenPrices
+                    v-if="option.prices"
+                    :prices="option.prices"
+                    :policy="agentState?.transferPolicy"
+                    compact
+                  />
                 </span>
                 <span v-else class="model-picker-option-label">{{
                   option.label

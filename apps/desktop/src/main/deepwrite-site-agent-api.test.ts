@@ -403,6 +403,34 @@ describe("deepwrite-site-agent-api", () => {
     expect(fetcher).toHaveBeenCalledTimes(3);
   });
 
+  it("does not invent model prices or a display rate when the overview omits them", async () => {
+    const { overview } = await fetchSiteAgentOverview("dw_sk_test", {
+      baseUrl: BASE_URL,
+      fetcher: async () =>
+        jsonResponse({
+          data: {
+            tenant_id: "key_test",
+            hosts: [
+              {
+                id: "host",
+                name: "host",
+                public_ws_url: "wss://example.test/ws",
+                models: [
+                  { id: "writer", pricing_usd_per_million: { output: "0" } }
+                ]
+              }
+            ]
+          }
+        })
+    });
+    expect(overview.transferPolicy.cnyPerUsdMicros).toBeUndefined();
+    expect(overview.transferPolicy.cnyPerUsd).toBe("");
+    expect(overview.hosts[0]?.models[0]?.pricingUsdPerMillion).toMatchObject({
+      input: "",
+      output: "0"
+    });
+  });
+
   it("normalizes host models when thoughtLevels is omitted by the server", async () => {
     const fetcher: SiteAgentFetcher = async () =>
       jsonResponse({

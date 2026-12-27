@@ -68,6 +68,7 @@ describe("public official-site catalog through Main, preload and storage", () =>
       expect(headers.has("x-goog-api-key")).toBe(false);
       return Response.json({
         object: "list",
+        cnyPerUsdMicros: 6_350_000,
         data: [
           {
             id: "writer",
@@ -116,6 +117,7 @@ describe("public official-site catalog through Main, preload and storage", () =>
     const native = settings.models.find((model) => model.modelId === "native")!;
     expect(writer).toMatchObject({
       executionMode: "official_agent",
+      cnyPerUsdMicros: 6_350_000,
       cacheWrite: 1.35,
       api: "openai-responses",
       description: "写作模型",
@@ -124,6 +126,7 @@ describe("public official-site catalog through Main, preload and storage", () =>
       cache: 0.25
     });
     expect(native).toMatchObject({
+      cnyPerUsdMicros: 6_350_000,
       api: "google-generative-ai",
       baseUrl: "https://gateway.example.test/v1beta"
     });

@@ -160,6 +160,7 @@ function createDeepWriteSiteOfficialModel(
       remote.provider ?? known?.provider ?? inferredProvider(remote.id, api),
     modelId: remote.id,
     executionMode: remote.executionMode,
+    cnyPerUsdMicros: remote.cnyPerUsdMicros,
     cacheWrite: remote.cacheWrite,
     requestModelId: remote.requestModelId,
     supportsDeveloperRole:

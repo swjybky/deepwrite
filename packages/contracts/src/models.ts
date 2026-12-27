@@ -205,6 +205,7 @@ export const RemoteModelListItemSchema = z.object({
   maxTokens: ModelMaxTokensSchema.optional(),
   status: z.union([z.literal(0), z.literal(1)]).optional(),
   discount: z.number().finite().positive().max(1).optional(),
+  cnyPerUsdMicros: z.number().int().positive().optional(),
   input: z.number().finite().nonnegative().optional(),
   output: z.number().finite().nonnegative().optional(),
   cache: z.number().finite().nonnegative().optional(),

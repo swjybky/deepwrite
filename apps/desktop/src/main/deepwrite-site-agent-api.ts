@@ -219,8 +219,8 @@ function mapHostModel(raw: unknown) {
     ...(pricing
       ? {
           pricingUsdPerMillion: {
-            input: typeof pricing.input === "string" ? pricing.input : "0",
-            output: typeof pricing.output === "string" ? pricing.output : "0",
+            input: typeof pricing.input === "string" ? pricing.input : "",
+            output: typeof pricing.output === "string" ? pricing.output : "",
             cacheRead:
               typeof pricing.cache_read === "string" ? pricing.cache_read : "0",
             cacheWrite:
@@ -419,11 +419,13 @@ export async function fetchSiteAgentOverview(
     transferPolicy: {
       enabled: policy.enabled === true,
       cnyPerUsd:
-        typeof policy.cny_per_usd === "string" ? policy.cny_per_usd : "7.2",
+        typeof policy.cny_per_usd === "string" ? policy.cny_per_usd : "",
       cnyPerUsdMicros:
-        typeof policy.cny_per_usd_micros === "number"
+        typeof policy.cny_per_usd_micros === "number" &&
+        Number.isSafeInteger(policy.cny_per_usd_micros) &&
+        policy.cny_per_usd_micros > 0
           ? policy.cny_per_usd_micros
-          : 7_200_000,
+          : undefined,
       minTransferCny:
         typeof policy.min_transfer_cny === "string"
           ? policy.min_transfer_cny
