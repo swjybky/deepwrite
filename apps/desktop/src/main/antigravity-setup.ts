@@ -193,7 +193,24 @@ export class AntigravitySetup {
       this.executable = undefined;
       this.fetchingUsage = undefined;
       void this.shutdown();
+      void this.releaseProcesses();
       this.publish();
+    }
+  }
+
+  /**
+   * Idle processes keep the account and program they started with, and on
+   * Windows a running program cannot be replaced.
+   */
+  private async releaseProcesses() {
+    try {
+      await this.options.request(
+        "agent",
+        antigravityInternalCommand("agent.antigravity_release", {}),
+        10_000
+      );
+    } catch (error) {
+      console.warn("Could not release idle Antigravity processes", error);
     }
   }
 
@@ -803,6 +820,7 @@ export class AntigravitySetup {
     if (this.usesLocalExecutable) return this.snapshot();
     this.installing = true;
     try {
+      await this.releaseProcesses();
       if ((await this.installer.install()) && this.enabled)
         await this.detectExecutable();
     } finally {
@@ -817,6 +835,7 @@ export class AntigravitySetup {
     if (!executable) throw new AntigravitySetupError("executable_unavailable");
     this.installing = true;
     try {
+      await this.releaseProcesses();
       const { cwd, tmp } = await prepareLocalAgentDirectories(
         this.options.request
       );
@@ -885,6 +904,7 @@ export class AntigravitySetup {
     this.changing = true;
     this.publish();
     try {
+      await this.releaseProcesses();
       await action();
     } finally {
       this.changing = false;
@@ -945,7 +965,10 @@ export class AntigravitySetup {
       throw new AntigravitySetupError("isolation_unsupported");
     this.invalidatePrefetch();
     return this.login.start({
-      prepare: () => this.launch(executable.path, paths),
+      prepare: async () => {
+        await this.releaseProcesses();
+        return this.launch(executable.path, paths);
+      },
       verify: () => this.verify(executable.path, paths),
       ...(paths
         ? {
@@ -1019,6 +1042,9 @@ export class AntigravitySetup {
   }
 
   runStateChanged() {
+    // Turned off during a run, whose process has only now become idle.
+    if (!this.enabled && this.publishedRunActive && !this.runActive)
+      void this.releaseProcesses();
     if (this.runActive !== this.publishedRunActive) this.publish();
   }
 

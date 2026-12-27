@@ -126,6 +126,11 @@ export class AcpConnection {
   private failure: Error = new Error("Antigravity connection closed.");
   onUpdate?: (params: Record<string, unknown>) => void;
   onPermission?: (params: Record<string, unknown>) => Promise<unknown>;
+  onClose?: () => void;
+
+  get isClosed(): boolean {
+    return this.closed;
+  }
 
   get pid(): number | undefined {
     return this.child.pid;
@@ -319,6 +324,7 @@ export class AcpConnection {
         this.child.stderr.destroy();
         connections.delete(this);
       });
+    this.onClose?.();
     return this.stopping;
   }
 

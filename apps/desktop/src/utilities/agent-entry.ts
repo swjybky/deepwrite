@@ -40,10 +40,13 @@ import { createDecompositionServices } from "./agent-decomposition-services";
 import { RankRadarStore } from "../extras/rank-radar/store";
 import { bootUtility } from "./runtime";
 import {
-  closeAntigravityConnections,
   readAntigravityCatalog,
   verifyAntigravityAccount
 } from "./antigravity-acp";
+import {
+  closeAntigravity,
+  closeIdleAntigravityHosts
+} from "./antigravity-host";
 import { inspectLocalAgent, runLocalAgent } from "./local-agent-run";
 import { runAntigravity } from "./antigravity-run";
 import {
@@ -145,7 +148,7 @@ function createOfficialAgentProxyResolver(
 }
 
 const externalAgentAdapters = {
-  antigravity: { run: runAntigravity, close: closeAntigravityConnections },
+  antigravity: { run: runAntigravity, close: closeAntigravity },
   "official-agent": {
     run: runOfficialAgent,
     close: closeOfficialAgentConnections
@@ -187,7 +190,17 @@ bootUtility("agent", {
         payload: await readAntigravityCatalog(command.payload)
       };
     }
+    if (command.type === "agent.antigravity_release") {
+      await closeIdleAntigravityHosts();
+      return {
+        status: "accepted",
+        requestId: command.id,
+        payload: { ok: true }
+      };
+    }
     if (command.type === "agent.antigravity_verify_account") {
+      // The author may have signed in again outside DeepWrite.
+      await closeIdleAntigravityHosts();
       return {
         status: "accepted",
         requestId: command.id,

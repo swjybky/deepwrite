@@ -31,6 +31,7 @@ import {
   type AcpConnection
 } from "./antigravity-acp";
 import { openAntigravityMcp } from "./antigravity-mcp";
+import { closeIdleAntigravityHosts } from "./antigravity-host";
 import { formatAntigravityHookCommand } from "./antigravity-read-file";
 import { runAntigravity } from "./antigravity-run";
 
@@ -108,6 +109,7 @@ beforeEach(async () => {
   root = await mkdtemp(join(await realpath(tmpdir()), "dw-ag-long-run-"));
 });
 afterEach(async () => {
+  await closeIdleAntigravityHosts();
   vi.restoreAllMocks();
   await rm(root, { recursive: true, force: true });
 });
@@ -459,6 +461,7 @@ it("reuses a static tool configuration and gives each writing process its own co
       ]
     }
   });
+  await closeIdleAntigravityHosts();
   await utimes(file, 1, 1);
   await utimes(hooksFile, 1, 1);
   await run({ sessionId: "b" });
@@ -506,6 +509,7 @@ it.each([true, false])(
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     try {
       const terminal = (await run()).at(-1);
+      await closeIdleAntigravityHosts();
       expect(terminal).toMatchObject(
         success
           ? { type: "agent.completed" }
@@ -535,6 +539,7 @@ it("resumes an ACP session only for the matching work and DeepWrite session", as
   ).toBe(false);
   expect(acpRequests).toHaveBeenCalledWith("session/new", expect.anything());
 
+  await closeIdleAntigravityHosts();
   acpRequests.mockClear();
   expect((await run()).at(-1)?.type).toBe("agent.completed");
   expect(acpRequests).toHaveBeenCalledWith(
@@ -550,6 +555,75 @@ it("resumes an ACP session only for the matching work and DeepWrite session", as
     acpRequests.mock.calls.some(([method]) => method === "session/resume")
   ).toBe(false);
 });
+
+const requested = (method: string) =>
+  acpRequests.mock.calls.filter(([name]) => name === method).length;
+
+it("asks a follow-up in the process that answered the last question", async () => {
+  const { run } = fixture();
+  await run();
+  await run();
+  expect(acpLaunch).toHaveBeenCalledOnce();
+  expect(acpInitialize).toHaveBeenCalledOnce();
+  expect(requested("session/new")).toBe(1);
+  expect(requested("session/resume")).toBe(0);
+  expect(answerPrompt).toHaveBeenCalledTimes(2);
+
+  // A rewritten history needs a new native session, not a new process.
+  await run({ conversationHistoryMode: "replace" });
+  await run({ sessionId: "another_deepwrite_session" });
+  expect(requested("session/new")).toBe(3);
+  expect(acpLaunch).toHaveBeenCalledOnce();
+});
+
+it("runs a follow-up's tools against that follow-up", async () => {
+  const { run } = fixture();
+  await run();
+  const [{ call }] = vi.mocked(openAntigravityMcp).mock.calls[0]!;
+  const args = { id: "chapter_one", document: "body" };
+  await expect(call("read", args, {})).resolves.toMatchObject({
+    isError: true
+  });
+  let response: unknown;
+  answerPrompt.mockImplementationOnce(async (connection) => {
+    await permit(connection, "mcp_deepwrite_read", "other", "read-2", args);
+    response = await call("read", args, {});
+    return { stopReason: "end_turn" };
+  });
+  await run();
+  expect(response).toMatchObject({ content: [{ type: "text" }] });
+  expect(response).not.toHaveProperty("isError");
+});
+
+it("moves to a new process when an idle one stopped working", async () => {
+  const { run } = fixture();
+  await run();
+  acpRequests.mockImplementationOnce(() => {
+    throw new AcpTimeoutError("session/set_mode");
+  });
+  expect((await run()).at(-1)?.type).toBe("agent.completed");
+  expect(acpLaunch).toHaveBeenCalledTimes(2);
+  expect(answerPrompt).toHaveBeenCalledTimes(2);
+});
+
+it.each(["cancelled", "failed", "offline"])(
+  "starts over after a turn that was %s",
+  async (end) => {
+    const { run } = fixture();
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const controller = new AbortController();
+    answerPrompt.mockImplementationOnce(async () => {
+      if (end === "cancelled") controller.abort();
+      if (end === "failed") throw new Error("Synthetic prompt failure");
+      if (end === "offline") acpNetworkFailure.current = true;
+      return { stopReason: end === "cancelled" ? "cancelled" : "end_turn" };
+    });
+    await run({ signal: controller.signal });
+    acpNetworkFailure.current = false;
+    await run();
+    expect(acpLaunch).toHaveBeenCalledTimes(2);
+  }
+);
 
 it("cancels the native turn when DeepWrite stops reading its events", async () => {
   const f = fixture();

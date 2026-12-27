@@ -18,16 +18,20 @@ import {
 import { nowIso } from "@deepwrite/shared";
 import { writeJsonAtomic } from "@deepwrite/shared/node";
 import {
-  AcpConnection,
   AcpRequestError,
   AcpTimeoutError,
   ACP_SESSION_TIMEOUT,
   antigravityConfigOptions
 } from "./antigravity-acp";
-import { prepareAntigravityToolDirectory } from "./antigravity-tool-config";
 import { createAntigravityEvents } from "./antigravity-events";
+import {
+  acquireAntigravityHost,
+  releaseAntigravityHost,
+  type AntigravityHost,
+  type AntigravityTurn
+} from "./antigravity-host";
 import { createAntigravitySubagentObserver } from "./antigravity-subagent-observer";
-import { mcpText, openAntigravityMcp } from "./antigravity-mcp";
+import { mcpText } from "./antigravity-mcp";
 import {
   normalizedArguments,
   permitKey,
@@ -100,8 +104,7 @@ async function executeAntigravity(
     : lifecycle.signal;
   const abortResult = () =>
     mcpText(english ? "Run cancelled." : "已取消本轮运行。", true);
-  let acp: AcpConnection | undefined;
-  let mcp: Awaited<ReturnType<typeof openAntigravityMcp>> | undefined;
+  let host: AntigravityHost | undefined;
   let subagentObserver:
     ReturnType<typeof createAntigravitySubagentObserver> | undefined;
   let sessionId: string | undefined;
@@ -115,18 +118,18 @@ async function executeAntigravity(
     { result: Record<string, unknown> } | { message: string; code: string };
   const cancel = () => {
     if (!sessionId || !prompting) {
-      acp?.close();
+      void host?.close();
       return;
     }
-    acp?.notify("session/cancel", { sessionId });
-    cancelTimer = setTimeout(() => acp?.close(), 10_000);
+    host?.acp.notify("session/cancel", { sessionId });
+    cancelTimer = setTimeout(() => void host?.close(), 10_000);
   };
   const interruptApproval = () => {
     if (approvalInterrupted) return;
     approvalInterrupted = true;
     cancel();
     lifecycle.abort();
-    void acp?.close();
+    void host?.close();
   };
   input.signal?.addEventListener("abort", cancel, { once: true });
   try {
@@ -170,10 +173,7 @@ async function executeAntigravity(
       { toolCallId: string; consumed: boolean }
     >();
     let toolQueue = Promise.resolve();
-    mcp = await openAntigravityMcp({
-      tmp: launch.tmp,
-      tools: tools.tools,
-      signal,
+    const turn: AntigravityTurn = {
       call: (name, rawArgs) => {
         if (signal.aborted) return Promise.resolve(abortResult());
         const key = permitKey(name, rawArgs);
@@ -258,78 +258,67 @@ async function executeAntigravity(
             }
           );
         });
-      }
-    });
-    signal.throwIfAborted();
-    const toolDirectory = await prepareAntigravityToolDirectory(launch);
-    signal.throwIfAborted();
-    const bridgeEnv = {
-      DEEPWRITE_AG_MCP_SOCKET: mcp.endpoint,
-      DEEPWRITE_AG_MCP_TOKEN_FILE: mcp.tokenFile
-    };
-    acp = new AcpConnection(launch, { toolDirectory, env: bridgeEnv });
-    acp.onUpdate = (params) => {
-      if (prompting && params.sessionId === sessionId && !signal.aborted) {
-        events.update(params.update);
-        const update = record(params.update);
-        if (
-          (update.sessionUpdate === "tool_call" ||
-            update.sessionUpdate === "tool_call_update") &&
-          (update.name === "invoke_subagent" || update.name === "send_message")
-        ) {
-          void subagentObserver?.pollNow();
+      },
+      onUpdate: (params) => {
+        if (prompting && params.sessionId === sessionId && !signal.aborted) {
+          events.update(params.update);
+          const update = record(params.update);
+          if (
+            (update.sessionUpdate === "tool_call" ||
+              update.sessionUpdate === "tool_call_update") &&
+            (update.name === "invoke_subagent" ||
+              update.name === "send_message")
+          ) {
+            void subagentObserver?.pollNow();
+          }
         }
-      }
-    };
-    acp.onPermission = async (params) => {
-      const tool = record(params.toolCall);
-      const toolCallId = tool.toolCallId;
-      const deny = permissionOutcome(params.options, false);
-      if (
-        signal.aborted ||
-        !prompting ||
-        params.sessionId !== sessionId ||
-        typeof toolCallId !== "string" ||
-        permissionIds.has(toolCallId)
-      )
-        return deny;
-      permissionIds.add(toolCallId);
-      if (toolCallId.includes(":")) {
-        await subagentObserver?.pollNow();
-      }
-      const reason = await antigravityPermissionReason(
-        launch.cwd,
-        tool,
-        activeTools
-      );
-      if (signal.aborted || !prompting) return deny;
-      if (reason) {
-        events.denied(tool, reason, english);
-        return deny;
-      }
-      const allow = permissionOutcome(params.options, true);
-      if (allow.outcome.outcome !== "selected") return deny;
-      const call = deepwriteMcpCall(tool);
-      if (call) {
-        const key = permitKey(call.name, call.args);
-        if (permits.has(key)) {
-          events.denied(
-            tool,
-            english
-              ? "Identical DeepWrite call already pending"
-              : "相同的 DeepWrite 调用仍在处理",
-            english
-          );
+      },
+      onPermission: async (params) => {
+        const tool = record(params.toolCall);
+        const toolCallId = tool.toolCallId;
+        const deny = permissionOutcome(params.options, false);
+        if (
+          signal.aborted ||
+          !prompting ||
+          params.sessionId !== sessionId ||
+          typeof toolCallId !== "string" ||
+          permissionIds.has(toolCallId)
+        )
+          return deny;
+        permissionIds.add(toolCallId);
+        if (toolCallId.includes(":")) {
+          await subagentObserver?.pollNow();
+        }
+        const reason = await antigravityPermissionReason(
+          launch.cwd,
+          tool,
+          activeTools
+        );
+        if (signal.aborted || !prompting) return deny;
+        if (reason) {
+          events.denied(tool, reason, english);
           return deny;
         }
-        permits.set(key, { toolCallId, consumed: false });
+        const allow = permissionOutcome(params.options, true);
+        if (allow.outcome.outcome !== "selected") return deny;
+        const call = deepwriteMcpCall(tool);
+        if (call) {
+          const key = permitKey(call.name, call.args);
+          if (permits.has(key)) {
+            events.denied(
+              tool,
+              english
+                ? "Identical DeepWrite call already pending"
+                : "相同的 DeepWrite 调用仍在处理",
+              english
+            );
+            return deny;
+          }
+          permits.set(key, { toolCallId, consumed: false });
+        }
+        return allow;
       }
-      return allow;
     };
-    stage = "initialize";
-    const initialize = await acp.initialize(signal);
-    if (initialize.protocolVersion !== 1)
-      throw new Error("Antigravity ACP protocol is not supported.");
     const params = {
       cwd: launch.cwd,
       mcpServers: [
@@ -345,91 +334,132 @@ async function executeAntigravity(
     const saved = record(
       (await readSessions(launch.sessionsFile))[input.sessionId]
     );
-    const priorId =
-      saved.workId === launch.workId && typeof saved.acpSessionId === "string"
+    const resumeId =
+      input.conversationHistoryMode !== "replace" &&
+      saved.workId === launch.workId &&
+      typeof saved.acpSessionId === "string"
         ? saved.acpSessionId
         : undefined;
-    if (priorId && input.conversationHistoryMode !== "replace") {
-      try {
-        stage = "session_resume";
-        const establish = await acp.request(
-          "session/resume",
-          { ...params, sessionId: priorId },
-          { signal, timeout: ACP_SESSION_TIMEOUT }
-        );
-        sessionId =
-          typeof establish.sessionId === "string"
-            ? establish.sessionId
-            : priorId;
-      } catch (error) {
-        if (
-          acp.networkFailure ||
-          !(error instanceof AcpRequestError) ||
-          error.reason !== "acp_error" ||
-          signal.aborted
-        )
-          throw error;
-        resumeFallbackNotice = english
-          ? "Could not resume Antigravity. Starting a new session with recent DeepWrite history."
-          : "无法恢复 Antigravity 会话，已用最近的对话记录重新开始。";
+    let restored = false;
+    const openSession = async (opened: AntigravityHost) => {
+      const { acp } = opened;
+      if (!opened.reused) {
+        stage = "initialize";
+        const initialize = await acp.initialize(signal);
+        if (initialize.protocolVersion !== 1)
+          throw new Error("Antigravity ACP protocol is not supported.");
       }
-    }
-    const restored = Boolean(sessionId);
-    if (!sessionId) {
-      stage = "session_new";
-      const establish = await acp.request("session/new", params, {
-        signal,
-        timeout: ACP_SESSION_TIMEOUT
-      });
-      if (typeof establish.sessionId !== "string" || !establish.sessionId)
-        throw new Error("Antigravity returned no session ID.");
-      sessionId = establish.sessionId;
-    }
-    stage = "session_configure";
-    await acp.request(
-      "session/set_mode",
-      { sessionId, modeId: "default" },
-      { signal }
-    );
-    const configured = await acp
-      .request(
-        "session/set_config_option",
-        { sessionId, configId: "model", value: selection.model },
-        { signal }
-      )
-      .catch((error: unknown) => {
-        if (
-          !acp?.networkFailure &&
-          error instanceof AcpRequestError &&
-          error.reason === "acp_error"
-        )
-          throw new AntigravityModelMissingError();
-        throw error;
-      });
-    if (
-      antigravityConfigOptions(configured, "model").current !== selection.model
-    ) {
-      if (acp.networkFailure)
-        throw new AcpRequestError({ code: -32603, message: "network failure" });
-      throw new AntigravityModelMissingError();
-    }
-    const thoughtLevel =
-      selection.thoughtLevel ??
-      antigravityConfigOptions(configured, "thought_level").current;
-    if (thoughtLevel) {
-      const result = await acp.request(
-        "session/set_config_option",
-        { sessionId, configId: "thought_level", value: thoughtLevel },
+      sessionId = resumeId === opened.sessionId ? resumeId : undefined;
+      resumeFallbackNotice = undefined;
+      if (resumeId && resumeId !== opened.sessionId) {
+        try {
+          stage = "session_resume";
+          const establish = await acp.request(
+            "session/resume",
+            { ...params, sessionId: resumeId },
+            { signal, timeout: ACP_SESSION_TIMEOUT }
+          );
+          sessionId =
+            typeof establish.sessionId === "string"
+              ? establish.sessionId
+              : resumeId;
+        } catch (error) {
+          if (
+            acp.networkFailure ||
+            !(error instanceof AcpRequestError) ||
+            error.reason !== "acp_error" ||
+            signal.aborted
+          )
+            throw error;
+          resumeFallbackNotice = english
+            ? "Could not resume Antigravity. Starting a new session with recent DeepWrite history."
+            : "无法恢复 Antigravity 会话，已用最近的对话记录重新开始。";
+        }
+      }
+      restored = Boolean(sessionId);
+      if (!sessionId) {
+        stage = "session_new";
+        const establish = await acp.request("session/new", params, {
+          signal,
+          timeout: ACP_SESSION_TIMEOUT
+        });
+        if (typeof establish.sessionId !== "string" || !establish.sessionId)
+          throw new Error("Antigravity returned no session ID.");
+        sessionId = establish.sessionId;
+      }
+      opened.sessionId = sessionId;
+      stage = "session_configure";
+      await acp.request(
+        "session/set_mode",
+        { sessionId, modeId: "default" },
         { signal }
       );
+      const configured = await acp
+        .request(
+          "session/set_config_option",
+          { sessionId, configId: "model", value: selection.model },
+          { signal }
+        )
+        .catch((error: unknown) => {
+          if (
+            !acp.networkFailure &&
+            error instanceof AcpRequestError &&
+            error.reason === "acp_error"
+          )
+            throw new AntigravityModelMissingError();
+          throw error;
+        });
       if (
-        antigravityConfigOptions(result, "thought_level").current !==
-        thoughtLevel
-      )
-        throw new Error(
-          "Antigravity did not select the requested reasoning level."
+        antigravityConfigOptions(configured, "model").current !==
+        selection.model
+      ) {
+        if (acp.networkFailure)
+          throw new AcpRequestError({
+            code: -32603,
+            message: "network failure"
+          });
+        throw new AntigravityModelMissingError();
+      }
+      const thoughtLevel =
+        selection.thoughtLevel ??
+        antigravityConfigOptions(configured, "thought_level").current;
+      if (thoughtLevel) {
+        const result = await acp.request(
+          "session/set_config_option",
+          { sessionId, configId: "thought_level", value: thoughtLevel },
+          { signal }
         );
+        if (
+          antigravityConfigOptions(result, "thought_level").current !==
+          thoughtLevel
+        )
+          throw new Error(
+            "Antigravity did not select the requested reasoning level."
+          );
+      }
+    };
+    const connectingAt = performance.now();
+    for (;;) {
+      signal.throwIfAborted();
+      host = await acquireAntigravityHost(launch, tools.tools);
+      host.turn = turn;
+      const { reused } = host;
+      try {
+        signal.throwIfAborted();
+        await openSession(host);
+        break;
+      } catch (error) {
+        // An idle process can lose its connection, for example during sleep.
+        // Nothing was sent yet, so a new process can take over.
+        if (!reused || signal.aborted) throw error;
+        await releaseAntigravityHost(host, false);
+      }
     }
+    if (!sessionId) throw new Error("Antigravity returned no session ID.");
+    console.info("Antigravity session ready", {
+      reused: host.reused,
+      milliseconds: Math.round(performance.now() - connectingAt)
+    });
     await saveSession(launch.sessionsFile, input.sessionId, {
       workId: launch.workId,
       acpSessionId: sessionId,
@@ -482,7 +512,7 @@ async function executeAntigravity(
     stage = "session_prompt";
     subagentObserver.start();
     stop = {
-      result: await acp.request(
+      result: await host.acp.request(
         "session/prompt",
         { sessionId, prompt },
         { timeout: 60 * 60_000 }
@@ -498,7 +528,7 @@ async function executeAntigravity(
           : error instanceof AcpRequestError
             ? { reason: error.reason }
             : {}),
-        networkFailure: Boolean(acp?.networkFailure),
+        networkFailure: Boolean(host?.acp.networkFailure),
         message: error instanceof Error ? error.message : String(error)
       });
     }
@@ -534,7 +564,7 @@ async function executeAntigravity(
             : "Antigravity 响应超时，请检查网络或 Antigravity 系统代理后重试。"
       };
     } else if (
-      acp?.networkFailure ||
+      host?.acp.networkFailure ||
       (error instanceof AcpRequestError && error.reason === "network")
     ) {
       stop = {
@@ -563,13 +593,15 @@ async function executeAntigravity(
     input.signal?.removeEventListener("abort", cancel);
     clearTimeout(cancelTimer);
     await subagentObserver?.stopAndFlush();
+    // Only a turn that ended cleanly leaves a process worth keeping.
+    const keep =
+      !signal.aborted &&
+      "result" in stop! &&
+      stop.result.stopReason === "end_turn" &&
+      !host?.acp.networkFailure &&
+      !subagentObserver?.hasActiveSubagents();
     lifecycle.abort();
-    try {
-      await mcp?.close();
-    } catch (error) {
-      console.warn("Antigravity MCP cleanup failed", error);
-    }
-    await acp?.close();
+    if (host) await releaseAntigravityHost(host, keep);
   }
   if (input.signal?.aborted)
     events.finish({

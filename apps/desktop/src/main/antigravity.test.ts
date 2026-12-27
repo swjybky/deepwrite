@@ -99,7 +99,9 @@ function setupFixture(
           ? mapping
           : command.type === "agent.antigravity_verify_account"
             ? await verify()
-            : await catalog()
+            : command.type === "agent.antigravity_release"
+              ? { ok: true }
+              : await catalog()
     })
   );
   const fetch = vi.fn(async () => {
@@ -2403,6 +2405,29 @@ it("silently prefetches an uncached isolated account on switch without blocking 
   resolveBeta2({ state: "failed", reason: "network" });
   await Promise.resolve();
   expect((await setup.setupState()).catalog.lastRefreshError).toBeUndefined();
+});
+
+it("releases idle processes before an account or program change", async () => {
+  const { setup, request, verify } = setupFixture({ exec: vi.fn() });
+  const released = () =>
+    request.mock.calls.filter(
+      ([, command]) => command.type === "agent.antigravity_release"
+    ).length;
+  setup.setEnabled(true);
+  await setup.detect();
+  expect(released()).toBe(0);
+
+  verify.mockImplementationOnce(async () => {
+    expect(released()).toBe(1);
+    return { state: "verified", email: "alpha@example.com" };
+  });
+  await setup.importAccount("1//alpha-token");
+  await setup.switchAccount("system");
+  expect(released()).toBe(2);
+  await setup.updateLocal();
+  expect(released()).toBe(3);
+  setup.setEnabled(false);
+  expect(released()).toBe(4);
 });
 
 it("clears model_missing notice automatically when a subsequent Antigravity run succeeds", async () => {

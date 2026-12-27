@@ -621,6 +621,10 @@ export const AntigravityCommandSchemas = [
     payload: AntigravityLaunchSchema
   }),
   EnvelopeBaseSchema.extend({
+    type: z.literal("agent.antigravity_release"),
+    payload: EmptyPayload
+  }),
+  EnvelopeBaseSchema.extend({
     type: z.literal("agent.antigravity_verify_account"),
     payload: AntigravityLaunchSchema
   })

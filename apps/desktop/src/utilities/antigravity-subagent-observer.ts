@@ -619,6 +619,9 @@ export function createAntigravitySubagentObserver(
       }, pollIntervalMs);
       timer.unref?.();
     },
+    hasActiveSubagents(): boolean {
+      return [...children.values()].some(({ active }) => active);
+    },
     pollNow(): Promise<void> {
       if (stopped) return Promise.resolve();
       return triggerPoll(false);
