@@ -173,6 +173,11 @@ export function useAntigravityWriteback(
       const blocked = new Map(
         results.map((result) => [result.path, result.status])
       );
+      const saved = new Set(
+        changes.value
+          .filter(({ path }) => blocked.get(path) === "applied")
+          .map(({ libraryId, entryId }) => `${libraryId}/${entryId}`)
+      );
       changes.value = changes.value.flatMap((change) => {
         const status = blocked.get(change.path);
         if (
@@ -183,7 +188,12 @@ export function useAntigravityWriteback(
           sourcesByPath.delete(change.path);
           return [];
         }
-        if (status === "conflict") return [{ ...change, conflict: true }];
+        // Another agent's copy of an entry that was just saved is now behind it.
+        if (
+          status === "conflict" ||
+          saved.has(`${change.libraryId}/${change.entryId}`)
+        )
+          return [{ ...change, conflict: true }];
         if (status === "read_only") return [{ ...change, readOnly: true }];
         return [change];
       });

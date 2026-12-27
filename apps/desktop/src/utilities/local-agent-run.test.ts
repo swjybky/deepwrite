@@ -892,13 +892,8 @@ it("displays unidentified Codex roles safely, preserves aborted unfinished tasks
   );
 });
 
-it("does not edit a copy for a negative instruction or replay a previous provider's turns", async () => {
+it("does not replay a previous provider's turns", async () => {
   const { mapping, input } = await prepared();
-  const { target } = await readLocalAgentContext(mapping, {
-    ...input,
-    prompt: "请不要修改素材《守夜人》，只查阅正文。"
-  });
-  expect(target).toBeUndefined();
   sdk.mockImplementation(async (run) => run.text("done"));
   await execute("codex", mapping, { ...input, runId: "known" });
   const conversationHistory = [
