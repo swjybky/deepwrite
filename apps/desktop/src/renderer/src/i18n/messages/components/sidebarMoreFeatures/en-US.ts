@@ -2,8 +2,7 @@ export default {
   dwPresetWorkbench: "DW presets",
   writePersonasPartsAndModesForDwPresets: "Write personas, parts and modes",
   marketplace: "Marketplace",
-  discoverPlazaResources:
-    "Discover and publish skills, teams, presets, and experience",
+  discoverPlazaResources: "Skills, teams, presets, experience, and samples",
   chat: "Chat",
   openStandaloneChatAssistant: "Open standalone chat assistant",
   revisionAnalysis: "Revision analysis",

@@ -1,17 +1,18 @@
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
 import type {
   AgentTeamCatalogSnapshot,
   CatalogSnapshot,
   MarketplaceSession
 } from "@deepwrite/contracts";
-import { createScopedTranslator } from "../i18n";
+import { deepwriteApi } from "../api/deepwrite";
+import PlazaAccountMenu from "../extras/plaza/shell/PlazaAccountMenu.vue";
+import PlazaZone from "../extras/plaza/shell/PlazaZone.vue";
+import PublishZone from "../extras/plaza/shell/PublishZone.vue";
+import { PLAZA_KINDS } from "../extras/plaza/shell/plazaKinds";
+import { shellT as t } from "../extras/plaza/shell/shellLabels";
+import { usePlazaAccount } from "../extras/plaza/shell/usePlazaAccount";
 import { useDwPresetEnabled } from "./useDwPresetEnabled";
-import {
-  SkillMarketplacePage,
-  AgentTeamMarketplacePage,
-  PlazaPage
-} from "./lazyAppComponents";
 
 const props = defineProps<{
   initialTab: "skills" | "teams";
@@ -24,134 +25,169 @@ const emit = defineEmits<{
   sessionChange: [session: MarketplaceSession];
   catalogChange: [catalog: AgentTeamCatalogSnapshot];
 }>();
-const t = createScopedTranslator("components.workspaceFeatureModules");
-type Tab = "skills" | "teams" | "presets" | "experiences";
+
+const ZONES = ["plaza", "publish"] as const;
+type Zone = (typeof ZONES)[number];
+
+const available = Boolean(deepwriteApi()?.plaza);
+const account = usePlazaAccount({
+  api: () => deepwriteApi(),
+  initialSession: props.initialSession,
+  onSessionChange: (session) => emit("sessionChange", session)
+});
+watch(() => props.initialSession, account.follow);
+onMounted(account.restore);
+
 const dwPresetEnabled = useDwPresetEnabled();
-const tabs = computed<Tab[]>(() => [
-  "skills",
-  "teams",
-  ...(dwPresetEnabled.value ? (["presets"] as const) : []),
-  "experiences"
-]);
-const tab = ref<Tab>(props.initialTab);
-const session = ref(props.initialSession);
-watch(
-  () => props.initialTab,
-  (next) => {
-    tab.value = next;
-  }
+const kinds = computed(() =>
+  PLAZA_KINDS.filter((kind) => kind !== "presets" || dwPresetEnabled.value)
 );
-watch(
-  () => props.initialSession,
-  (next) => {
-    session.value = next;
+
+const zone = ref<Zone>("plaza");
+/** Kept mounted once opened, so a draft survives a look at the plaza. */
+const publishOpened = ref(false);
+function openZone(next: Zone): void {
+  if (next === "plaza") {
+    zone.value = next;
+    return;
   }
-);
-function updateSession(next: MarketplaceSession) {
-  session.value = next;
-  emit("sessionChange", next);
+  account.requireLogin(() => {
+    publishOpened.value = true;
+    zone.value = next;
+  });
 }
-function moveTab(event: KeyboardEvent) {
-  if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+function moveZone(event: KeyboardEvent): void {
+  const next = (
+    {
+      ArrowLeft: "plaza",
+      Home: "plaza",
+      ArrowRight: "publish",
+      End: "publish"
+    } as Partial<Record<string, Zone>>
+  )[event.key];
+  if (!next) return;
   event.preventDefault();
-  const index = tabs.value.indexOf(tab.value);
-  const step = event.key === "ArrowLeft" ? -1 : 1;
-  const next =
-    event.key === "Home"
-      ? 0
-      : event.key === "End"
-        ? tabs.value.length - 1
-        : (index + step + tabs.value.length) % tabs.value.length;
-  tab.value = tabs.value[next]!;
-  document.getElementById(`marketplace-tab-${tab.value}`)?.focus();
+  openZone(next);
+  document.getElementById(`marketplace-tab-${zone.value}`)?.focus();
+}
+async function signOut(): Promise<void> {
+  if (!(await account.logout())) return;
+  zone.value = "plaza";
+  publishOpened.value = false;
 }
 </script>
 
 <template>
   <section class="combined-marketplace">
-    <nav
-      class="combined-marketplace-tabs"
-      role="tablist"
-      :aria-label="t('marketplace')"
-      @keydown="moveTab"
-    >
-      <button
-        v-for="item in tabs"
-        :id="`marketplace-tab-${item}`"
-        :key="item"
-        type="button"
-        role="tab"
-        :aria-selected="tab === item"
-        aria-controls="marketplace-panel"
-        :tabindex="tab === item ? 0 : -1"
-        @click="tab = item"
+    <header class="zone-bar">
+      <div role="tablist" :aria-label="t('zones')" @keydown="moveZone">
+        <button
+          v-for="item in ZONES"
+          :id="`marketplace-tab-${item}`"
+          :key="item"
+          type="button"
+          role="tab"
+          :aria-selected="zone === item"
+          :aria-controls="`marketplace-panel-${item}`"
+          :tabindex="zone === item ? 0 : -1"
+          @click="openZone(item)"
+        >
+          {{ t(item) }}
+        </button>
+      </div>
+      <PlazaAccountMenu
+        v-if="available"
+        :account="account"
+        @sign-out="signOut"
+      />
+    </header>
+    <p v-if="account.session?.insecureTransport" class="insecure" role="note">
+      {{ t("insecure") }}
+    </p>
+    <p v-if="!available" class="unavailable">{{ t("unavailable") }}</p>
+    <template v-else>
+      <div
+        v-show="zone === 'plaza'"
+        id="marketplace-panel-plaza"
+        class="zone-panel"
+        role="tabpanel"
+        aria-labelledby="marketplace-tab-plaza"
+        data-plaza-scroll
       >
-        {{ t(item) }}
-      </button>
-    </nav>
-    <div
-      id="marketplace-panel"
-      class="combined-marketplace-panel"
-      role="tabpanel"
-      :aria-labelledby="`marketplace-tab-${tab}`"
-    >
-      <SkillMarketplacePage
-        v-if="tab === 'skills'"
-        active
-        :catalog-snapshot="catalogSnapshot"
-        :initial-session="session"
-        @refresh-catalog="emit('refreshCatalog')"
-        @session-change="updateSession"
-      />
-      <AgentTeamMarketplacePage
-        v-else-if="tab === 'teams'"
-        :catalog="catalog"
-        :initial-session="session"
-        @session-change="updateSession"
-        @catalog-change="emit('catalogChange', $event)"
-      />
-      <PlazaPage
-        v-else
-        :key="tab"
-        :content-type="tab === 'presets' ? 'dw_preset' : 'experience'"
-        :initial-session="session"
-        @session-change="updateSession"
-      />
-    </div>
+        <PlazaZone
+          :active="zone === 'plaza'"
+          :account="account"
+          :kinds="kinds"
+          :initial-kind="initialTab"
+          :catalog-snapshot="catalogSnapshot"
+          :catalog="catalog"
+          @refresh-catalog="emit('refreshCatalog')"
+          @catalog-change="emit('catalogChange', $event)"
+        />
+      </div>
+      <div
+        v-if="publishOpened"
+        v-show="zone === 'publish'"
+        id="marketplace-panel-publish"
+        class="zone-panel"
+        role="tabpanel"
+        aria-labelledby="marketplace-tab-publish"
+        data-plaza-scroll
+      >
+        <PublishZone
+          :active="zone === 'publish'"
+          :account="account"
+          :kinds="kinds"
+          :catalog-snapshot="catalogSnapshot"
+          :catalog="catalog"
+          @refresh-catalog="emit('refreshCatalog')"
+          @catalog-change="emit('catalogChange', $event)"
+        />
+      </div>
+    </template>
   </section>
 </template>
 
 <style scoped>
 .combined-marketplace {
+  --plaza-inset: clamp(22px, 4vw, 54px);
   display: flex;
   flex-direction: column;
   min-width: 0;
   height: 100%;
+  color: var(--text-primary);
+  background: var(--surface-main);
 }
-.combined-marketplace-tabs {
+.zone-bar {
   display: flex;
   flex-shrink: 0;
-  gap: 28px;
-  margin: 12px clamp(22px, 4vw, 54px) 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 12px var(--plaza-inset) 0;
   border-bottom: 1px solid var(--theme-line-soft);
 }
-.combined-marketplace-tabs button {
+.zone-bar [role="tablist"] {
+  display: flex;
+  gap: 28px;
+}
+.zone-bar [role="tab"] {
   position: relative;
   min-height: 40px;
-  padding: 10px 2px 12px;
   border: 0;
-  border-radius: 0;
-  background: transparent;
+  padding: 10px 2px 12px;
   color: var(--text-secondary);
+  background: transparent;
   font: inherit;
   font-weight: 600;
   line-height: 1.5;
   cursor: pointer;
 }
-.combined-marketplace-tabs button[aria-selected="true"] {
+.zone-bar [role="tab"]:hover,
+.zone-bar [role="tab"][aria-selected="true"] {
   color: var(--text-primary);
 }
-.combined-marketplace-tabs button[aria-selected="true"]::after {
+.zone-bar [role="tab"][aria-selected="true"]::after {
   position: absolute;
   right: 0;
   bottom: -1px;
@@ -161,21 +197,31 @@ function moveTab(event: KeyboardEvent) {
   background: var(--accent);
   content: "";
 }
-.combined-marketplace-tabs button:hover {
-  color: var(--text-primary);
-}
-.combined-marketplace-tabs button:focus-visible {
+.zone-bar [role="tab"]:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 4px;
   border-radius: 2px;
 }
-.combined-marketplace-panel {
-  flex: 1;
-  min-height: 0;
-  min-width: 0;
+.insecure {
+  flex-shrink: 0;
+  margin: 12px var(--plaza-inset) 0;
+  color: var(--danger);
+  font-size: 12px;
 }
-.combined-marketplace-panel :deep(.marketplace-page),
-.combined-marketplace-panel :deep(.team-plaza-page) {
-  padding-top: 24px;
+.unavailable {
+  margin: auto;
+  color: var(--text-secondary);
+}
+.zone-panel {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  padding: 24px var(--plaza-inset) 48px;
+}
+@media (max-width: 820px) {
+  .combined-marketplace {
+    --plaza-inset: 16px;
+  }
 }
 </style>

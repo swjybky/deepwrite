@@ -59,6 +59,7 @@ function setQuery(event: Event): void {
         <input
           :value="plaza.filters.query"
           :placeholder="t('searchPlaceholder')"
+          :aria-label="t('searchPlaceholder')"
           maxlength="256"
           @input="setQuery"
         />
@@ -78,27 +79,18 @@ function setQuery(event: Event): void {
         @update:model-value="setSort"
       />
       <button
-        class="secondary-button compact"
-        type="button"
+        class="primary-button compact"
+        type="submit"
         :disabled="plaza.browse.loading"
-        @click="plaza.loadBrowse()"
       >
-        {{ plaza.browse.loading ? t("refreshing") : t("refresh") }}
-      </button>
-      <button class="primary-button compact" type="submit">
         {{ t("search") }}
       </button>
     </form>
 
-    <div
-      v-if="plaza.browse.loading && plaza.browse.items.length === 0"
-      class="plaza-empty"
-    >
-      <span>{{ t("loadingTeams") }}</span>
-    </div>
-    <div v-else-if="plaza.browse.items.length === 0" class="plaza-empty">
-      <strong>{{ t("noMatchingTeams") }}</strong>
-      <span>{{ t("tryDifferentFilters") }}</span>
+    <div v-if="plaza.browse.items.length === 0" class="plaza-empty">
+      <span>{{
+        plaza.browse.loading ? t("loadingTeams") : t("noMatchingTeams")
+      }}</span>
     </div>
     <div v-else class="team-grid">
       <article

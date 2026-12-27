@@ -1,22 +1,19 @@
-import { computed, reactive, ref, shallowRef } from "vue";
+import { reactive, shallowRef } from "vue";
 import {
   plazaPresetId,
   type DeepWriteApi,
-  type MarketplaceSession,
   type PlazaContentType,
   type PlazaDetail,
   type PlazaExperienceDetail,
-  type PlazaListInput,
   type PlazaSort,
   type PlazaSummary,
   type PlazaWorkspaceType
 } from "@deepwrite/contracts/renderer";
 import { uiMessage } from "../../ui-feedback";
-import { marketplaceAccountError } from "../../utils/marketplaceAccountError";
 import { plazaT as t, sharedT } from "./plazaLabels";
+import type { PlazaAccount } from "./shell/usePlazaAccount";
+import { PLAZA_LIST_PAGE_SIZE, usePlazaList } from "./shell/usePlazaList";
 
-export const PLAZA_PAGE_SIZE = 24;
-export type PlazaTab = "browse" | "mine" | "publish";
 export type PlazaPageApi = Pick<
   DeepWriteApi,
   "marketplace" | "plaza" | "dwPreset" | "manualRevisions"
@@ -25,24 +22,11 @@ export type PlazaPageApi = Pick<
 export interface PlazaOptions {
   contentType: PlazaContentType;
   api(): PlazaPageApi | undefined;
-  initialSession: MarketplaceSession | null;
-  onSessionChange(session: MarketplaceSession): void;
+  account: PlazaAccount;
 }
 
-const emptyList = () => ({
-  items: [] as PlazaSummary[],
-  page: 1,
-  total: 0,
-  totalPages: 0,
-  loading: false
-});
-
 export function usePlaza(options: PlazaOptions) {
-  const { contentType } = options;
-  const session = ref(options.initialSession);
-  const tab = ref<PlazaTab>("browse");
-  const browse = reactive(emptyList());
-  const mine = reactive(emptyList());
+  const { account, contentType } = options;
   const filters = reactive({
     query: "",
     workspaceType: "" as PlazaWorkspaceType | "",
@@ -51,32 +35,11 @@ export function usePlaza(options: PlazaOptions) {
   const detail = shallowRef<PlazaDetail | null>(null);
   /** The experience whose target books are being chosen. */
   const loadTarget = shallowRef<PlazaExperienceDetail | null>(null);
-  const deleteTarget = shallowRef<PlazaSummary | null>(null);
-  const deletePending = ref(false);
   /** Items with a request in flight; their buttons wait for it. */
   const busy = reactive(new Set<string>());
   const localPresetIds = shallowRef<ReadonlySet<string>>(new Set());
-  /** The newest request per list; an older answer must not replace it. */
-  const latest = new Map<object, symbol>();
-  const authenticated = computed(() => session.value?.authenticated === true);
-
-  function applySession(next: MarketplaceSession): void {
-    session.value = next;
-    options.onSessionChange(next);
-  }
-
-  async function failed(error: unknown, fallback: string): Promise<void> {
-    uiMessage.error(marketplaceAccountError(error, fallback));
-    try {
-      const next = await options.api()?.marketplace.session();
-      if (next) applySession(next);
-    } catch {
-      // Keep the current view when the session itself is unreachable.
-    }
-  }
-
   async function run(
-    item: PlazaSummary,
+    item: Pick<PlazaSummary, "id">,
     fallback: string,
     task: (api: PlazaPageApi) => Promise<void>
   ): Promise<void> {
@@ -86,52 +49,30 @@ export function usePlaza(options: PlazaOptions) {
     try {
       await task(api);
     } catch (error) {
-      await failed(error, fallback);
+      await account.failed(error, fallback);
     } finally {
       busy.delete(item.id);
     }
   }
 
-  async function loadList(
-    list: typeof browse,
-    input: Omit<PlazaListInput, "contentType" | "pageSize">,
-    fallback: string
-  ): Promise<void> {
-    const api = options.api();
-    if (!api || !authenticated.value) return;
-    const request = Symbol();
-    latest.set(list, request);
-    const isLatest = () => latest.get(list) === request;
-    list.loading = true;
-    try {
-      const page = await api.plaza.list({
-        ...input,
+  const { list: browse, load: loadBrowse } = usePlazaList(
+    (page) => {
+      const api = options.api();
+      if (!api) throw new Error(sharedT("desktopUnavailable"));
+      const query = filters.query.trim();
+      return api.plaza.list({
         contentType,
-        pageSize: PLAZA_PAGE_SIZE
-      });
-      if (isLatest()) Object.assign(list, page);
-    } catch (error) {
-      if (isLatest()) await failed(error, fallback);
-    } finally {
-      if (isLatest()) list.loading = false;
-    }
-  }
-
-  const loadBrowse = (page = browse.page) =>
-    loadList(
-      browse,
-      {
-        ...(filters.query.trim() ? { query: filters.query.trim() } : {}),
+        ...(query ? { query } : {}),
         ...(filters.workspaceType
           ? { workspaceType: filters.workspaceType }
           : {}),
         sort: filters.sort,
-        page
-      },
-      t("loadFailed")
-    );
-  const loadMine = (page = mine.page) =>
-    loadList(mine, { mine: true, page }, t("loadMineFailed"));
+        page,
+        pageSize: PLAZA_LIST_PAGE_SIZE
+      });
+    },
+    (error) => account.failed(error, t("loadFailed"))
+  );
 
   async function loadLocalPresets(): Promise<void> {
     if (contentType !== "dw_preset") return;
@@ -143,47 +84,14 @@ export function usePlaza(options: PlazaOptions) {
     }
   }
 
-  async function loadAll(): Promise<void> {
-    await Promise.all([loadBrowse(1), loadMine(1), loadLocalPresets()]);
-  }
-
-  async function restoreSession(): Promise<void> {
-    const api = options.api();
-    if (!api) return;
-    try {
-      applySession(await api.marketplace.session());
-      await loadAll();
-    } catch (error) {
-      uiMessage.error(marketplaceAccountError(error, sharedT("restoreFailed")));
-    }
-  }
-
-  async function signedIn(next: MarketplaceSession): Promise<void> {
-    applySession(next);
-    await loadAll();
-  }
-
-  async function logout(): Promise<void> {
-    const api = options.api();
-    if (!api) return;
-    try {
-      applySession(await api.marketplace.logout());
-      Object.assign(browse, emptyList());
-      Object.assign(mine, emptyList());
-      uiMessage.success(sharedT("signedOut"));
-    } catch (error) {
-      uiMessage.error(marketplaceAccountError(error, sharedT("signOutFailed")));
-    }
-  }
-
   function patch(id: string, change: Partial<PlazaSummary>): void {
-    for (const item of [...browse.items, ...mine.items])
+    for (const item of browse.items)
       if (item.id === id) Object.assign(item, change);
     if (detail.value?.id === id)
       detail.value = { ...detail.value, ...change } as PlazaDetail;
   }
 
-  const openDetail = (item: PlazaSummary, own = false) =>
+  const openDetail = (item: Pick<PlazaSummary, "id">, own = false) =>
     run(item, t("detailFailed"), async (api) => {
       detail.value = await api.plaza.detail({
         contentType,
@@ -192,7 +100,7 @@ export function usePlaza(options: PlazaOptions) {
       });
     });
 
-  const toggleLike = (item: PlazaSummary) =>
+  const like = (item: PlazaSummary) =>
     run(item, sharedT("likeFailed"), async (api) => {
       const result = await api.plaza.like({
         contentType,
@@ -200,26 +108,12 @@ export function usePlaza(options: PlazaOptions) {
         liked: !item.likedByMe
       });
       patch(item.id, { likedByMe: result.liked, likeCount: result.likeCount });
+      // A list requested before the like still has the old state.
+      if (browse.loading) void loadBrowse();
     });
-
-  const setEnabled = (item: PlazaSummary, enabled: boolean) =>
-    run(item, sharedT("toggleFailed"), async (api) => {
-      const updated = await api.plaza.setEnabled({
-        contentType,
-        id: item.id,
-        enabled
-      });
-      patch(item.id, updated);
-      uiMessage.success(
-        t(
-          !updated.enabled
-            ? "disabled"
-            : updated.status === "published"
-              ? "enabledPublished"
-              : "enabledPending"
-        )
-      );
-    });
+  function toggleLike(item: PlazaSummary): void {
+    account.requireLogin(() => void like(item));
+  }
 
   function useAction(item: PlazaSummary): { label: string; disabled: boolean } {
     const listed = item.status === "published" && item.enabled;
@@ -263,46 +157,20 @@ export function usePlaza(options: PlazaOptions) {
       patch(item.id, { downloadCount: item.downloadCount + 1 });
   }
 
-  async function confirmDelete(): Promise<void> {
-    const target = deleteTarget.value;
-    if (!target || deletePending.value) return;
-    deletePending.value = true;
-    await run(target, t("deleteFailed"), async (api) => {
-      await api.plaza.delete({ contentType, id: target.id });
-      deleteTarget.value = null;
-      browse.items = browse.items.filter(({ id }) => id !== target.id);
-      uiMessage.success(t("deletedNotice"));
-      await loadMine();
-    });
-    deletePending.value = false;
-  }
-
   return {
     contentType,
-    session,
-    authenticated,
-    tab,
     browse,
-    mine,
     filters,
     detail,
     loadTarget,
-    deleteTarget,
-    deletePending,
     busy,
-    applySession,
-    restoreSession,
-    signedIn,
-    logout,
     loadBrowse,
-    loadMine,
+    loadLocalPresets,
     openDetail,
     toggleLike,
-    setEnabled,
     useAction,
     use,
-    experienceLoaded,
-    confirmDelete
+    experienceLoaded
   };
 }
 

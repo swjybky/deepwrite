@@ -20,6 +20,12 @@ import {
 
 const t = teamPlazaT;
 
+/** What editing needs of a published team, from whichever list it was picked. */
+export type TeamPlazaEditTarget = Pick<
+  AgentTeamMarketplaceSummary,
+  "id" | "title" | "overview"
+> & { workspaceType: string };
+
 export interface TeamPlazaPublishOptions {
   api(): TeamPlazaApi | undefined;
   catalog(): AgentTeamCatalogSnapshot | null;
@@ -27,7 +33,7 @@ export interface TeamPlazaPublishOptions {
 }
 
 export function useTeamPlazaPublish(options: TeamPlazaPublishOptions) {
-  const editing = ref<AgentTeamMarketplaceSummary | null>(null);
+  const editing = ref<TeamPlazaEditTarget | null>(null);
   const teamId = ref("");
   const title = ref("");
   const overview = ref("");
@@ -88,7 +94,7 @@ export function useTeamPlazaPublish(options: TeamPlazaPublishOptions) {
   }
 
   /** Updating a publication uploads a local team as its next version. */
-  function startEdit(item: AgentTeamMarketplaceSummary): void {
+  function startEdit(item: TeamPlazaEditTarget): void {
     editing.value = item;
     title.value = item.title;
     overview.value = item.overview;

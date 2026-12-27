@@ -1,15 +1,15 @@
-/* Shared by the team, preset and experience plazas. */
+/* Shared by every plaza list. */
 .plaza-filters {
-  display: grid;
-  grid-template-columns:
-    minmax(210px, 1fr) repeat(2, minmax(130px, auto))
-    auto auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 9px;
   margin-bottom: 18px;
 }
 .search-field {
   position: relative;
   display: flex;
+  flex: 1 1 210px;
   align-items: center;
 }
 .search-field svg {
@@ -75,17 +75,4 @@
 }
 .details-button {
   margin-left: auto;
-}
-@media (max-width: 1180px) {
-  .plaza-filters {
-    grid-template-columns: repeat(2, minmax(0, 1fr)) auto auto;
-  }
-  .search-field {
-    grid-column: 1 / -1;
-  }
-}
-@media (max-width: 560px) {
-  .plaza-filters {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
 }

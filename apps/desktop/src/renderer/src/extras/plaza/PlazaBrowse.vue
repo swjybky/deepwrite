@@ -45,11 +45,7 @@ function setQuery(event: Event): void {
 
 <template>
   <section>
-    <form
-      class="plaza-filters"
-      :class="{ 'without-type': !isExperience }"
-      @submit.prevent="plaza.loadBrowse(1)"
-    >
+    <form class="plaza-filters" @submit.prevent="plaza.loadBrowse(1)">
       <label class="search-field">
         <AppIcon name="search" :size="16" />
         <input
@@ -76,14 +72,10 @@ function setQuery(event: Event): void {
         @update:model-value="setSort"
       />
       <button
-        class="secondary-button compact"
-        type="button"
+        class="primary-button compact"
+        type="submit"
         :disabled="plaza.browse.loading"
-        @click="plaza.loadBrowse()"
       >
-        {{ plaza.browse.loading ? sharedT("refreshing") : sharedT("refresh") }}
-      </button>
-      <button class="primary-button compact" type="submit">
         {{ sharedT("search") }}
       </button>
     </form>
@@ -155,10 +147,3 @@ function setQuery(event: Event): void {
 
 <style scoped src="../agent-team-marketplace/team-plaza.css"></style>
 <style scoped src="../agent-team-marketplace/plaza-browse.css"></style>
-<style scoped>
-@media (min-width: 1181px) {
-  .plaza-filters.without-type {
-    grid-template-columns: minmax(210px, 1fr) minmax(130px, auto) auto auto;
-  }
-}
-</style>

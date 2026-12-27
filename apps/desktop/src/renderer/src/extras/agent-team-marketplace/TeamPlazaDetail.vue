@@ -1,28 +1,25 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import type {
-  AgentTeamMarketplaceDetail,
-  ShortAgentSubagentDefinition
-} from "@deepwrite/contracts";
+import type { ShortAgentSubagentDefinition } from "@deepwrite/contracts";
 import TeamPlazaMemberList from "./TeamPlazaMemberList.vue";
 import { teamPlazaT, workspaceTypeLabel } from "./teamPlazaLabels";
+import type { TeamPlazaController } from "./useTeamPlaza";
 
 const t = teamPlazaT;
 
-const props = defineProps<{
-  detail: AgentTeamMarketplaceDetail;
-  installLabel: string;
-  installDisabled: boolean;
-}>();
-const emit = defineEmits<{ close: []; install: []; like: [] }>();
+const props = defineProps<{ plaza: TeamPlazaController }>();
+const { detail } = props.plaza;
 
 /** Only teams visible in the plaza can be liked or installed. */
 const listed = computed(
-  () => props.detail.status === "published" && props.detail.enabled
+  () => detail.value?.status === "published" && detail.value.enabled
+);
+const action = computed(
+  () => detail.value && props.plaza.installAction(detail.value)
 );
 const parents = computed(() =>
   (
-    props.detail.team.teams as readonly {
+    (detail.value?.team.teams ?? []) as readonly {
       parentAgentId: string;
       subagents: ShortAgentSubagentDefinition[];
     }[]
@@ -32,7 +29,11 @@ const parents = computed(() =>
 
 <template>
   <Teleport to="body">
-    <div class="plaza-modal-backdrop" @mousedown.self="emit('close')">
+    <div
+      v-if="detail"
+      class="plaza-modal-backdrop"
+      @mousedown.self="detail = null"
+    >
       <section
         class="plaza-modal"
         role="dialog"
@@ -52,7 +53,7 @@ const parents = computed(() =>
             </span>
             <h2>{{ detail.title }}</h2>
           </div>
-          <button type="button" :aria-label="t('close')" @click="emit('close')">
+          <button type="button" :aria-label="t('close')" @click="detail = null">
             ×
           </button>
         </header>
@@ -86,22 +87,22 @@ const parents = computed(() =>
             class="text-button"
             :aria-pressed="detail.likedByMe"
             :aria-label="t('like')"
-            @click="emit('like')"
+            @click="plaza.toggleLike(detail)"
           >
             <span :class="{ liked: detail.likedByMe }">♥</span>
             {{ detail.likeCount }}
           </button>
-          <button type="button" class="secondary-button" @click="emit('close')">
+          <button type="button" class="secondary-button" @click="detail = null">
             {{ t("close") }}
           </button>
           <button
             v-if="listed"
             type="button"
             class="primary-button"
-            :disabled="installDisabled"
-            @click="emit('install')"
+            :disabled="action?.disabled"
+            @click="plaza.install(detail)"
           >
-            {{ installLabel }}
+            {{ action?.label }}
           </button>
         </footer>
       </section>
