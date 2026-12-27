@@ -1,10 +1,12 @@
 import { createHash } from "node:crypto";
+import { isAbsolute, join, relative } from "node:path";
 import type { ModelReasoningEffort } from "@openai/codex-sdk";
 import { record } from "./antigravity-permission";
 import type { LocalSdkContext, LocalAgentProbe } from "./local-agent-sdk";
 import {
   checkCodexConfig,
   codexFlags,
+  codexProjectFlags,
   restrictedConfig
 } from "./local-codex-config";
 import {
@@ -12,6 +14,7 @@ import {
   type CodexServer,
   withCodexServer
 } from "./local-codex-server";
+import { AGENT_DIRECTORIES } from "./work-mapping-layout";
 
 const efforts: ModelReasoningEffort[] = [
   "minimal",
@@ -196,13 +199,30 @@ async function readStableAccount(
   throw new CodexProbeError("offline");
 }
 
+/** Skills from outside the book, which would sit beside the book's own. */
+async function outsideSkills(server: CodexServer, cwd: string) {
+  const { data } = await server.request("skills/list", { cwds: [cwd] });
+  const own = join(cwd, AGENT_DIRECTORIES.codex, "skills");
+  return (Array.isArray(data) ? data : []).flatMap((item) => {
+    const { skills } = record(item);
+    return (Array.isArray(skills) ? skills : []).flatMap((skill) => {
+      const { path, enabled } = record(skill);
+      if (typeof path !== "string" || enabled === false) return [];
+      const local = relative(own, path);
+      return local.startsWith("..") || isAbsolute(local) ? [path] : [];
+    });
+  });
+}
+
+/** Returns the flags that load this book's folder, and only that. */
 export async function verifyCodexRun(
   ctx: LocalSdkContext,
   config: typeof restrictedConfig,
   identity: string
-) {
-  await withCodexServer(ctx, codexFlags(config), async (server) => {
-    const disabled = await checkCodexConfig(ctx, server, config);
+): Promise<string[]> {
+  const flags = [...codexFlags(config), ...codexProjectFlags(ctx.cwd)];
+  return withCodexServer(ctx, flags, async (server) => {
+    const disabled = await checkCodexConfig(ctx, server, config, true);
     if (!disabled || Object.keys(disabled).length)
       throw new CodexProbeError("restricted");
     await readStableAccount(server, ctx.signal, async () => {
@@ -211,6 +231,10 @@ export async function verifyCodexRun(
         throw new CodexProbeError("restricted");
       return account;
     });
+    return [
+      ...codexFlags(config),
+      ...codexProjectFlags(ctx.cwd, await outsideSkills(server, ctx.cwd))
+    ];
   });
 }
 

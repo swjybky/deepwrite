@@ -20,7 +20,7 @@ import {
 } from "../extras/local-agent-env";
 import { piCommand } from "../extras/local-pi-program";
 import { PiAuthError } from "./local-pi-events";
-import { readMappedFile } from "./antigravity-mapping";
+import { mappingLocation, readMappedFile } from "./antigravity-mapping";
 import { mcpText, openAntigravityMcp } from "./antigravity-mcp";
 import { isWritingContextEdit, record } from "./antigravity-permission";
 import type { LocalSdkContext, LocalSdkRun } from "./local-agent-sdk";
@@ -659,7 +659,11 @@ export async function withPiTools<T>(
       );
     }
     const flags = ["--approve", "-e", "builtin:mcp"];
+    if (run.skills.length)
+      flags.push("--skill", join(run.cwd, ".pi", "skills"));
     if (team) flags.push("-e", run.piSubagentsPath!);
+    // Rules, skills and settings are already in the book's `.pi` folder. This
+    // run's server list and prompt stay in its temporary profile.
     const policyFile = join(ctx.cwd, "deepwrite-policy.mjs");
     const prompt = join(ctx.cwd, "instructions.md");
     await writeFile(policyFile, policy, privateFile);
@@ -690,12 +694,12 @@ export async function withPiTools<T>(
       run.tools.map(({ name }) => name),
       Boolean(run.copies)
     )) {
-      const path = join(ctx.cwd, file.path);
-      await mkdir(dirname(path), { recursive: true, mode: 0o700 });
-      await writeFile(path, file.content, privateFile);
+      // pi-subagents rejects a member that names a tool this run lacks.
+      const path = (await mappingLocation(run.cwd, file.path, true))!;
+      await writeFileAtomic(path, file.content);
     }
     await writeFile(
-      join(ctx.cwd, ".pi", "mcp.json"),
+      join(ctx.env.PI_CODING_AGENT_DIR!, "mcp.json"),
       JSON.stringify({ autoEnableCodemode: false, mcpServers: servers }),
       privateFile
     );

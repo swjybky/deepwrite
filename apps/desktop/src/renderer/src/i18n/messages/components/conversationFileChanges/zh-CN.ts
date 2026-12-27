@@ -14,6 +14,17 @@ export default {
   delete: "删除",
   copies: "素材与技能副本改动",
   writeback: "确认回写",
+  overwrite: "用这份覆盖",
+  overwriteHint: "来源库里的这一条已经改过。点击后会用这份副本替换它。",
+  unsavedHint: "这份修改只有 {agent} 能看到，回写后其他智能体才会用上。",
+  legacyHint: "这份修改来自旧的映射目录，处理后不再显示。",
+  sources: {
+    antigravity: "Antigravity",
+    "claude-code": "Claude Code",
+    codex: "Codex",
+    pi: "Pi",
+    legacy: "旧目录"
+  },
   discard: "放弃改动",
   shared: "还绑定在 {count} 部作品"
 };

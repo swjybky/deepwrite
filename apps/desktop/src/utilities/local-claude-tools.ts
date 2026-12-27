@@ -2,13 +2,13 @@ import {
   BUILTIN_TOOL_NAMES,
   createSdkMcpServer,
   tool,
-  type AgentDefinition,
   type HookCallback,
   type Options,
   type Query,
   type SDKMessage
 } from "@anthropic-ai/claude-agent-sdk";
 import { isDeepStrictEqual } from "node:util";
+import { isReadOnlyLocalTool } from "./local-agent-members";
 import { isMainAgentOnlyToolName } from "@deepwrite/contracts";
 import { z } from "zod";
 import { record } from "./antigravity-permission";
@@ -49,9 +49,20 @@ export function claudeTools(run?: LocalSdkRun) {
   );
   const names = [...members.keys()];
   const mcpNames = tools.map((t) => qualified(t.name));
-  const memberMcpNames = tools
-    .filter((t) => !isMainAgentOnlyToolName(t.name))
-    .map((t) => qualified(t.name));
+  const native: string[] = [
+    ...(names.length ? ["Agent"] : []),
+    ...(run?.skills.length ? ["Skill"] : [])
+  ];
+  const memberMcpNames = (name: string) => {
+    const access = members.get(name)?.tools;
+    return tools
+      .filter((t) =>
+        access === "full"
+          ? !isMainAgentOnlyToolName(t.name)
+          : access === "read" && isReadOnlyLocalTool(t.name)
+      )
+      .map((t) => qualified(t.name));
+  };
   if (
     members.size !== (run?.members.length ?? 0) ||
     names.some(
@@ -59,26 +70,6 @@ export function claudeTools(run?: LocalSdkRun) {
     )
   )
     throw new Error("Invalid Claude Code team.");
-  const agents: Record<string, AgentDefinition> = Object.fromEntries(
-    [...members].map(([name, member]) => {
-      const full = member.tools === "full";
-      return [
-        name,
-        {
-          description: member.description,
-          prompt: member.prompt,
-          tools: full ? memberMcpNames : [],
-          disallowedTools: full
-            ? [...BUILTIN_TOOL_NAMES]
-            : [...BUILTIN_TOOL_NAMES, "mcp__*"],
-          skills: [],
-          model: "inherit",
-          background: false,
-          omitClaudeMd: true
-        }
-      ];
-    })
-  );
   const calls = new Map<
     string,
     { name: string; args: unknown; agentId: string | undefined }
@@ -122,13 +113,16 @@ export function claudeTools(run?: LocalSdkRun) {
         }
       };
     }
+    if (input.tool_name === "Skill" && root && !input.mcp_server)
+      return run?.skills.includes(String(record(input.tool_input).skill))
+        ? {}
+        : denied;
     if (
       !root &&
       (!input.agent_id ||
         !input.agent_type ||
         tasks.get(input.agent_id)?.name !== input.agent_type ||
-        members.get(input.agent_type)?.tools !== "full" ||
-        !memberMcpNames.includes(input.tool_name))
+        !memberMcpNames(input.agent_type).includes(input.tool_name))
     )
       return denied;
     if (
@@ -145,11 +139,15 @@ export function claudeTools(run?: LocalSdkRun) {
     return {};
   };
   const options: Options = {
-    agents,
-    tools: names.length ? ["Agent"] : [],
-    allowedTools: [...mcpNames, ...names.map((name) => "Agent(" + name + ")")],
+    // Members come from the book's `.claude/agents` folder.
+    tools: native,
+    allowedTools: [
+      ...mcpNames,
+      ...(run?.skills.length ? ["Skill"] : []),
+      ...names.map((name) => "Agent(" + name + ")")
+    ],
     disallowedTools: [
-      ...BUILTIN_TOOL_NAMES.filter((name) => !names.length || name !== "Agent"),
+      ...BUILTIN_TOOL_NAMES.filter((name) => !native.includes(name)),
       "Agent(fork)"
     ],
     hooks: { PreToolUse: [{ hooks: [guard], onFailure: "block" }] }
@@ -227,7 +225,7 @@ export function claudeTools(run?: LocalSdkRun) {
         const actual = event.tools.map((name) =>
           name === "Task" ? "Agent" : name
         );
-        const expected = names.length ? [...mcpNames, "Agent"] : mcpNames;
+        const expected = [...mcpNames, ...native];
         if (
           sessionId ||
           !same(actual, expected) ||

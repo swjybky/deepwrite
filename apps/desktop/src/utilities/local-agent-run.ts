@@ -1,5 +1,4 @@
 import { LocalTeamDelegationError } from "./local-agent-members";
-import { z } from "zod";
 import {
   createEnvelope,
   isMainAgentOnlyToolName,
@@ -31,9 +30,10 @@ import {
 } from "./antigravity-permission";
 import { createAntigravityEvents } from "./antigravity-events";
 import { PiAuthError } from "./local-pi-events";
-import { piCopyTools } from "./local-pi-copies";
+import { namedCopyTools, piCopyTools } from "./local-pi-copies";
 import { readLocalAgentContext } from "./local-agent-context";
 import type { LocalSdkRun } from "./local-agent-sdk";
+import { mappedSkillNames } from "./work-mapping-layout";
 import type { UtilityCommandHandlerContext } from "./runtime";
 import { inspectCodex, runCodex } from "./local-codex";
 import { UNIDENTIFIED_CODEX_MEMBER } from "./local-codex-config";
@@ -58,9 +58,6 @@ const message = (text: string, isError = true) => ({
   content: [{ type: "text" as const, text }],
   isError
 });
-const copyResult = z
-  .object({ replacement: z.string().trim().min(1).max(100_000) })
-  .strict();
 function context(launch: LocalAgentLaunch, signal: AbortSignal) {
   const { executable, version, cwd, home, tmp, proxyUrl, provider } = launch;
   return {
@@ -220,7 +217,7 @@ function historyScope(input: AgentRunInput, launch: LocalAgentRuntime) {
   return JSON.stringify([
     launch.provider,
     launch.identity,
-    launch.cwd,
+    launch.workId,
     input.sessionId
   ]);
 }
@@ -257,7 +254,7 @@ async function execute(
     AbortSignal.timeout(3600_000),
     ...(input.signal ? [input.signal] : [])
   ]);
-  let stage: "context" | "run" | "copy" = "context";
+  let stage: "context" | "run" = "context";
   let usage: { inputTokens: number; outputTokens: number } | undefined;
   let drain: (() => Promise<void>) | undefined;
   let failed = false;
@@ -269,10 +266,7 @@ async function execute(
     signal.throwIfAborted();
     if (input.attachments?.some((attachment) => attachment.kind === "image"))
       throw new Error("Unsupported attachment.");
-    const { references, target, requestedName } = await readLocalAgentContext(
-      launch,
-      input
-    );
+    const references = await readLocalAgentContext(launch, input);
     const host = writingTools(
       input,
       runtime,
@@ -286,8 +280,8 @@ async function execute(
       }
     );
     drain = host.drain;
-    // Pi runs in a temporary directory. Document listings omit the work
-    // title and cannot tell the model which section is open in the editor.
+    // Document listings omit the work title and cannot tell the model which
+    // section is open in the editor.
     const workspace = input.workspaceContext;
     const sections = workspace?.shortWorkspace ?? workspace?.scriptWorkspace;
     const work = sections ?? workspace?.wemediaWorkspace;
@@ -331,57 +325,38 @@ async function execute(
       );
       if (result?.status !== "accepted") throw new Error("Copy not updated.");
     };
-    let draft = "";
+    const copies = launch.activePaths.length
+      ? piCopyTools(
+          launch,
+          saveCopy,
+          input.writeApprovalMode === "auto-approve"
+        )
+      : undefined;
+    const pi = launch.provider === "pi";
+    // Pi keeps copies on a server of their own. The others get one tool list.
+    const beside = copies && !pi ? namedCopyTools(copies) : undefined;
     const run: LocalSdkRun = {
       ...context(launch, signal),
-      ...(launch.provider === "pi"
+      ...(pi
         ? {
             piSubagentsPath: launch.piSubagentsPath,
-            ...(launch.activePaths.length
-              ? {
-                  copies: piCopyTools(
-                    launch,
-                    saveCopy,
-                    input.writeApprovalMode === "auto-approve"
-                  )
-                }
-              : {})
+            ...(copies ? { copies } : {})
           }
         : {}),
+      skills: mappedSkillNames(launch.provider, launch.activePaths),
       model: selection.model,
       thoughtLevel: selection.thoughtLevel,
       identity: launch.identity,
       bridgeEntry: launch.bridgeEntry,
       bridgeCommand: launch.bridgeCommand,
-      rules: [
-        launch.rules,
-        references,
-        target
-          ? 'Edit only the supplied copy "' +
-            requestedName +
-            '". Return only JSON {"replacement":"full revised body without frontmatter"}. No other actions.'
-          : ""
-      ]
-        .filter(Boolean)
-        .join("\n\n"),
+      rules: [launch.rules, references].filter(Boolean).join("\n\n"),
       prompt,
       userPrompt: input.prompt,
-      members: target
-        ? []
-        : launch.members.map((member) => ({
-            ...member,
-            prompt:
-              member.tools === "none"
-                ? member.prompt
-                : member.prompt + "\n" + references
-          })),
-      tools: target ? [] : host.tools,
-      call: target ? async () => message("Copy editing only.") : host.call,
-      text: target
-        ? (delta) => {
-            draft += delta;
-          }
-        : text,
+      members: launch.members,
+      tools: [...host.tools, ...(beside?.tools ?? [])],
+      call: async (name, args, caller) =>
+        (await beside?.call(name, args)) ?? host.call(name, args, caller),
+      text,
       memberStarted: (id, nativeName, task) =>
         events.bindSubagentConversation(id, id, {
           typeName: nativeName,
@@ -427,16 +402,6 @@ async function execute(
     // Do not treat that as a completed turn while a proposal still needs review.
     await drain();
     signal.throwIfAborted();
-    if (target) {
-      stage = "copy";
-      const { replacement } = copyResult.parse(JSON.parse(draft));
-      await saveCopy({ ...target, content: replacement });
-      text(
-        english
-          ? "The mapped copy is ready for review. The source library is unchanged."
-          : "已更新映射副本，请在回写卡中核对差异。来源库保持原样。"
-      );
-    }
   } catch (error) {
     failed = true;
     piAuthFailed = error instanceof PiAuthError;
@@ -489,13 +454,9 @@ async function execute(
         ? english
           ? "Check work bindings, unique titles and text attachment sizes."
           : "请检查作品绑定和引用条目名称，缩短过长的内容并移除图片附件。"
-        : stage === "copy"
-          ? english
-            ? "Could not verify the revised copy. Review its current version."
-            : "无法核对副本改稿，请检查当前版本。"
-          : english
-            ? "The local SDK could not finish. Recheck the account, model and installation in Settings."
-            : "本机智能体未完成本轮请求，请在设置中复检账号、模型和程序。",
+        : english
+          ? "The local SDK could not finish. Recheck the account, model and installation in Settings."
+          : "本机智能体未完成本轮请求，请在设置中复检账号、模型和程序。",
       "local_agent." + stage
     );
 }

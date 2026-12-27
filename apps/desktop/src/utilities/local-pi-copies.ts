@@ -1,8 +1,10 @@
+import { isAbsolute, relative, sep } from "node:path";
 import type { LocalAgentRuntime, LocalCopyEdit } from "@deepwrite/contracts";
 import { sha256Hex } from "@deepwrite/shared/node";
 import { z } from "zod";
 import { mappingLocation, readMappedFile } from "./antigravity-mapping";
 import { mcpText } from "./antigravity-mcp";
+import { MATERIAL_INDEX_PATH } from "./work-mapping-layout";
 
 const path = z.string().min(1).max(512);
 const read = z.strictObject({
@@ -68,9 +70,15 @@ export function piCopyTools(
                 ? edit.parse(raw)
                 : undefined;
         if (!args) return mcpText("Unknown copy tool.", true);
-        const { path } = args;
-        if (!path) return mcpText([...paths].join("\n"));
-        if (!paths.has(path))
+        if (!args.path) return mcpText([...paths].join("\n"));
+        // Native skill lists give absolute paths.
+        const path = isAbsolute(args.path)
+          ? relative(mapping.cwd, args.path).replaceAll(sep, "/")
+          : args.path;
+        if (
+          !paths.has(path) &&
+          !(name === "read" && path === MATERIAL_INDEX_PATH)
+        )
           return mcpText("Only currently bound copies are accessible.", true);
         const file = await mappingLocation(mapping.cwd, path, false);
         const bytes = file && (await readMappedFile(file));
@@ -143,6 +151,30 @@ export function piCopyTools(
           true
         );
       }
+    }
+  };
+}
+
+type Copies = ReturnType<typeof piCopyTools>;
+const copyToolNames = {
+  read: "read_copy",
+  edit: "edit_copy",
+  write: "write_copy"
+};
+
+/** The same tools beside the work tools, which already use the plain names. */
+export function namedCopyTools({ tools, call }: Copies) {
+  const names = new Map(
+    Object.entries(copyToolNames).map(([name, shown]) => [shown, name])
+  );
+  return {
+    tools: tools.map((tool) => ({
+      ...tool,
+      name: copyToolNames[tool.name as keyof typeof copyToolNames]
+    })),
+    call(name: string, args: unknown) {
+      const original = names.get(name);
+      return original === undefined ? undefined : call(original, args);
     }
   };
 }

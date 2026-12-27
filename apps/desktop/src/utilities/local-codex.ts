@@ -19,13 +19,10 @@ import type {
 } from "./local-agent-sdk";
 import {
   codexBridgeConfig,
-  codexFlags,
   codexMemberToolDenial,
   formatCodexMemberMapping,
   formatCodexRequiredDelegations,
-  removeCodexAgentRoles,
   UNIDENTIFIED_CODEX_MEMBER,
-  writeCodexAgentRoles,
   writeCodexCatalog
 } from "./local-codex-config";
 import {
@@ -375,7 +372,6 @@ export async function runCodex(run: LocalSdkRun): Promise<void> {
   const controller = new AbortController();
   let bridge: Awaited<ReturnType<typeof openAntigravityMcp>> | undefined;
   let catalog: string | undefined;
-  let rolesDirectory: string | undefined;
   let accepting = false;
   const stop = () => {
     accepting = false;
@@ -425,8 +421,6 @@ export async function runCodex(run: LocalSdkRun): Promise<void> {
         }
       });
     }
-    const roles = await writeCodexAgentRoles(run.tmp, run.members);
-    rolesDirectory = roles.directory;
     catalog = await writeCodexCatalog(run.tmp, model, {
       hasTeamMembers: run.members.length > 0
     });
@@ -434,18 +428,19 @@ export async function runCodex(run: LocalSdkRun): Promise<void> {
     const config = {
       ...base,
       model_catalog_json: catalog,
-      ...roles.overrides,
+      // Codex lists the book's skills for the model to open when it needs them.
+      "skills.include_instructions": run.skills.length > 0,
       ...(bridge ? codexBridgeConfig(run, serverName, bridge) : {}),
       model: run.model,
       ...(effort ? { model_reasoning_effort: effort } : {})
     };
     const { Codex } = await import("@openai/codex-sdk");
-    await verifyCodexRun(run, config, run.identity);
+    const configOverrides = await verifyCodexRun(run, config, run.identity);
     run.signal.throwIfAborted();
     const sdk = new Codex({
       codexPathOverride: run.executable,
       env: run.env,
-      configOverrides: codexFlags(config)
+      configOverrides
     });
     const thread = sdk.startThread({
       model: run.model,
@@ -480,7 +475,6 @@ export async function runCodex(run: LocalSdkRun): Promise<void> {
     // return. Aborting that disposed child would emit an unhandled AbortError.
     accepting = false;
     await bridge?.close();
-    await removeCodexAgentRoles(rolesDirectory);
     if (catalog) await unlink(catalog).catch(() => undefined);
   }
 }

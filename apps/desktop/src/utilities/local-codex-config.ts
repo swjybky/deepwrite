@@ -1,8 +1,7 @@
 import { memberDisplayName, isReadOnlyLocalTool } from "./local-agent-members";
 import { randomBytes } from "node:crypto";
-import { lstat, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
-import { join } from "node:path";
-import { MAIN_AGENT_ONLY_TOOL_NAMES } from "@deepwrite/contracts";
+import { lstat, realpath, writeFile } from "node:fs/promises";
+import { join, relative } from "node:path";
 import { record } from "./antigravity-permission";
 import type {
   LocalAgentProbe,
@@ -10,6 +9,7 @@ import type {
   LocalSdkRun
 } from "./local-agent-sdk";
 import type { CodexServer } from "./local-codex-server";
+import { AGENT_DIRECTORIES } from "./work-mapping-layout";
 
 type Overrides = Record<string, string | number | boolean | string[]>;
 const restrictedFeatures = [
@@ -75,18 +75,6 @@ type CodexRole = LocalSdkRun["members"][number];
 
 export const UNIDENTIFIED_CODEX_MEMBER = "unidentified_codex_role";
 
-const reservedAgentKeys = new Set([
-  "enabled",
-  "max_depth",
-  "max_threads",
-  "max_concurrent_threads_per_session",
-  "default_subagent_model",
-  "default_subagent_reasoning_effort",
-  "job_max_runtime_seconds",
-  "interrupt_message",
-  UNIDENTIFIED_CODEX_MEMBER
-]);
-
 export function formatCodexMemberMapping(members: readonly CodexRole[]) {
   if (!members.length) return "";
   const lines = members.map(
@@ -131,73 +119,27 @@ export function formatCodexRequiredDelegations(
   ].join("\n");
 }
 
-function roleConfigFile(member: CodexRole) {
-  const instructions = [
-    "You are a DeepWrite team member.",
-    "Complete the task assigned by the parent Codex agent and return the result to that agent.",
-    "Do not create or invoke additional subagents.",
-    member.tools === "full"
-      ? "You may use the available DeepWrite MCP tools when the task requires them, except " +
-        MAIN_AGENT_ONLY_TOOL_NAMES.join(", ") +
-        ": only the parent agent submits those proposals, so return your findings to it instead."
-      : member.tools === "read"
-        ? "Use DeepWrite tools only for reading when the task requires them. Do not submit writes."
-        : "Work from the assigned task and supplied context without calling DeepWrite tools.",
-    member.prompt.trim()
-  ]
-    .filter(Boolean)
-    .join("\n\n");
-  return `developer_instructions = ${JSON.stringify(instructions)}\n`;
-}
-
-/**
- * Write per-run native Codex role overlays in an isolated temp directory and
- * return `--config` overrides so concurrent runs never share `CODEX_HOME/agents`.
- */
-export async function writeCodexAgentRoles(
-  tmp: string,
-  members: readonly CodexRole[]
-): Promise<{ directory?: string; overrides: Overrides }> {
-  if (!members.length) return { overrides: {} };
-  const seen = new Set<string>();
-  for (const member of members) {
-    if (
-      !bareName.test(member.nativeName) ||
-      reservedAgentKeys.has(member.nativeName) ||
-      seen.has(member.nativeName)
-    )
-      throw new Error("Invalid Codex agent role name.");
-    seen.add(member.nativeName);
-  }
-  const directory = await realpath(await mkdtemp(join(tmp, "dw-codex-roles-")));
-  const overrides: Overrides = {};
-  try {
-    for (const member of members) {
-      const description = member.description.trim() || member.nativeName;
-      const filePath = join(directory, `${member.nativeName}.toml`);
-      await writeFile(filePath, roleConfigFile(member), {
-        flag: "wx",
-        mode: 0o600
-      });
-      overrides[`agents.${member.nativeName}.description`] = description;
-      overrides[`agents.${member.nativeName}.config_file`] = filePath;
-    }
-    return { directory, overrides };
-  } catch (error) {
-    await removeCodexAgentRoles(directory);
-    throw error;
-  }
-}
-
-export async function removeCodexAgentRoles(directory?: string) {
-  if (!directory) return;
-  await rm(directory, { recursive: true, force: true }).catch(() => undefined);
-}
-
 export function codexFlags(config: Overrides) {
   return Object.entries(config).map(
     ([key, value]) => `${key}=${JSON.stringify(value)}`
   );
+}
+
+/**
+ * Codex loads a folder's `.codex/config.toml` and subagents only when the
+ * folder is trusted. Trusting it here leaves the user's own settings alone.
+ */
+export function codexProjectFlags(
+  cwd: string,
+  outsideSkills: readonly string[] = []
+) {
+  const disabled = outsideSkills.map(
+    (path) => `{path=${JSON.stringify(path)},enabled=false}`
+  );
+  return [
+    `projects={${JSON.stringify(cwd)}={trust_level="trusted"}}`,
+    ...(disabled.length ? [`skills.config=[${disabled.join(",")}]`] : [])
+  ];
 }
 
 const SINGLE_AGENT_BASE_INSTRUCTIONS =
@@ -317,7 +259,8 @@ function matchesOverrides(
 export async function checkCodexConfig(
   ctx: LocalSdkContext,
   server: CodexServer,
-  expected: Overrides
+  expected: Overrides,
+  book = false
 ): Promise<Overrides | null> {
   const view = await server.request("config/read", {
     cwd: ctx.cwd,
@@ -326,12 +269,24 @@ export async function checkCodexConfig(
   const { requirements } = await server.request("configRequirements/read");
   const config = record(view.config);
   const home = ctx.env.CODEX_HOME;
+  let instructions: unknown;
   if (
     requirements !== null ||
     !Array.isArray(view.layers) ||
     view.layers.some((item) => {
       const layer = record(item);
       const type = record(layer.name).type;
+      if (book && type === "project" && !layer.disabledReason) {
+        const { developer_instructions, ...rest } = record(layer.config);
+        instructions = developer_instructions;
+        return (
+          Object.keys(rest).length > 0 ||
+          relative(
+            join(ctx.cwd, AGENT_DIRECTORIES.codex),
+            String(record(layer.name).dotCodexFolder)
+          ) !== ""
+        );
+      }
       return (
         !layer.disabledReason &&
         !["sessionFlags", "user", "system", "packagedDefaults"].includes(
@@ -354,8 +309,10 @@ export async function checkCodexConfig(
     record(config.model_providers).openai !== undefined ||
     (config.model_catalog_json != null &&
       config.model_catalog_json !== expected.model_catalog_json) ||
+    // A trusted book must have loaded its own rules, and nothing else may add any.
+    (config.developer_instructions ?? undefined) !== instructions ||
+    (book && !instructions) ||
     [
-      "developer_instructions",
       "instructions",
       "model_instructions_file",
       "compact_prompt",

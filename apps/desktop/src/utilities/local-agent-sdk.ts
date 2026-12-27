@@ -15,7 +15,10 @@ export interface LocalSdkRun extends LocalSdkContext {
   model: string;
   thoughtLevel?: string | undefined;
   identity: string;
+  /** What the agent does not already load from its folder in the book. */
   rules: string;
+  /** Skills in that folder, by name. */
+  skills: readonly string[];
   prompt: string;
   userPrompt?: string | undefined;
   members: Array<{

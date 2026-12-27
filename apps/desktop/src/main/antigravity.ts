@@ -182,6 +182,27 @@ function documentRules(
   ].join("\n");
 }
 
+/** The texts below name the cloud bundle's paths. Books on this computer use these. */
+const localMappingPaths = (text: string) =>
+  text
+    .replaceAll("materials/", "素材/")
+    .replaceAll("`materials`", "`素材`")
+    .replaceAll(".agents/", ".agent/");
+
+const localRestrictionRules: Record<PromptLocale, string> = {
+  "zh-CN":
+    "- 不运行命令，不访问作品目录之外的路径，不修改 DeepWrite 生成的规则、配置和素材索引（作品本身的「作品说明 / 写作上下文」请走上方的 `agents_md` 工具）。",
+  "en-US":
+    "- Do not run commands, access paths outside the work's folder, or change the rules, settings and material index that DeepWrite generates (use the `agents_md` tools above for the work's own instructions/context)."
+};
+
+const localCopyRules: Record<PromptLocale, string> = {
+  "zh-CN":
+    "- 绑定的技能和素材是映射文件，可以直接改。打开技能的 SKILL.md 或素材全文用 `read_copy`，修改用 `edit_copy` 或 `write_copy`，path 填技能列表或索引里的文件路径。素材索引在 `素材/INDEX.md`。改前先读取。改完由 DeepWrite 按当前审批设置存回来源库。这些工具不能读写正文，正文用 list、read、search、edit 等作品工具。",
+  "en-US":
+    "- Bound skills and materials are mapped files that you may change. Open a skill's SKILL.md or a full material with `read_copy`, and change it with `edit_copy` or `write_copy`, passing the file path from the skill list or the index. The material index is `素材/INDEX.md`. Read before you change. DeepWrite then saves changes to the source library according to the approval setting. These tools cannot reach the manuscript: use the work tools such as list, read, search and edit for it."
+};
+
 const restrictionRules: Record<PromptLocale, string> = {
   "zh-CN":
     "- 不运行命令，不访问映射目录之外的路径，不用原生文件工具修改映射目录内的宿主规则文件 `AGENTS.md`、`materials/INDEX.md`、`.agents/rules`、`.agents/agents` 或 `.deepwrite`（作品本身的「作品说明 / 写作上下文」请走上方 deepwrite MCP 的 `agents_md` 工具）。",
@@ -388,10 +409,13 @@ export function buildExternalAgentMappingPayload(
       : english
         ? "Use the native Codex subagent tool to delegate only to the listed team members. Let Codex decide whether to run members in parallel, wait for results, or continue delegation. Include needed excerpts for members without tools."
         : "使用 Codex 原生子智能体工具，只委派本轮列出的成员。由 Codex 自己决定并行、等待结果和继续委派。没有作品工具的成员需要你在任务中附上必要的正文和设定。";
-    team.memberTools = documents;
+    team.memberTools = `${documents}\n${localCopyRules[promptLocale]}`;
     team.memberNoTools = english
-      ? "Use only the supplied task and references. Return suggestions to the lead."
-      : "仅依据委派内容及提供的参考资料工作，把建议交回主智能体。";
+      ? "Read the work with list, read and search, and bound skills and materials with `read_copy` (the material index is `素材/INDEX.md`). Make no changes. Return suggestions to the lead."
+      : "用 list、read、search 读取作品，用 `read_copy` 读取绑定的技能和素材（素材索引在 `素材/INDEX.md`），不做改动，把建议交回主智能体。";
+  } else if (channel === "antigravity") {
+    team.memberTools = localMappingPaths(team.memberTools);
+    team.memberNoTools = localMappingPaths(team.memberNoTools);
   }
   if (channel === "pi") {
     team.main = english
@@ -482,11 +506,16 @@ export function buildExternalAgentMappingPayload(
         ? "Use deepwrite_work for manuscript documents and proposals. Only use read, edit and write on listed material and skill copies. Read the copy before editing. DeepWrite handles library writeback according to the user's approval setting."
         : "正文只能用 deepwrite_work 工具读取和提交提案。用 read、edit 和 write 按索引路径直接读写已绑定的素材与技能副本，修改前先读取。DeepWrite 按当前审批设置处理来源库回写。"
       : local
-        ? english
-          ? "Use the mapped references supplied in context. Never use native file or shell tools."
-          : "素材与技能副本由宿主自动加载。禁止使用原生文件、终端或命令工具。"
-        : copyRules[promptLocale];
-  const baseRules = `${copies}\n${documents}\n${restrictionRules[promptLocale]}\n${replyRules[promptLocale]}${roster}`;
+        ? localCopyRules[promptLocale]
+        : channel === "antigravity"
+          ? localMappingPaths(copyRules[promptLocale])
+          : copyRules[promptLocale];
+  const restrictions = local
+    ? localRestrictionRules[promptLocale]
+    : channel === "antigravity"
+      ? localMappingPaths(restrictionRules[promptLocale])
+      : restrictionRules[promptLocale];
+  const baseRules = `${copies}\n${documents}\n${restrictions}\n${replyRules[promptLocale]}${roster}`;
   const graphSkills = getWorkGraphBuiltinSkillsForWorkspace(work.workType);
   const graphSkillRules = graphSkills.length
     ? [

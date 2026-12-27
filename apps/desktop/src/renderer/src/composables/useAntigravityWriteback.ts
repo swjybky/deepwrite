@@ -136,7 +136,9 @@ export function useAntigravityWriteback(
       .filter(
         (change) =>
           (!path || change.path === path) &&
-          (action === "discard" || (!change.conflict && !change.readOnly))
+          (action === "discard" ||
+            (!change.readOnly &&
+              (action === "overwrite" ? !change.removed : !change.conflict)))
       )
       .map(({ path: entryPath }) => ({ path: entryPath, action }));
     if (!entries.length) return;

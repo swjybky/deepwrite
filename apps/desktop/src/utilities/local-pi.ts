@@ -133,7 +133,7 @@ export async function runPi(run: LocalSdkRun) {
         async (flags) => {
           flags.push("--model", run.model);
           if (run.thoughtLevel) flags.push("--thinking", run.thoughtLevel);
-          await withPiRpc(session, flags, async (rpc) => {
+          await withPiRpc({ ...session, cwd: run.cwd }, flags, async (rpc) => {
             const state = await rpc.request("get_state");
             const { provider, id } = record(state.model);
             if (

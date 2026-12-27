@@ -36,6 +36,7 @@ import {
   OfficialAgentConfigError,
   type OfficialAgentStore
 } from "../official-agent-store";
+import { mappedRole } from "../../utilities/work-mapping-layout";
 import { rejectedAntigravityCommand } from "./antigravity-commands";
 import type { IpcCommandContext } from "./command-types";
 import {
@@ -136,7 +137,7 @@ async function prepareMappedWork(
   );
   const mapping = await requestAntigravityWork(
     ctx.supervisor.requestCommand.bind(ctx.supervisor),
-    instructions
+    { ...instructions, agent: channel }
   );
   if (mapping.workId !== workId)
     throw new Error("Unexpected mapping identity.");
@@ -231,7 +232,12 @@ function localHost(
             cwd: mapping.cwd,
             tmp: mapping.tmp,
             activePaths: mapping.activePaths,
-            rules: instructions.instructions,
+            // The rest is in the agent's own folder. Claude Code gives its rule
+            // file less weight, so the role stays in the system prompt.
+            rules:
+              provider === "claude-code"
+                ? mappedRole(instructions.instructions, instructions.rules)
+                : "",
             members
           };
         }

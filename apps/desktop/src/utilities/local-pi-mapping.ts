@@ -4,8 +4,12 @@ import {
 } from "@deepwrite/contracts";
 
 import { READ_ONLY_LOCAL_TOOLS } from "./local-agent-members";
+import { memberFileNames } from "./work-mapping-layout";
 
-const piReadTools = [...READ_ONLY_LOCAL_TOOLS];
+// Pi reads copies through its own file server instead of `read_copy`.
+const piReadTools = [...READ_ONLY_LOCAL_TOOLS].filter(
+  (name) => name !== "read_copy"
+);
 
 type Member = LocalAgentRuntime["members"][number];
 
@@ -70,13 +74,14 @@ export function piProjectFiles(
     ],
     subagents: { disableBuiltins: true, agentExcludeDirs: ["../.agents"] }
   };
+  const names = memberFileNames(members);
   return [
     {
       path: ".pi/settings.json",
       content: JSON.stringify(settings, null, 2) + "\n"
     },
-    ...members.map((member) => ({
-      path: ".pi/agents/" + member.nativeName + ".md",
+    ...members.map((member, index) => ({
+      path: ".pi/agents/" + names[index] + ".md",
       content: roleFile(member, available, files)
     }))
   ];

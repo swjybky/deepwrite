@@ -12,7 +12,8 @@ export const READ_ONLY_LOCAL_TOOLS = new Set([
   "search",
   "graph_list",
   "graph_read",
-  "query_book_ranks"
+  "query_book_ranks",
+  "read_copy"
 ]);
 
 export function isReadOnlyLocalTool(name: string): boolean {
