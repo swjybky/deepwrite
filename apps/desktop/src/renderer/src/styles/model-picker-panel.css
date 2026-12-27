@@ -442,10 +442,8 @@
 .model-picker-priced-option {
   display: flex;
   flex: 1;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 2px 6px;
+  flex-direction: column;
+  gap: 2px;
   min-width: 0;
 }
 

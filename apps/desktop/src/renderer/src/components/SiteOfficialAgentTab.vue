@@ -291,26 +291,24 @@ watch(
             row.model.name.slice(0, 1).toUpperCase()
           }}</span>
           <div class="agent-model-details">
-            <div class="agent-model-title-row">
-              <span class="agent-model-name">
-                <strong :title="row.model.name">{{ row.model.name }}</strong>
-                <span
-                  class="agent-model-pill"
-                  :class="{ 'is-disabled': !row.enabled }"
-                >
-                  {{
-                    row.enabled
-                      ? t("modelStatusEnabled")
-                      : t("modelStatusDisabled")
-                  }}
-                </span>
+            <div class="agent-model-name">
+              <strong :title="row.model.name">{{ row.model.name }}</strong>
+              <span
+                class="agent-model-pill"
+                :class="{ 'is-disabled': !row.enabled }"
+              >
+                {{
+                  row.enabled
+                    ? t("modelStatusEnabled")
+                    : t("modelStatusDisabled")
+                }}
               </span>
-              <ModelTokenPrices
-                v-if="row.model.pricingUsdPerMillion"
-                :prices="{ usd: row.model.pricingUsdPerMillion }"
-                :policy="policy"
-              />
             </div>
+            <ModelTokenPrices
+              v-if="row.model.pricingUsdPerMillion"
+              :prices="{ usd: row.model.pricingUsdPerMillion }"
+              :policy="policy"
+            />
             <div class="agent-thought-chips">
               <code class="agent-model-id">{{ row.model.id }}</code>
               <span
@@ -618,17 +616,11 @@ watch(
   gap: 4px;
 }
 
-.agent-model-title-row,
 .agent-model-name {
   display: flex;
   align-items: center;
   min-width: 0;
   gap: 8px;
-}
-
-.agent-model-title-row {
-  flex-wrap: wrap;
-  gap: 4px 14px;
 }
 
 .agent-model-name strong {

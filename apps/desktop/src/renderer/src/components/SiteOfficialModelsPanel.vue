@@ -501,10 +501,6 @@ function quotaSummary(): string {
                 <strong :title="model.label">{{ model.label }}</strong>
                 <span class="site-model-available">{{ t("available") }}</span>
               </span>
-              <ModelTokenPrices
-                :prices="{ cny: model }"
-                :policy="agentSetup.state.value?.transferPolicy"
-              />
               <span
                 v-if="model.description?.trim()"
                 class="site-model-description"
@@ -513,6 +509,10 @@ function quotaSummary(): string {
                 {{ model.description }}
               </span>
             </div>
+            <ModelTokenPrices
+              :prices="{ cny: model }"
+              :policy="agentSetup.state.value?.transferPolicy"
+            />
             <small>
               {{ model.provider }} · {{ model.modelId
               }}{{
