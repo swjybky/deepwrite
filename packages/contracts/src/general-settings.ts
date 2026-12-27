@@ -13,7 +13,8 @@ import { createDefaultContextCompactionSettings } from "./session/context-compac
 import { ExternalAgentSelectionSchema } from "./session/external-agent";
 import {
   createDefaultMoreFeaturesSettings,
-  MoreFeaturesSettingsSchema
+  MoreFeaturesSettingsSchema,
+  migrateSidebarSettings
 } from "./more-features-settings";
 import {
   PROMPT_TEXT_ATTACHMENT_DEFAULT_CONTENT_LENGTH,
@@ -47,14 +48,12 @@ export type TextViewMode = z.infer<typeof TextViewModeSchema>;
 
 export const SidebarVisibilitySchema = z
   .object({
-    dwPresets: z.boolean().default(true),
-    agentTeams: z.boolean().default(true),
     moreFeatures: z.boolean().default(true)
   })
   .strict();
 export type SidebarVisibility = z.infer<typeof SidebarVisibilitySchema>;
 
-export const GeneralSettingsSchema = z
+const CurrentGeneralSettingsSchema = z
   .object({
     permissionMode: GeneralPermissionModeSchema,
     autoSave: z.boolean(),
@@ -113,6 +112,11 @@ export const GeneralSettingsSchema = z
       )
     )
   }));
+
+export const GeneralSettingsSchema = z.preprocess(
+  migrateSidebarSettings,
+  CurrentGeneralSettingsSchema
+);
 export type GeneralSettings = z.infer<typeof GeneralSettingsSchema>;
 
 export const GeneralSettingsSnapshotSchema = z.object({

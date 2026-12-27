@@ -459,6 +459,8 @@ export function createDefaultEditorToolbarSettings(): EditorToolbarSettings {
 }
 
 export const MORE_FEATURE_IDS = [
+  "dw-preset-workbench",
+  "agent-teams",
   "chat-assistant",
   "skill-marketplace",
   "agent-team-marketplace",
@@ -472,22 +474,23 @@ export const MORE_FEATURE_IDS = [
   "style-comparison",
   "book-identity",
   "cloud-backup",
-  "zhuque-detection",
-  "dw-preset-workbench"
+  "zhuque-detection"
 ] as const;
 
 export function createDefaultMoreFeaturesSettings(): MoreFeaturesSettings {
   return MORE_FEATURE_IDS.map((id) => ({
     id,
     visible:
+      id === "dw-preset-workbench" ||
+      id === "agent-teams" ||
       id === "chat-assistant" ||
       id === "skill-marketplace" ||
       id === "agent-team-marketplace" ||
       id === "rank-radar" ||
       id === "short-book-analysis" ||
       id === "long-book-analysis" ||
-      id === "device-sync" ||
-      id === "dw-preset-workbench"
+      id === "device-sync",
+    pinned: id === "dw-preset-workbench" || id === "agent-teams"
   }));
 }
 
@@ -528,11 +531,7 @@ export function createDefaultGeneralSettings(): GeneralSettings {
     defaultTextViewMode: "edit",
     bodyTextFormats: createDefaultBodyTextFormats(),
     editorToolbar: createDefaultEditorToolbarSettings(),
-    sidebarVisibility: {
-      dwPresets: true,
-      agentTeams: true,
-      moreFeatures: true
-    },
+    sidebarVisibility: { moreFeatures: true },
     moreFeatures: createDefaultMoreFeaturesSettings()
   };
 }

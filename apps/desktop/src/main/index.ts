@@ -1824,20 +1824,29 @@ function syncApplicationMenu(): void {
           { role: "editMenu" },
           {
             label: nativeText("view"),
-            submenu: (["dwPresets", "agentTeams", "moreFeatures"] as const).map(
-              (id) => ({
-                label: nativeText(id),
-                type: "checkbox" as const,
-                checked: cachedGeneralSettings.sidebarVisibility[id],
-                click: () => {
-                  if (mainWindow && !mainWindow.isDestroyed())
-                    detachedIpc.send(mainWindow, {
-                      type: "sidebar.toggle",
-                      id
-                    });
-                }
-              })
-            )
+            submenu: (
+              [
+                ["dw-preset-workbench", "dwPresets"],
+                ["agent-teams", "agentTeams"],
+                ["moreFeatures", "moreFeatures"]
+              ] as const
+            ).map(([id, label]) => ({
+              label: nativeText(label),
+              type: "checkbox" as const,
+              checked:
+                id === "moreFeatures"
+                  ? cachedGeneralSettings.sidebarVisibility.moreFeatures
+                  : cachedGeneralSettings.moreFeatures.some(
+                      (entry) => entry.id === id && entry.visible
+                    ),
+              click: () => {
+                if (mainWindow && !mainWindow.isDestroyed())
+                  detachedIpc.send(mainWindow, {
+                    type: "sidebar.toggle",
+                    id
+                  });
+              }
+            }))
           },
           { role: "windowMenu" }
         ])

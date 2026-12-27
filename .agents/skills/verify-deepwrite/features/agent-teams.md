@@ -19,7 +19,7 @@
 
 ## How to get to it (user POV)
 
-- 左侧栏主要功能区点「智能体团队」。
+- 左侧栏主要功能区点「智能体团队」；取消置顶后在「更多功能」列表里。
 - 作品行点「<书名>更多操作」→「绑定」→ 左侧栏点「团队」。
 - 作品对话区底部点「模型配置」→ 下拉「选择智能体运行模式」。
 - 外部控制接口：`list_agent_teams`、`save_agent_team`、`manage_agent_team`、`manage_team_preset_member`、`get_work_bindings`、`update_work_bindings`。

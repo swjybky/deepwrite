@@ -8,32 +8,37 @@ import {
 } from "./general-settings";
 
 describe("general settings contracts", () => {
-  it("defaults missing sidebar entries to visible without altering child preferences", () => {
-    const { sidebarVisibility, ...legacy } = createDefaultGeneralSettings();
-    expect(sidebarVisibility).toEqual({
-      dwPresets: true,
-      agentTeams: true,
-      moreFeatures: true
-    });
-    expect(GeneralSettingsSchema.parse(legacy).sidebarVisibility).toEqual(
-      sidebarVisibility
-    );
+  it("moves the former top-level rows into pinned features, keeping their visibility", () => {
+    const defaults = createDefaultGeneralSettings();
+    const { sidebarVisibility: _, moreFeatures: __, ...base } = defaults;
+    expect(GeneralSettingsSchema.parse(base)).toEqual(defaults);
+
     const parsed = GeneralSettingsSchema.parse({
-      ...legacy,
-      sidebarVisibility: { moreFeatures: false }
+      ...base,
+      sidebarVisibility: {
+        dwPresets: true,
+        agentTeams: false,
+        moreFeatures: false
+      },
+      moreFeatures: [
+        { id: "device-sync", visible: false },
+        { id: "chat-assistant", visible: true },
+        { id: "dw-preset-workbench", visible: false }
+      ]
     });
-    expect(parsed.sidebarVisibility).toEqual({
-      dwPresets: true,
-      agentTeams: true,
-      moreFeatures: false
-    });
-    expect(parsed.moreFeatures).toEqual(legacy.moreFeatures);
+    expect(parsed.sidebarVisibility).toEqual({ moreFeatures: false });
+    expect(parsed.moreFeatures.slice(0, 4)).toEqual([
+      { id: "dw-preset-workbench", visible: true, pinned: true },
+      { id: "agent-teams", visible: false, pinned: true },
+      { id: "device-sync", visible: false, pinned: false },
+      { id: "chat-assistant", visible: true, pinned: false }
+    ]);
+    expect(GeneralSettingsSchema.parse(parsed)).toEqual(parsed);
+
     for (const invalid of [{ unknown: false }, { agentTeams: "false" }]) {
       expect(
-        GeneralSettingsSchema.safeParse({
-          ...legacy,
-          sidebarVisibility: invalid
-        }).success
+        GeneralSettingsSchema.safeParse({ ...base, sidebarVisibility: invalid })
+          .success
       ).toBe(false);
     }
   });

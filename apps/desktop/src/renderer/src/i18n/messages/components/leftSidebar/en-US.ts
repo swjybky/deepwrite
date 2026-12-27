@@ -7,6 +7,8 @@ export default {
   openInNewWindow: "Open in new window",
   focusDetachedWindow: "Focus window",
   returnToMainWindow: "Return to main window",
+  pinEntry: "Pin",
+  unpinEntry: "Unpin",
   hideEntry: "Hide",
   openedInWindow: "Open in separate window",
   hiddenEntryToast: 'Hidden "{name}"',

@@ -30,7 +30,7 @@ const t = createScopedTranslator("components.sidebarProfileMenu");
 const navT = createScopedTranslator("components.leftSidebar");
 const sidebar = inject(sidebarControlKey)!;
 const hiddenEntries = computed(() =>
-  sidebarEntries.filter(({ id }) => !sidebar.visibility[id])
+  sidebarEntries.filter(({ id }) => !sidebar.isVisible(id))
 );
 const VersionUpdateDialog = defineAsyncComponent(
   () => import("./VersionUpdateDialog.vue")
@@ -298,7 +298,7 @@ onBeforeUnmount(() => {
               "
             >
               <AppIcon :name="entry.icon" :size="16" />
-              <span>{{ t("showEntry", { name: navT(entry.id) }) }}</span>
+              <span>{{ t("showEntry", { name: navT(entry.label) }) }}</span>
             </button>
           </div>
           <button type="button" role="menuitem" @click="openAnnouncementDialog">

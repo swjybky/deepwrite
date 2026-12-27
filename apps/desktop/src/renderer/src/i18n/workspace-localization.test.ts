@@ -66,7 +66,8 @@ describe("workspace interface localization", () => {
     const create = vi.fn();
     const actions = {
       sidebar: {
-        visibility: { dwPresets: true, agentTeams: false, moreFeatures: true },
+        isVisible: (id: string) => id !== "agent-teams",
+        setPinned: vi.fn(),
         setVisible: vi.fn(),
         restoreDefaults: vi.fn()
       },
@@ -100,12 +101,12 @@ describe("workspace interface localization", () => {
     expect(menus.value[1].options).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
-          value: "dwPresets",
+          value: "dw-preset-workbench",
           label: "DW presets",
           checked: true
         }),
         expect.objectContaining({
-          value: "agentTeams",
+          value: "agent-teams",
           label: "Agent teams",
           checked: false
         }),
@@ -116,8 +117,11 @@ describe("workspace interface localization", () => {
         })
       ])
     );
-    menus.value[1].run("agentTeams");
-    expect(actions.sidebar.setVisible).toHaveBeenCalledWith("agentTeams", true);
+    menus.value[1].run("agent-teams");
+    expect(actions.sidebar.setVisible).toHaveBeenCalledWith(
+      "agent-teams",
+      true
+    );
     menus.value[0]?.run("create");
     expect(create).toHaveBeenCalledOnce();
   });

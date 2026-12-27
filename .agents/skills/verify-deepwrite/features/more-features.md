@@ -2,11 +2,12 @@
 
 最近实测：2026-12-23。资源广场、双端同步批量处理：2026-12-26。广场快捷发布：2026-12-27。
 
-侧栏「更多功能」收纳独立聊天助手、资源广场、风向标、拆书分析、双端同步与可按需开启的 6 项扩展工具（长篇整书拆解、长篇转素材库、修改分析、文风比对、书名·简介·封面、朱雀检测）；底部「配置更多功能」直达设置页，可开关显示与排序并一键恢复默认。旧版「云端备份」已无界面入口。
+侧栏「更多功能」收纳独立聊天助手、资源广场、风向标、拆书分析、双端同步与可按需开启的 6 项扩展工具（长篇整书拆解、长篇转素材库、修改分析、文风比对、书名·简介·封面、朱雀检测）；「DW 预设」和「智能体团队」也属于更多功能，默认置顶，显示在「更多功能」上方。底部「配置更多功能」直达设置页，可置顶、开关显示与排序并一键恢复默认。旧版「云端备份」已无界面入口。
 
 ## Sub-features
 
 - `more-default-items` 展开「更多功能」并打开默认显示的独立聊天助手、短篇拆书分析、长篇拆书分析与双端同步页。
+- `more-pin` 条目三点菜单第一项是「置顶」或「取消置顶」。置顶的条目移到「更多功能」上方，取消后回到列表里。「更多功能」自身没有这一项。
 - `more-marketplace-browse` 「广场」：未登录也能浏览技能、团队、预设、经验、试笔五类；点赞、评分和进入「发布」时弹出登录框。
 - `more-marketplace-publish` 广场搜索旁的「发布」直达当前分类表单。顶部「发布」标签保留五个发布入口和「我的发布」列表，可按类型筛选、开关广场展示、编辑和删除。
 - `more-rank-radar` 「风向标」抓取番茄四个榜和起点两个榜，按分类和书籍展示，并把榜单交给聊天助手；智能体可用 `query_book_ranks` 查榜。
@@ -28,6 +29,7 @@ Preconditions:
 
 - **打标记。** `pnpm -s dwtest logs mark before-more`。
 - **展开更多功能。** 运行 `pnpm -s dwtest ui click --role button --name 更多功能 --exact`。截图保存至 `<日期>-more-features/1-more-menu.png`。全新配置下默认列出：聊天、资源广场、风向标、短篇拆书分析、长篇拆书分析、双端同步与「配置更多功能」。
+- **置顶。** 点 `pnpm -s dwtest ui click --role button --name 资源广场的更多操作`、`pnpm -s dwtest ui click --role menuitem --name 置顶 --exact`，`ui snapshot --role navigation --name 主要功能` 里「资源广场」排到「更多功能」前面。再点同一菜单的「取消置顶」还原。设置页的按钮名是 `置顶<标题>`、`取消置顶<标题>`，上移下移只在本组内生效。
 - **独立聊天助手。** 运行 `pnpm -s dwtest ui click --role button --name 打开独立聊天助手`，`ui snapshot` 出现浮动 `dialog "独立聊天助手"`；点 `pnpm -s dwtest ui click --role button --name 最小化聊天助手` 收起。
 - **资源广场。** 发布、点赞和评分会真实写入，只连本机小站验证：启动时加 `MAIN_VITE_DEEPWRITE_PUBLIC_DATA_API_BASE_URL=http://127.0.0.1:<端口> MAIN_VITE_DEEPWRITE_PUBLIC_DATA_API_KEY=<本机公共凭据>`，用本机测试账号登录。
   - 未登录：`pnpm -s dwtest ui click --role button --name 资源广场` 直接打开 `main "资源广场"`。依次点 `技能`、`团队`、`预设`、`经验`、`试笔` 都有列表；点 `点赞` 或标签 `发布` 弹出 `dialog "登录 DeepWrite 账号"`，登录后继续刚才的动作。

@@ -1,6 +1,8 @@
 export default {
-  sidebarEntries: "Sidebar entries",
-  displayAndOrder: "Visibility and order",
+  pinned: "Pinned",
+  noPinned: "Nothing pinned",
+  pin: "Pin {name}",
+  unpin: "Unpin {name}",
   restoreDefaults: "Restore defaults",
   moveUp: "Move {name} up",
   moveDown: "Move {name} down",

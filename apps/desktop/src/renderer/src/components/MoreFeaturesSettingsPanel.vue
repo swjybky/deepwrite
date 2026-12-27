@@ -1,10 +1,7 @@
 <script setup lang="ts">
 import { computed, inject } from "vue";
-import type { MoreFeaturesSettings } from "@deepwrite/contracts";
-import {
-  sidebarControlKey,
-  sidebarEntries
-} from "../composables/sidebarControl";
+import type { MoreFeatureId, MoreFeaturesSettings } from "@deepwrite/contracts";
+import { sidebarControlKey } from "../composables/sidebarControl";
 import { createScopedTranslator } from "../i18n";
 import AgentTeamSwitch from "./AgentTeamSwitch.vue";
 import AppIcon from "./AppIcon.vue";
@@ -16,13 +13,21 @@ const sidebar = inject(sidebarControlKey)!;
 const props = defineProps<{ settings: MoreFeaturesSettings }>();
 const emit = defineEmits<{ update: [settings: MoreFeaturesSettings] }>();
 const features = computed(() => configuredMoreFeatures(props.settings));
+const groups = computed(() =>
+  [true, false].map((pinned) => ({
+    pinned,
+    features: features.value.filter((entry) => entry.pinned === pinned)
+  }))
+);
 
-function moveFeature(index: number, direction: -1 | 1): void {
-  const target = index + direction;
-  if (target < 0 || target >= features.value.length) return;
-  const next = features.value.map(({ id, visible }) => ({ id, visible }));
-  [next[index], next[target]] = [next[target]!, next[index]!];
-  next.push({ id: "agent-team-marketplace", visible: false });
+function swapFeatures(id: MoreFeatureId, neighbor: MoreFeatureId): void {
+  const next: MoreFeaturesSettings = features.value.map(
+    ({ id, visible, pinned }) => ({ id, visible, pinned })
+  );
+  const from = next.findIndex((entry) => entry.id === id);
+  const to = next.findIndex((entry) => entry.id === neighbor);
+  [next[from], next[to]] = [next[to]!, next[from]!];
+  next.push({ id: "agent-team-marketplace", visible: false, pinned: false });
   props.settings.forEach((preference, index) => {
     if (!next.some(({ id }) => id === preference.id)) {
       next.splice(index, 0, preference);
@@ -34,85 +39,93 @@ function moveFeature(index: number, direction: -1 | 1): void {
 
 <template>
   <section class="settings-group more-features-settings">
-    <div class="more-features-heading">
-      <h2 class="settings-group-title">{{ t("sidebarEntries") }}</h2>
-      <button
-        type="button"
-        class="dialog-primary-button"
-        @click="sidebar.restoreDefaults"
-      >
-        {{ t("restoreDefaults") }}
-      </button>
-    </div>
-
-    <div class="settings-card">
-      <div
-        v-for="entry in sidebarEntries"
-        :key="entry.id"
-        class="settings-item more-features-row"
-        :data-sidebar-entry="entry.id"
-      >
-        <span class="more-features-icon"
-          ><AppIcon :name="entry.icon" :size="18"
-        /></span>
-        <span class="settings-item-text"
-          ><strong>{{ navT(entry.id) }}</strong></span
+    <template v-for="group in groups" :key="String(group.pinned)">
+      <div class="more-features-heading">
+        <h2 class="settings-group-title">
+          {{ group.pinned ? t("pinned") : navT("moreFeatures") }}
+        </h2>
+        <button
+          v-if="group.pinned"
+          type="button"
+          class="dialog-primary-button"
+          @click="sidebar.restoreDefaults"
         >
-        <span class="settings-toggle">
+          {{ t("restoreDefaults") }}
+        </button>
+        <span v-else class="settings-toggle" data-sidebar-entry="moreFeatures">
           <AgentTeamSwitch
-            :model-value="sidebar.visibility[entry.id]"
-            :label="t('showFeature', { name: navT(entry.id) })"
-            @update:model-value="sidebar.setVisible(entry.id, $event)"
+            :model-value="sidebar.isVisible('moreFeatures')"
+            :label="t('showFeature', { name: navT('moreFeatures') })"
+            @update:model-value="sidebar.setVisible('moreFeatures', $event)"
           />
         </span>
       </div>
-    </div>
-    <h2 class="settings-group-title">{{ t("displayAndOrder") }}</h2>
-    <div class="settings-card">
-      <div
-        v-for="({ feature, visible }, index) in features"
-        :key="feature.id"
-        class="settings-item more-features-row"
-        :data-more-feature-id="feature.id"
+      <p
+        v-if="group.pinned && !group.features.length"
+        class="more-features-empty"
       >
-        <span class="more-features-icon"
-          ><AppIcon :name="feature.icon" :size="18"
-        /></span>
-        <span class="settings-item-text">
-          <strong>{{ feature.label }}</strong>
-          <small>{{ feature.description }}</small>
-        </span>
-        <div class="more-features-controls">
-          <button
-            type="button"
-            class="more-features-move"
-            :disabled="index === 0"
-            :aria-label="t('moveUp', { name: feature.label })"
-            :title="t('moveUp', { name: feature.label })"
-            @click="moveFeature(index, -1)"
-          >
-            <AppIcon name="arrow-up" :size="15" />
-          </button>
-          <button
-            type="button"
-            class="more-features-move more-features-move-down"
-            :disabled="index === features.length - 1"
-            :aria-label="t('moveDown', { name: feature.label })"
-            :title="t('moveDown', { name: feature.label })"
-            @click="moveFeature(index, 1)"
-          >
-            <AppIcon name="arrow-up" :size="15" />
-          </button>
-          <span class="settings-toggle">
-            <AgentTeamSwitch
-              :model-value="visible"
-              :label="t('showFeature', { name: feature.label })"
-              @update:model-value="sidebar.setVisible(feature.id, $event)"
-            />
+        {{ t("noPinned") }}
+      </p>
+      <div v-if="group.features.length" class="settings-card">
+        <div
+          v-for="({ feature, visible }, index) in group.features"
+          :key="feature.id"
+          class="settings-item more-features-row"
+          :data-more-feature-id="feature.id"
+        >
+          <span class="more-features-icon"
+            ><AppIcon :name="feature.icon" :size="18"
+          /></span>
+          <span class="settings-item-text">
+            <strong>{{ feature.label }}</strong>
+            <small>{{ feature.description }}</small>
           </span>
+          <div class="more-features-controls">
+            <button
+              type="button"
+              class="more-features-move"
+              :class="{ 'is-pinned': group.pinned }"
+              :aria-label="
+                t(group.pinned ? 'unpin' : 'pin', { name: feature.label })
+              "
+              :title="
+                t(group.pinned ? 'unpin' : 'pin', { name: feature.label })
+              "
+              @click="sidebar.setPinned(feature.id, !group.pinned)"
+            >
+              <AppIcon name="pin" :size="15" />
+            </button>
+            <button
+              type="button"
+              class="more-features-move"
+              :disabled="index === 0"
+              :aria-label="t('moveUp', { name: feature.label })"
+              :title="t('moveUp', { name: feature.label })"
+              @click="swapFeatures(feature.id, group.features[index - 1]!.id)"
+            >
+              <AppIcon name="arrow-up" :size="15" />
+            </button>
+            <button
+              type="button"
+              class="more-features-move more-features-move-down"
+              :disabled="index === group.features.length - 1"
+              :aria-label="t('moveDown', { name: feature.label })"
+              :title="t('moveDown', { name: feature.label })"
+              @click="swapFeatures(feature.id, group.features[index + 1]!.id)"
+            >
+              <AppIcon name="arrow-up" :size="15" />
+            </button>
+            <span class="settings-toggle">
+              <AgentTeamSwitch
+                :model-value="visible"
+                :label="t('showFeature', { name: feature.label })"
+                @update:model-value="sidebar.setVisible(feature.id, $event)"
+              />
+            </span>
+          </div>
         </div>
       </div>
-    </div>
+    </template>
   </section>
 </template>
 
@@ -131,8 +144,17 @@ function moveFeature(index: number, direction: -1 | 1): void {
   margin: 0;
 }
 
-.settings-card + .settings-group-title {
+:is(.settings-card, .more-features-empty) + .more-features-heading {
   margin-top: 24px;
+}
+
+.more-features-empty {
+  margin: 0;
+  color: var(--text-tertiary);
+}
+
+.more-features-move.is-pinned {
+  color: var(--accent);
 }
 
 .more-features-row {

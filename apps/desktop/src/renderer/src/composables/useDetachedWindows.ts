@@ -108,12 +108,11 @@ interface MainHost {
   syncGeneralSettings(settings: GeneralSettings): void;
   action(action: DetachedMainAction): Promise<boolean>;
 }
-function featureKey(id: MoreFeatureId | "agent-teams"): DetachedWindowKey {
+function featureKey(id: MoreFeatureId): DetachedWindowKey {
   return id === "agent-teams" ? id : `more-feature:${id}`;
 }
 function installMainHost(host: MainHost) {
   const layout = useLayoutStore();
-  const settings = useSettingsStore();
   const conversations = useConversationStore();
   const { chat, featureHost } = host;
   beforeOpen = async (key) => {
@@ -159,15 +158,16 @@ function installMainHost(host: MainHost) {
     beforeOpen = undefined;
   });
   watch(
-    () => settings.generalSettings.sidebarVisibility,
-    ({ dwPresets, agentTeams }, previous) => {
+    () =>
+      (["dw-preset-workbench", "agent-teams"] as const).map((id) =>
+        host.sidebar.isVisible(id)
+      ),
+    ([presets, teams], [hadPresets, hadTeams]) => {
       const hidden =
-        (previous.dwPresets &&
-          !dwPresets &&
+        (hadPresets &&
+          !presets &&
           layout.workspaceMainView === "dw-preset-workbench") ||
-        (previous.agentTeams &&
-          !agentTeams &&
-          layout.workspaceMainView === "agent-team");
+        (hadTeams && !teams && layout.workspaceMainView === "agent-team");
       if (hidden && !hasDetachedDraft()) featureHost.showConversation();
     }
   );
@@ -194,13 +194,12 @@ async function restore(
 ) {
   const { featureHost: features } = host;
   if (useLayoutStore().currentView === "settings") features.closeSettings();
-  if (event.key === "agent-teams") {
-    await features.openAgentTeams();
-    selectDetachedTeam(event.teamId);
-    return;
-  }
   const id = MORE_FEATURE_IDS.find((id) => featureKey(id) === event.key);
   switch (id) {
+    case "agent-teams":
+      await features.openAgentTeams();
+      selectDetachedTeam(event.teamId);
+      return;
     case "chat-assistant":
       return host.chat.open();
     case "skill-marketplace":
@@ -240,7 +239,7 @@ export function useWindowSync(host?: MainHost) {
         break;
       case "sidebar.toggle":
         if (host)
-          host.sidebar.setVisible(event.id, !host.sidebar.visibility[event.id]);
+          host.sidebar.setVisible(event.id, !host.sidebar.isVisible(event.id));
         break;
       case "generalSettings.changed": {
         if (host) return host.syncGeneralSettings(event.settings);

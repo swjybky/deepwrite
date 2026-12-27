@@ -21,6 +21,7 @@ import SidebarNavItem from "./SidebarNavItem.vue";
 import { configuredMoreFeatures } from "./sidebarMoreFeatures";
 import type {
   MarketplaceSession,
+  MoreFeatureId,
   MoreFeaturesSettings
 } from "@deepwrite/contracts";
 import { createDefaultMoreFeaturesSettings } from "@deepwrite/contracts/renderer";
@@ -144,41 +145,62 @@ function handleSidebarScroll(event: Event): void {
   if (element instanceof HTMLElement) sidebarScrollbar.reveal(element);
 }
 onBeforeUnmount(() => sidebarScrollbar.dispose());
-function openSettings(): void {
-  emit("openSettings");
-}
-
 type PrimaryFeatureId = DialogMode | "dw-preset-workbench" | "agent-teams";
 
 const sidebar = inject(sidebarControlKey)!;
 const moreExpanded = ref(false);
-const visibleMoreFeatures = computed(() =>
+const visibleFeatures = computed(() =>
   configuredMoreFeatures(
     props.moreFeaturesSettings ?? createDefaultMoreFeaturesSettings()
-  )
-    .filter(({ visible }) => visible)
-    .map(({ feature }) => feature)
+  ).filter(({ visible }) => visible)
+);
+const pinnedFeatures = computed(() =>
+  visibleFeatures.value.filter(({ pinned }) => pinned)
+);
+const unpinnedFeatures = computed(() =>
+  visibleFeatures.value.filter(({ pinned }) => !pinned)
 );
 
-function activateMoreFeature(
-  id:
-    | "chat-assistant"
-    | "long-book-analysis"
-    | "long-book-decomposition"
-    | "long-material-pack"
-    | "revision-analysis"
-    | "short-book-analysis"
-    | "style-comparison"
-    | "book-identity"
-    | "skill-marketplace"
-    | "agent-team-marketplace"
-    | "cloud-backup"
-    | "device-sync"
-    | "rank-radar"
-    | "zhuque-detection"
-    | "dw-preset-workbench"
-    | "runtime"
-): void {
+function backgroundStatus(id: MoreFeatureId): string | undefined {
+  switch (id) {
+    case "revision-analysis":
+      return props.revisionAnalysisRunning
+        ? t("revisionAnalysisIsRunningInTheBackground")
+        : undefined;
+    case "short-book-analysis":
+      return props.shortBookAnalysisRunning
+        ? t("shortStoryAnalysisIsRunningInTheBackground")
+        : undefined;
+    case "long-book-analysis":
+      return props.longBookAnalysisRunning
+        ? t("novelAnalysisIsRunningInTheBackground")
+        : undefined;
+    case "long-book-decomposition":
+      return props.longBookDecompositionRunning
+        ? t("novelAnalysisIsRunningInTheBackground")
+        : undefined;
+    case "book-identity":
+      return bookIdentityRunning.value
+        ? identityT("backgroundRunning")
+        : undefined;
+    case "long-material-pack":
+      return longMaterialPackRunning.value
+        ? packT("backgroundRunning")
+        : undefined;
+    default:
+      return undefined;
+  }
+}
+
+function activateMoreFeature(id: MoreFeatureId): void {
+  if (id === "dw-preset-workbench") {
+    emit("openDwPresetWorkbench");
+    return;
+  }
+  if (id === "agent-teams") {
+    emit("openAgentTeams");
+    return;
+  }
   if (id === "chat-assistant") {
     emit("openChatAssistant");
     return;
@@ -235,7 +257,6 @@ function activateMoreFeature(
     emit("openZhuqueDetection");
     return;
   }
-  openSettings();
 }
 </script>
 
@@ -286,38 +307,33 @@ function activateMoreFeature(
       @scroll.passive="handleSidebarScroll"
     >
       <nav
-        v-if="
-          sidebar.visibility.dwPresets ||
-          sidebar.visibility.agentTeams ||
-          sidebar.visibility.moreFeatures
-        "
+        v-if="pinnedFeatures.length || sidebar.isVisible('moreFeatures')"
         class="primary-nav scrollable-primary-nav"
         :aria-label="t('mainFeatures')"
       >
         <SidebarNavItem
-          v-if="sidebar.visibility.dwPresets"
-          id="dwPresets"
-          :label="t('dwPresets')"
-          :active="props.activePrimaryFeature === 'dw-preset-workbench'"
-          @activate="emit('openDwPresetWorkbench')"
+          v-for="{ feature } in pinnedFeatures"
+          :key="feature.id"
+          :id="feature.id"
+          :label="feature.label"
+          :description="feature.description"
+          pinned
+          :active="feature.id === activeMoreFeature"
+          @activate="activateMoreFeature(feature.id)"
         >
-          <AppIcon name="wand" :size="17" />
-          <span>{{ t("dwPresets") }}</span>
+          <AppIcon :name="feature.icon" :size="17" />
+          <span>{{ feature.label }}</span>
+          <span
+            v-if="backgroundStatus(feature.id)"
+            class="nav-background-status"
+            :title="backgroundStatus(feature.id)"
+          >
+            <i aria-hidden="true" />{{ t("inBackground") }}
+          </span>
         </SidebarNavItem>
 
         <SidebarNavItem
-          v-if="sidebar.visibility.agentTeams"
-          id="agentTeams"
-          :label="t('agentTeams')"
-          :active="props.activePrimaryFeature === 'agent-teams'"
-          @activate="emit('openAgentTeams')"
-        >
-          <AppIcon name="brain" :size="17" />
-          <span>{{ t("agentTeams") }}</span>
-        </SidebarNavItem>
-
-        <SidebarNavItem
-          v-if="sidebar.visibility.moreFeatures"
+          v-if="sidebar.isVisible('moreFeatures')"
           id="moreFeatures"
           :label="t('moreFeatures')"
           :expanded="moreExpanded"
@@ -328,12 +344,12 @@ function activateMoreFeature(
         </SidebarNavItem>
 
         <div
-          v-if="sidebar.visibility.moreFeatures && moreExpanded"
+          v-if="sidebar.isVisible('moreFeatures') && moreExpanded"
           id="more-feature-list"
           class="more-feature-list"
         >
           <SidebarNavItem
-            v-for="feature in visibleMoreFeatures"
+            v-for="{ feature } in unpinnedFeatures"
             :key="feature.id"
             :id="feature.id"
             :label="feature.label"
@@ -349,31 +365,9 @@ function activateMoreFeature(
               <small>{{ feature.description }}</small>
             </span>
             <span
-              v-if="
-                (feature.id === 'revision-analysis' &&
-                  props.revisionAnalysisRunning) ||
-                (feature.id === 'short-book-analysis' &&
-                  props.shortBookAnalysisRunning) ||
-                (feature.id === 'long-book-analysis' &&
-                  props.longBookAnalysisRunning) ||
-                (feature.id === 'book-identity' && bookIdentityRunning) ||
-                (feature.id === 'long-material-pack' &&
-                  longMaterialPackRunning) ||
-                (feature.id === 'long-book-decomposition' &&
-                  props.longBookDecompositionRunning)
-              "
+              v-if="backgroundStatus(feature.id)"
               class="nav-background-status"
-              :title="
-                feature.id === 'book-identity'
-                  ? identityT('backgroundRunning')
-                  : feature.id === 'long-material-pack'
-                    ? packT('backgroundRunning')
-                    : feature.id === 'revision-analysis'
-                      ? t('revisionAnalysisIsRunningInTheBackground')
-                      : feature.id === 'short-book-analysis'
-                        ? t('shortStoryAnalysisIsRunningInTheBackground')
-                        : t('novelAnalysisIsRunningInTheBackground')
-              "
+              :title="backgroundStatus(feature.id)"
             >
               <i aria-hidden="true" />{{ t("inBackground") }}
             </span>

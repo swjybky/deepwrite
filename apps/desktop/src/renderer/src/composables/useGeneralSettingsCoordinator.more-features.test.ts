@@ -13,23 +13,19 @@ describe("more features persistence", () => {
       ...createDefaultGeneralSettings(),
       autoSave: false,
       language: "en-US" as const,
-      sidebarVisibility: {
-        dwPresets: true,
-        agentTeams: false,
-        moreFeatures: true
-      }
+      sidebarVisibility: { moreFeatures: false }
     };
     test.coordinator.syncGeneralSettings(remote);
     expect(test.autoSaveEnabled.value).toBe(false);
     expect(test.settings.value).toEqual(remote);
     expect(save).not.toHaveBeenCalled();
     save.mockRejectedValueOnce(new Error("disk unavailable"));
-    test.coordinator.sidebar.setVisible("agentTeams", true);
+    test.coordinator.sidebar.setVisible("moreFeatures", true);
     await test.coordinator.drain();
     expect(test.settings.value).toEqual(remote);
   });
 
-  it("hides top-level entries independently, restores defaults atomically and rolls back failed saves", async () => {
+  it("hides the more features row independently, restores defaults atomically and rolls back failed saves", async () => {
     const test = harness();
     const { sidebar } = test.coordinator;
     const save = vi.mocked(test.api!.save);
@@ -39,28 +35,20 @@ describe("more features persistence", () => {
     }));
     const reordered = [...test.settings.value.moreFeatures].reverse();
     test.coordinator.updateMoreFeatures(reordered);
-    sidebar.setVisible("dwPresets", false);
-    sidebar.setVisible("agentTeams", false);
     sidebar.setVisible("moreFeatures", false);
     await test.coordinator.drain();
-    expect(sidebar.visibility).toEqual({
-      dwPresets: false,
-      agentTeams: false,
+    expect(test.settings.value.sidebarVisibility).toEqual({
       moreFeatures: false
     });
     expect(test.settings.value.moreFeatures).toEqual(reordered);
 
     save.mockRejectedValueOnce(new Error("disk unavailable"));
     sidebar.restoreDefaults();
-    expect(sidebar.visibility).toEqual({
-      dwPresets: true,
-      agentTeams: true,
+    expect(test.settings.value.sidebarVisibility).toEqual({
       moreFeatures: true
     });
     await test.coordinator.drain();
-    expect(sidebar.visibility).toEqual({
-      dwPresets: false,
-      agentTeams: false,
+    expect(test.settings.value.sidebarVisibility).toEqual({
       moreFeatures: false
     });
     expect(test.settings.value.moreFeatures).toEqual(reordered);
@@ -69,9 +57,7 @@ describe("more features persistence", () => {
     sidebar.restoreDefaults();
     await test.coordinator.drain();
     expect(save).toHaveBeenCalledTimes(1);
-    expect(sidebar.visibility).toEqual({
-      dwPresets: true,
-      agentTeams: true,
+    expect(test.settings.value.sidebarVisibility).toEqual({
       moreFeatures: true
     });
     expect(test.settings.value.moreFeatures).toEqual(
@@ -95,6 +81,29 @@ describe("more features persistence", () => {
       test.settings.value.moreFeatures.find(({ id }) => id === "chat-assistant")
         ?.visible
     ).toBe(false);
+  });
+
+  it("pins and unpins a feature, and reveals the list an unpinned feature returns to", () => {
+    const test = harness({ api: null });
+    const { sidebar } = test.coordinator;
+    const pinned = () =>
+      test.settings.value.moreFeatures
+        .filter((entry) => entry.pinned)
+        .map(({ id }) => id);
+    sidebar.setPinned("skill-marketplace", true);
+    expect(pinned()).toEqual([
+      "dw-preset-workbench",
+      "agent-teams",
+      "skill-marketplace",
+      "agent-team-marketplace"
+    ]);
+    sidebar.setVisible("moreFeatures", false);
+    sidebar.setPinned("agent-teams", false);
+    expect(pinned()).not.toContain("agent-teams");
+    expect(sidebar.isVisible("agent-teams")).toBe(true);
+    expect(sidebar.isVisible("moreFeatures")).toBe(true);
+    sidebar.restoreDefaults();
+    expect(pinned()).toEqual(["dw-preset-workbench", "agent-teams"]);
   });
 
   it("applies changes immediately and ignores older replies while serializing rapid edits", async () => {
@@ -141,11 +150,7 @@ describe("more features persistence", () => {
       const latest = {
         ...createDefaultGeneralSettings(),
         autoSave: false,
-        sidebarVisibility: {
-          dwPresets: false,
-          agentTeams: false,
-          moreFeatures: true
-        }
+        sidebarVisibility: { moreFeatures: true }
       };
       if (source === "broadcast") test.coordinator.syncGeneralSettings(latest);
       pending.resolve({
@@ -156,11 +161,7 @@ describe("more features persistence", () => {
       await test.coordinator.drain();
       expect(test.settings.value).toMatchObject({
         autoSave: false,
-        sidebarVisibility: {
-          dwPresets: false,
-          agentTeams: false,
-          moreFeatures: false
-        },
+        sidebarVisibility: { moreFeatures: false },
         moreFeatures: reordered
       });
     }

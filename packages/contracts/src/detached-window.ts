@@ -7,12 +7,18 @@ import {
 } from "./long-book-decomposition/target";
 import type { AppearanceSettings } from "./appearance";
 import type { GeneralSettings } from "./general-settings";
+import type { MoreFeatureId } from "./more-features-settings";
 
 export const DetachedWindowKeySchema = z.union([
   z.literal("agent-teams"),
-  z.templateLiteral(["more-feature:", z.enum(MORE_FEATURE_IDS)])
+  z.templateLiteral([
+    "more-feature:",
+    z.enum(MORE_FEATURE_IDS).exclude(["agent-teams"])
+  ])
 ]);
 export type DetachedWindowKey = z.infer<typeof DetachedWindowKeySchema>;
+/** A feature, or the "More features" row itself. */
+export type SidebarEntryId = MoreFeatureId | "moreFeatures";
 export interface DetachedWindowSummary {
   key: DetachedWindowKey;
   alwaysOnTop: boolean;
@@ -80,7 +86,7 @@ export const DetachedCommandSchema = z.discriminatedUnion("type", [
 export type DetachedCommand = z.infer<typeof DetachedCommandSchema>;
 export type DetachedEvent =
   | { type: "detachedWindows.stateChanged"; windows: DetachedWindowSummary[] }
-  | { type: "sidebar.toggle"; id: keyof GeneralSettings["sidebarVisibility"] }
+  | { type: "sidebar.toggle"; id: SidebarEntryId }
   | { type: "generalSettings.changed"; settings: GeneralSettings }
   | { type: "appearance.changed"; settings: AppearanceSettings }
   | { type: "agentTeamCatalog.changed" }

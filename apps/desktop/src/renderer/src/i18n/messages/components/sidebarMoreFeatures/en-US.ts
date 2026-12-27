@@ -1,4 +1,6 @@
 export default {
+  dwPresetsDescription: "Write and test writing presets",
+  agentTeamsDescription: "Manage teams of cooperating agents",
   marketplace: "Marketplace",
   discoverPlazaResources: "Skills, teams, presets, experience, and samples",
   chat: "Chat",

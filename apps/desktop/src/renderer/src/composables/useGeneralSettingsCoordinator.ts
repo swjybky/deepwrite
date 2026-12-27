@@ -166,7 +166,8 @@ function parseMoreFeaturesSettings(value: unknown): MoreFeaturesSettings {
     configured.add(item.id);
     preferences.push({
       id: item.id as MoreFeaturesSettings[number]["id"],
-      visible: item.visible
+      visible: item.visible,
+      pinned: item.pinned === true
     });
   }
   return [

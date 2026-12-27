@@ -1,4 +1,6 @@
 export default {
+  dwPresetsDescription: "编写和试运行写作预设",
+  agentTeamsDescription: "管理多智能体协作团队",
   marketplace: "资源广场",
   discoverPlazaResources: "技能、团队、预设、经验和试笔",
   chat: "聊天",

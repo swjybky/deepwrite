@@ -7,6 +7,8 @@ export default {
   openInNewWindow: "跳出为窗口",
   focusDetachedWindow: "前置该窗口",
   returnToMainWindow: "还原到主窗口",
+  pinEntry: "置顶",
+  unpinEntry: "取消置顶",
   hideEntry: "隐藏",
   openedInWindow: "已在独立窗口打开",
   hiddenEntryToast: "已隐藏「{name}」",

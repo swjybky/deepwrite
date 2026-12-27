@@ -298,11 +298,7 @@ describe("GeneralSettingsStore", () => {
         defaultTextViewMode: "edit",
         bodyTextFormats: createDefaultGeneralSettings().bodyTextFormats,
         editorToolbar: createDefaultGeneralSettings().editorToolbar,
-        sidebarVisibility: {
-          dwPresets: true,
-          agentTeams: true,
-          moreFeatures: true
-        },
+        sidebarVisibility: { moreFeatures: true },
         moreFeatures: createDefaultGeneralSettings().moreFeatures
       }
     });
@@ -365,20 +361,12 @@ describe("GeneralSettingsStore", () => {
     expect(loaded.settings).toMatchObject({
       autoSave: false,
       language: "en-US",
-      sidebarVisibility: {
-        dwPresets: true,
-        agentTeams: true,
-        moreFeatures: true
-      },
+      sidebarVisibility: { moreFeatures: true },
       moreFeatures: createDefaultGeneralSettings().moreFeatures
     });
     const updated = {
       ...loaded.settings,
-      sidebarVisibility: {
-        dwPresets: false,
-        agentTeams: false,
-        moreFeatures: false
-      },
+      sidebarVisibility: { moreFeatures: false },
       moreFeatures: [...loaded.settings.moreFeatures]
         .reverse()
         .map((entry) => ({ ...entry, visible: entry.id !== "chat-assistant" }))

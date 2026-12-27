@@ -1,10 +1,6 @@
 <script setup lang="ts">
 import { computed, inject, nextTick, ref, useId, watch } from "vue";
-import type {
-  DetachedWindowKey,
-  MoreFeatureId,
-  SidebarVisibility
-} from "@deepwrite/contracts";
+import type { DetachedWindowKey, SidebarEntryId } from "@deepwrite/contracts";
 import { sidebarControlKey } from "../composables/sidebarControl";
 import { useDetachedWindows } from "../composables/useDetachedWindows";
 import { createScopedTranslator } from "../i18n";
@@ -12,9 +8,10 @@ import { uiMessage } from "../ui-feedback";
 import AppIcon from "./AppIcon.vue";
 
 const props = defineProps<{
-  id: keyof SidebarVisibility | MoreFeatureId;
+  id: SidebarEntryId;
   label: string;
   description?: string;
+  pinned?: boolean;
   active?: boolean;
   expanded?: boolean;
 }>();
@@ -22,16 +19,10 @@ const emit = defineEmits<{ activate: [] }>();
 const t = createScopedTranslator("components.leftSidebar");
 const sidebar = inject(sidebarControlKey)!;
 const windows = useDetachedWindows();
-const navId = computed(() => {
-  if (props.id === "dwPresets") return "dw-preset-workbench";
-  if (props.id === "agentTeams") return "agent-teams";
-  if (props.id === "moreFeatures") return "more";
-  return undefined;
-});
+const isMore = computed(() => props.id === "moreFeatures");
 const windowKey = computed<DetachedWindowKey | undefined>(() => {
   if (props.id === "moreFeatures") return undefined;
-  if (props.id === "dwPresets") return "more-feature:dw-preset-workbench";
-  return props.id === "agentTeams" ? "agent-teams" : `more-feature:${props.id}`;
+  return props.id === "agent-teams" ? props.id : `more-feature:${props.id}`;
 });
 const detached = computed(
   () => windowKey.value && windows.isDetached(windowKey.value)
@@ -47,6 +38,10 @@ function activate() {
   if (windowKey.value && detached.value)
     void windows.openDetached(windowKey.value);
   else emit("activate");
+}
+
+function togglePinned() {
+  if (props.id !== "moreFeatures") sidebar.setPinned(props.id, !props.pinned);
 }
 
 function hide() {
@@ -119,24 +114,24 @@ watch(menuOpen, async (open, _, onCleanup) => {
     <button
       type="button"
       :class="[
-        navId ? 'nav-row' : 'more-feature-row',
+        isMore || pinned ? 'nav-row' : 'more-feature-row',
         {
-          'more-toggle': navId === 'more',
+          'more-toggle': isMore,
           'is-active': active,
           'is-expanded': expanded
         }
       ]"
-      :data-nav-id="navId"
-      :data-feature-id="navId ? undefined : id"
+      :data-nav-id="isMore ? 'more' : undefined"
+      :data-feature-id="isMore ? undefined : id"
       :aria-current="active ? 'page' : undefined"
-      :aria-expanded="navId === 'more' ? expanded : undefined"
-      :aria-controls="navId === 'more' ? 'more-feature-list' : undefined"
+      :aria-expanded="isMore ? expanded : undefined"
+      :aria-controls="isMore ? 'more-feature-list' : undefined"
       :title="description"
       @click="activate"
     >
       <slot />
       <AppIcon
-        v-if="navId === 'more'"
+        v-if="isMore"
         class="more-toggle-chevron"
         name="chevron"
         :size="13"
@@ -181,6 +176,16 @@ watch(menuOpen, async (open, _, onCleanup) => {
         @keydown.tab="dismiss"
         @click.stop="closeMenu"
       >
+        <button
+          v-if="!isMore"
+          type="button"
+          class="tree-node-action-menu-item"
+          role="menuitem"
+          @click="togglePinned"
+        >
+          <AppIcon name="pin" :size="15" />
+          {{ pinned ? t("unpinEntry") : t("pinEntry") }}
+        </button>
         <button
           v-if="windowKey"
           type="button"

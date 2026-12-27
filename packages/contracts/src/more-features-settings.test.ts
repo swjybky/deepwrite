@@ -9,29 +9,33 @@ import {
 } from "./more-features-settings";
 
 describe("more features settings", () => {
-  it("shows only the eight default features in order, including older settings", () => {
+  it("shows the nine default features in order and pins DW presets and agent teams", () => {
     const { moreFeatures: _, ...legacy } = createDefaultGeneralSettings();
     const defaults = createDefaultMoreFeaturesSettings();
     expect(GeneralSettingsSchema.parse(legacy).moreFeatures).toEqual(defaults);
     expect(
       defaults.filter(({ visible }) => visible).map(({ id }) => id)
     ).toEqual([
+      "dw-preset-workbench",
+      "agent-teams",
       "chat-assistant",
       "skill-marketplace",
       "agent-team-marketplace",
       "rank-radar",
       "short-book-analysis",
       "long-book-analysis",
-      "device-sync",
-      "dw-preset-workbench"
+      "device-sync"
     ]);
+    expect(defaults.filter(({ pinned }) => pinned).map(({ id }) => id)).toEqual(
+      ["dw-preset-workbench", "agent-teams"]
+    );
     expect(MoreFeaturesSettingsSchema.parse(defaults)).toEqual(defaults);
   });
 
   it("preserves configured order and hidden features and appends missing features with their defaults", () => {
     const preferences = [
-      { id: "device-sync", visible: false },
-      { id: "book-identity", visible: true }
+      { id: "device-sync", visible: false, pinned: true },
+      { id: "book-identity", visible: true, pinned: false }
     ];
     const parsed = MoreFeaturesSettingsSchema.parse(preferences);
     expect(parsed.slice(0, 2)).toEqual(preferences);

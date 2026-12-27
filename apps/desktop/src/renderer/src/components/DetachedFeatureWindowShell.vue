@@ -53,7 +53,7 @@ const id = MORE_FEATURE_IDS.find(
   (id) => "more-feature:" + id === props.windowKey
 );
 const feature =
-  id === undefined
+  id === undefined || id === "agent-teams"
     ? "agent-team"
     : id === "skill-marketplace"
       ? "marketplace"

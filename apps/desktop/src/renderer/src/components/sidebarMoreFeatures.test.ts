@@ -8,9 +8,7 @@ import { configuredMoreFeatures, moreFeatures } from "./sidebarMoreFeatures";
 describe("sidebar more features configuration", () => {
   it("covers every configurable feature in the default settings order", () => {
     expect(moreFeatures.map(({ id }) => id)).toEqual(
-      MORE_FEATURE_IDS.filter(
-        (id) => id !== "agent-team-marketplace" && id !== "dw-preset-workbench"
-      )
+      MORE_FEATURE_IDS.filter((id) => id !== "agent-team-marketplace")
     );
   });
 
@@ -20,7 +18,7 @@ describe("sidebar more features configuration", () => {
       .map((entry) => ({ ...entry, visible: entry.id !== "chat-assistant" }));
     const configured = configuredMoreFeatures(preferences);
     expect(configured).toHaveLength(moreFeatures.length - 1);
-    expect(configured.at(-1)).toMatchObject({
+    expect(configured.find(({ id }) => id === "chat-assistant")).toMatchObject({
       id: "chat-assistant",
       visible: false,
       feature: { id: "chat-assistant" }
@@ -33,29 +31,16 @@ describe("sidebar more features configuration", () => {
       preferences
         .filter(
           ({ visible, id }) =>
-            visible &&
-            id !== "agent-team-marketplace" &&
-            id !== "cloud-backup" &&
-            id !== "dw-preset-workbench"
+            visible && id !== "agent-team-marketplace" && id !== "cloud-backup"
         )
         .map(({ id }) => id)
     );
   });
 
-  it("omits the DW preset workbench, which has its own sidebar row", () => {
-    const preferences = [
-      { id: "dw-preset-workbench", visible: true },
-      { id: "device-sync", visible: true }
-    ] as const;
-    expect(configuredMoreFeatures([...preferences])).toMatchObject([
-      { id: "device-sync" }
-    ]);
-  });
-
   it("omits cloud backup even when it was enabled in saved preferences", () => {
     const preferences = [
-      { id: "cloud-backup", visible: true },
-      { id: "device-sync", visible: true }
+      { id: "cloud-backup", visible: true, pinned: false },
+      { id: "device-sync", visible: true, pinned: false }
     ] as const;
     expect(configuredMoreFeatures([...preferences])).toMatchObject([
       { id: "device-sync", visible: true }
@@ -65,9 +50,9 @@ describe("sidebar more features configuration", () => {
     for (const skillVisible of [false, true]) {
       for (const teamVisible of [false, true]) {
         const configured = configuredMoreFeatures([
-          { id: "agent-team-marketplace", visible: teamVisible },
-          { id: "chat-assistant", visible: true },
-          { id: "skill-marketplace", visible: skillVisible }
+          { id: "agent-team-marketplace", visible: teamVisible, pinned: false },
+          { id: "chat-assistant", visible: true, pinned: false },
+          { id: "skill-marketplace", visible: skillVisible, pinned: false }
         ]);
         expect(configured.map(({ id }) => id)).toEqual([
           "skill-marketplace",

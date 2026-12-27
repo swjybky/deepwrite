@@ -3,6 +3,7 @@ import type { IconName } from "../types/workspace";
 import type { MoreFeatureId, MoreFeaturesSettings } from "@deepwrite/contracts";
 
 const t = createScopedTranslator("components.sidebarMoreFeatures");
+const navT = createScopedTranslator("components.leftSidebar");
 const identityT = createScopedTranslator("extras.bookIdentity");
 const packT = createScopedTranslator("extras.longMaterialPack");
 const rankT = createScopedTranslator("extras.rankRadar");
@@ -12,6 +13,26 @@ export const moreFeatures: Array<{
   description: string;
   icon: IconName;
 }> = [
+  {
+    id: "dw-preset-workbench",
+    get label() {
+      return navT("dwPresets");
+    },
+    get description() {
+      return t("dwPresetsDescription");
+    },
+    icon: "wand"
+  },
+  {
+    id: "agent-teams",
+    get label() {
+      return navT("agentTeams");
+    },
+    get description() {
+      return t("agentTeamsDescription");
+    },
+    icon: "brain"
+  },
   {
     id: "chat-assistant",
     get label() {
@@ -149,15 +170,12 @@ const featureById = new Map(
 );
 
 export function configuredMoreFeatures(settings: MoreFeaturesSettings) {
-  const marketplaceVisible = settings.some(
-    ({ id, visible }) =>
-      (id === "skill-marketplace" || id === "agent-team-marketplace") && visible
+  const marketplaces = settings.filter(
+    ({ id }) => id === "skill-marketplace" || id === "agent-team-marketplace"
   );
   let marketplaceAdded = false;
   return settings.flatMap((preference) => {
     if (preference.id === "cloud-backup") return [];
-    // Saved settings still carry this id; the sidebar lists it on its own row.
-    if (preference.id === "dw-preset-workbench") return [];
     if (
       preference.id === "skill-marketplace" ||
       preference.id === "agent-team-marketplace"
@@ -167,7 +185,8 @@ export function configuredMoreFeatures(settings: MoreFeaturesSettings) {
       return [
         {
           id: "skill-marketplace" as const,
-          visible: marketplaceVisible,
+          visible: marketplaces.some(({ visible }) => visible),
+          pinned: marketplaces.some(({ pinned }) => pinned),
           feature: featureById.get("skill-marketplace")!
         }
       ];

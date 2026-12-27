@@ -55,10 +55,10 @@ export function buildWindowFrameMenus(
             : t("hideManuscriptPanel"),
           disabled: !actions.canToggleRight()
         },
-        ...sidebarEntries.map(({ id }) => ({
+        ...sidebarEntries.map(({ id, label }) => ({
           value: id,
-          label: navT(id),
-          checked: actions.sidebar.visibility[id]
+          label: navT(label),
+          checked: actions.sidebar.isVisible(id)
         })),
         {
           value: "appearance",
@@ -73,7 +73,7 @@ export function buildWindowFrameMenus(
         if (entry)
           actions.sidebar.setVisible(
             entry.id,
-            !actions.sidebar.visibility[entry.id]
+            !actions.sidebar.isVisible(entry.id)
           );
         if (value === "appearance")
           return actions.settings({ category: "appearance" });
