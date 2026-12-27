@@ -143,7 +143,7 @@ describe.each(["codex", "claude-code", "pi"] as const)(
       });
       expect(root.button("取消默认")).toBeUndefined();
 
-      root.button("设为新书默认")!.click();
+      root.button("设为默认")!.click();
       await settle();
       expect(store.generalSettings.defaultExternalAgent).toEqual({
         provider,
@@ -203,7 +203,7 @@ describe("Pi settings", () => {
     expect(root.content).toContain("Choice 21");
     expect(root.content).not.toContain("Choice 20");
     expect(store.generalSettings.defaultExternalAgent).toEqual(initial);
-    root.button("设为新书默认")!.click();
+    root.button("设为默认")!.click();
     await settle();
     expect(store.generalSettings.defaultExternalAgent).toEqual({
       provider: "pi",
@@ -302,7 +302,7 @@ describe("Pi settings", () => {
       pi: { ...pi, subagents: { state: "failed" } }
     });
     expect(root.content).toContain("团队模式不可用");
-    expect(root.button("设为新书默认")!.attrs.disabled).toBe(false);
+    expect(root.button("设为默认")!.attrs.disabled).toBe(false);
     setup.mockResolvedValueOnce({ ...state, pi });
     root.button("重试安装")!.click();
     expect(setup).toHaveBeenLastCalledWith("pi", "install-subagents");
@@ -340,7 +340,7 @@ describe("Pi settings", () => {
     for (const button of [
       "Reuse Codex sign-in",
       "Sign in to ChatGPT separately",
-      "Set as default for new books",
+      "Set as default",
       "Update Pi"
     ]) {
       expect(root.button(button)?.attrs.disabled, button).toBe(true);
