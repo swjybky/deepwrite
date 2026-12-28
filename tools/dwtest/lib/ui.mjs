@@ -346,6 +346,29 @@ export async function runUi(layout, command, options) {
         await page.waitForTimeout(300);
         return { contentSize: { width: size[0], height: size[1] } };
       }
+      case "power-event": {
+        const event = options._[0];
+        if (
+          !["lock-screen", "unlock-screen", "suspend", "resume"].includes(event)
+        )
+          throw new CliError(
+            "cli.invalid_args",
+            "power-event 支持 lock-screen、unlock-screen、suspend 或 resume。"
+          );
+        const emitted = await evaluateInMain(
+          state.inspectPort,
+          `(() => {
+            if (process.env.DEEPWRITE_TEST_ENV !== "1" ||
+                process.env.DEEPWRITE_DEV_USER_DATA !== ${JSON.stringify(layout.profile)})
+              return false;
+            require("electron").powerMonitor.emit(${JSON.stringify(event)});
+            return true;
+          })()`,
+          timeoutMs
+        );
+        if (!emitted) throw notRunning("不能向当前隔离实例发送电源事件。");
+        return { event };
+      }
       case "native-window": {
         const action = options._[0] ?? "state";
         const x = Number(options.x),

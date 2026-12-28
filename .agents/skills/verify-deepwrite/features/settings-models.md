@@ -1,6 +1,6 @@
 # 设置与模型
 
-最近实测：2026-12-27（自定义模型、外部提供商）。
+最近实测：2026-12-28（官方 MCP 锁屏与休眠）。
 
 用户通过左下角作者菜单进入设置中心，调整智能体默认审批方式、版本控制、外观主题与模型配置；未登录时也可通过作者菜单查看账号登录表单。对话输入框下的「模型配置」只切换当前会话的模型与思考等级，不改动全局默认模型。
 
@@ -67,6 +67,7 @@ Preconditions:
 - **切换外观主题。** 运行 `pnpm -s dwtest ui click --role button --name 外观`、`pnpm -s dwtest ui click --role radio --name 深色 --exact`。检查 `~/.deepwrite-verify/envs/default/profile/config/appearance.json` 中 `"mode": "dark"`，截图保存至 `<日期>-settings-models/3-appearance-dark.png`。测完运行 `pnpm -s dwtest ui click --role radio --name 系统 --exact` 恢复。
 - **查看官方小站（含官方 MCP）与用量分页。** 运行 `pnpm -s dwtest ui click --role button --name 官方小站 --exact`，`ui snapshot --role main --nth 1` 可见「模型」「智能体」「官方 MCP」三个 Tab 与共享密钥额度区域（只读检查时不点「移除密钥」「更换密钥」「测试联通」）；点 `pnpm -s dwtest ui click --role tab --name "官方 MCP" --exact` 核对远程 MCP 订阅/连接说明（未登录时显示「登录后开通」）。运行 `pnpm -s dwtest ui click --role button --name 用量 --exact` 核对用量面板（超过 10 条记录时显示「加载更多」）。
 - **返回应用并测布局切换与会话级模型选择器。** 运行 `pnpm -s dwtest ui click --role button --name 返回应用`，可点 `pnpm -s dwtest ui click --role button --name "切换页面布局为：目录｜文本内容｜智能体"` 再点 `切换页面布局为：目录｜智能体｜文本内容` 恢复默认。打开作品文档后运行 `pnpm -s dwtest ui click --role button --name 模型配置`、`pnpm -s dwtest ui click --dialog --role tab --name 官方小站`、`pnpm -s dwtest ui click --dialog --role option --name Qwen3.8-Flash`。`ui text --role button --name 模型配置` 变为新模型名，同时 `~/.deepwrite-verify/envs/default/profile/config/models.json` 的 `defaultModelId` 仍保持 `deepwrite-site-official-deepseek-flash`（会话选择保存在 `profile/renderer-state/conversations.sqlite`）。测完选回 `Deepseek-v4.1-flash --exact` 并按 `Escape`。
+- **官方 MCP 锁屏与休眠。** 仅用隔离实例、本地小站桩和本地中继，在「官方 MCP」确认「在线」。用 `pnpm -s dwtest ui power-event lock-screen` 模拟锁屏，跨过一个心跳周期后从中继调用 `get_app_status`，核对仍在线且未重连。依次发送 `suspend`、`resume`，应先断开再自动上线，无需 `unlock-screen`。点「暂时断开」后再发 `unlock-screen`，应保持断开。电源事件仅发给隔离实例，不操作宿主系统。
 - **小站模型的思考等级。** 在独立环境用本地 HTTP/WS 模拟目录和会话。在作品中选择 `execution_mode: official_agent`、默认 `high` 的模型，确认「默认（深度）」与「深度」分开，前者的 `run.start` 不含 `thoughtLevel`，后者发送 `high`。新建对话、刷新后原档位失效时都应回到默认。多主机无固定默认时显示「默认」；无档位时不猜测档位、不显示温度。普通模型仍可关闭思考并选温度。
 - **反重力账号管理（2026-12-13）。** 使用单独的 dwtest 环境。通过 `DEEPWRITE_ANTIGRAVITY_BIN` 指向模拟的 CLI，在 CLI 边界提供不同账号的授权、邮箱、模型和额度。在外部提供商中以 `ui click --role tab --name Antigravity --exact` 进入设置，启用后在「Google 账号」点「导入 RT」，用 `ui fill --label "Refresh Token" --value demo-rose` 填入模拟值，点「验证并添加」。再点「添加账号」，用模拟授权码完成「验证」。核对「使用中」邮箱和额度，点另一行「切换」确认无需登录。重启同一隔离环境后核对选中账号。切走后点「移除」再「确认移除」，核对 `profile/antigravity/accounts.json` 和对应目录。无效 RT 不应改变原账号。不要把真实 RT 或授权码填入命令行、日志或截图，避免在真实 CLI 上操作本机账号。
 - **反重力账号额度（2026-12-13）。** 沿用上面的隔离环境和模拟 CLI，让本机账号仅在 ACP 目录保存模拟登录信息。用 `ui click --role button --name 刷新额度 --exact` 核对每周和 5 小时的剩余额度。让模拟 CLI 连续两次返回需要登录，再刷新，确认页面仍显示已登录和上次读数。恢复模拟 CLI 后点 `ui click --role button --name 检测 --exact`，确认额度自动更新。再让一次刷新延迟返回失败，在它结束前用模拟授权码完成「重新登录」，等旧请求返回后核对新额度仍在，且 `profile/antigravity/pending-accounts/` 已清空。
