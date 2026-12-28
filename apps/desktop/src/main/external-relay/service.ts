@@ -76,7 +76,7 @@ export function createRelayService(options: Options) {
   const handoffPath = join(options.directory, "restart.json");
   let config: RelayConfig = { enabled: false };
   let suspendedStop = Promise.resolve();
-  let locked = false,
+  let suspended = false,
     closing = false,
     paused = false;
   let state: TunnelState = { status: "stopped" };
@@ -104,7 +104,7 @@ export function createRelayService(options: Options) {
     if (
       !config.enabled ||
       paused ||
-      locked ||
+      suspended ||
       closing ||
       state.status !== "online" ||
       !peer ||
@@ -233,7 +233,7 @@ export function createRelayService(options: Options) {
   }
   async function dispatch(request: RequestToMain, controller: AbortController) {
     if (request.kind === "ticket") {
-      if (!config.enabled || paused || locked || closing || !config.binding)
+      if (!config.enabled || paused || suspended || closing || !config.binding)
         throw denied();
       return requestTicket(config.binding, controller.signal);
     }
@@ -376,7 +376,7 @@ export function createRelayService(options: Options) {
           config.binding &&
           !closing &&
           !paused &&
-          !locked
+          !suspended
         ) {
           const wait = Math.floor(Math.random() * crashBackoff);
           crashBackoff = Math.min(crashBackoff * 2, 60_000);
@@ -395,7 +395,7 @@ export function createRelayService(options: Options) {
   function launch() {
     if (
       peer ||
-      locked ||
+      suspended ||
       paused ||
       closing ||
       !config.enabled ||
@@ -471,7 +471,7 @@ export function createRelayService(options: Options) {
     const record = await readPrivateJson(handoffPath, encryptedRecord);
     if (record) {
       await removePrivateStateFile(handoffPath);
-      if (config.enabled && config.binding && !locked && !closing)
+      if (config.enabled && config.binding && !suspended && !closing)
         try {
           const { permit, endpoint, origin } = JSON.parse(
             unseal(record.ciphertext)
@@ -603,12 +603,12 @@ export function createRelayService(options: Options) {
     },
     cancelRestart,
     suspend() {
-      if (locked) return;
-      locked = true;
+      if (suspended) return;
+      suspended = true;
       suspendedStop = stop().catch(() => undefined);
     },
     resume() {
-      locked = false;
+      suspended = false;
       void suspendedStop.then(launch);
     },
     async shutdown(controlled: boolean) {

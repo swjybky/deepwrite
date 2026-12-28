@@ -4419,20 +4419,8 @@ if (!hasSingleInstanceLock) {
     powerMonitor.on("resume", directoryService().reconcile);
     void externalControl.sync(cachedGeneralSettings.externalControlEnabled);
 
-    const inactive = new Set<string>();
-    const suspendRelay = (reason: string) => {
-      inactive.add(reason);
-      externalRelay.suspend();
-    };
-    const resumeRelay = (reason: string) => {
-      inactive.delete(reason);
-      if (!inactive.size) externalRelay.resume();
-    };
-    powerMonitor.on("suspend", () => suspendRelay("suspend"));
-    powerMonitor.on("resume", () => resumeRelay("suspend"));
-    powerMonitor.on("lock-screen", () => suspendRelay("lock"));
-    powerMonitor.on("unlock-screen", () => resumeRelay("lock"));
-    if (powerMonitor.getSystemIdleState(1) === "locked") suspendRelay("lock");
+    powerMonitor.on("suspend", externalRelay.suspend);
+    powerMonitor.on("resume", externalRelay.resume);
     void externalRelay
       .start()
       .catch(() => console.warn("External relay settings unavailable"));
