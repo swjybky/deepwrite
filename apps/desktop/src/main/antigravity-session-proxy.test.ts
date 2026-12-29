@@ -57,6 +57,27 @@ describe("Antigravity dedicated Electron proxy sessions", () => {
     expect(defaultSession.setProxy).not.toHaveBeenCalled();
   });
 
+  it("resolves split PAC routes for Pi independently of Google and honors explicit DIRECT", async () => {
+    const { resolveAntigravityProxy } = await import("./antigravity");
+    const target = fromPartition("antigravity-system-proxy");
+    target.resolveProxy.mockImplementation(async (url: string) => {
+      if (url === "https://registry.npmjs.org/")
+        return "PROXY packages.local:7890";
+      if (url === "https://chatgpt.com/") return "DIRECT";
+      return "PROXY google.local:9876";
+    });
+    await expect(
+      resolveAntigravityProxy(true, "https://registry.npmjs.org/")
+    ).resolves.toBe("http://packages.local:7890");
+    await expect(
+      resolveAntigravityProxy(true, "https://chatgpt.com/")
+    ).resolves.toBeUndefined();
+    await expect(
+      resolveAntigravityProxy(false, "https://registry.npmjs.org/")
+    ).resolves.toBeUndefined();
+    expect(target.resolveProxy).toHaveBeenCalledTimes(2);
+  });
+
   it("skips OS system proxy resolution when useSystemProxy is false", async () => {
     const { resolveAntigravityProxy } = await import("./antigravity");
 

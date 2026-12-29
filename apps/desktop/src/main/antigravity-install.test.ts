@@ -6,6 +6,7 @@ import {
   mkdir,
   mkdtemp,
   readFile,
+  readdir,
   rm,
   stat,
   writeFile
@@ -250,6 +251,106 @@ it("keeps the active directory and package on verification failure and retries w
     packageContents
   );
   expect(await readFile(join(oldDir, name), "utf8")).toBe("old");
+});
+
+it("repairs an incomplete release without removing its files or replacing the active binary", async () => {
+  const { installer, root, active, options, fetch } = fixture();
+  const id = sha512.slice(0, 64);
+  const broken = join(root, "versions", id);
+  const marker = join(broken, ".install-complete.json");
+  await writeJsonAtomic(marker, {
+    version,
+    executable: { name: "antigravity.exe", bytes: packageContents.length }
+  });
+  await writeJsonAtomic(active, { releaseId: id });
+  await installer.download();
+  const restored = new AntigravityInstaller(options);
+  await restored.restore();
+  expect(restored.state).toMatchObject({ state: "downloaded", version });
+  await expect(restored.install()).resolves.toBe(true);
+  const { releaseId } = JSON.parse(await readFile(active, "utf8"));
+  expect(releaseId).toMatch(/^[a-f0-9]{64}$/u);
+  expect(releaseId).not.toBe(id);
+  expect(await readdir(broken)).toEqual([".install-complete.json"]);
+  const binary = join(root, "versions", releaseId, "antigravity.exe");
+  expect(await readFile(binary, "utf8")).toBe(packageContents);
+  expect(fetch).toHaveBeenCalledTimes(2);
+});
+
+it("reuses a complete matching release but never activates a corrupted binary of the same size", async () => {
+  const { installer, root, active } = fixture();
+  const id = sha512.slice(0, 64);
+  const binary = join(root, "versions", id, "antigravity.exe");
+  for (const pass of [1, 2, 3]) {
+    if (pass === 3) await writeFile(binary, "x".repeat(packageContents.length));
+    await installer.download();
+    await expect(installer.install()).resolves.toBe(true);
+    const { releaseId } = JSON.parse(await readFile(active, "utf8"));
+    if (pass < 3) expect(releaseId).toBe(id);
+    else {
+      expect(releaseId).not.toBe(id);
+      expect(await readFile(binary, "utf8")).toBe(
+        "x".repeat(packageContents.length)
+      );
+    }
+  }
+});
+
+it("does not unlink a stale or occupied partial download", async () => {
+  const { installer, downloads, path } = fixture();
+  await mkdir(downloads, { recursive: true });
+  await writeFile(path + ".part", "another download");
+  await installer.download();
+  expect(installer.state.state).toBe("downloaded");
+  expect(await readFile(path + ".part", "utf8")).toBe("another download");
+});
+
+it("distinguishes a blocked version path from a network failure and retains the package", async () => {
+  const { installer, root, path, active } = fixture();
+  await installer.download();
+  await writeFile(join(root, "versions"), "unrelated");
+  expect(await installer.install()).toBe(false);
+  expect(installer.state).toMatchObject({ error: "path", retry: "install" });
+  expect(await readFile(path, "utf8")).toBe(packageContents);
+  await expect(stat(active)).rejects.toMatchObject({ code: "ENOENT" });
+});
+
+it.each([
+  ["ENOSPC", "space"],
+  ["EACCES", "permission"],
+  ["EROFS", "permission"],
+  ["EBUSY", "locked"],
+  ["ENAMETOOLONG", "path"],
+  ["ENOENT", "verify"]
+])("classifies %s during archive extraction", async (code, error) => {
+  const { installer, fetch } = fixture({
+    platform: "linux",
+    exec: async () => {
+      throw Object.assign(new Error(), { code });
+    }
+  });
+  fetch.mockResolvedValueOnce(
+    Response.json({ ...manifest, url: bucket + "test.tar.gz" })
+  );
+  await installer.download();
+  expect(await installer.install()).toBe(false);
+  expect(installer.state).toMatchObject({ error, retry: "install" });
+});
+
+it("does not report a locked response stream as a filesystem error", async () => {
+  const { installer, fetch, downloads } = fixture();
+  const response = new Response(packageContents);
+  const reader = response.body!.getReader();
+  fetch
+    .mockResolvedValueOnce(Response.json(manifest))
+    .mockResolvedValueOnce(response);
+  await installer.download();
+  reader.releaseLock();
+  expect(installer.state).toMatchObject({
+    error: "network",
+    retry: "download"
+  });
+  expect(await readdir(downloads)).toEqual([]);
 });
 
 it("won't install while an Antigravity run is active", async () => {

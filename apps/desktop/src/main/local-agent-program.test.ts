@@ -79,6 +79,25 @@ it("keeps Pi model keys and the selected profile separate from other CLIs", () =
   ).toBe(join(root, "custom"));
 });
 
+it("supplies Pi's supported SOCKS5 scheme without rewriting the npm proxy or losing loopback bypasses", () => {
+  const proxy = "socks5h://name:pass%3Aword@[::1]:17891";
+  const env = localAgentEnv(root, "pi", proxy, { no_proxy: "internal.test" });
+  for (const name of [
+    "http_proxy",
+    "HTTPS_PROXY",
+    "ALL_PROXY",
+    "https_proxy",
+    "HTTP_PROXY",
+    "all_proxy"
+  ])
+    expect(env[name]).toBe("socks5://name:pass%3Aword@[::1]:17891");
+  expect(env.no_proxy).toBe("internal.test,localhost,127.0.0.1,::1");
+  expect(localAgentEnv(root, undefined, proxy).HTTPS_PROXY).toBe(proxy);
+  expect(
+    localAgentEnv(root, "pi", undefined, { HTTPS_PROXY: proxy }).HTTPS_PROXY
+  ).toBeUndefined();
+});
+
 it("passes only the selected Pi provider's keys, including declared custom references", () => {
   const env = localAgentEnv(root, "pi", undefined, {
     HOME: root,
