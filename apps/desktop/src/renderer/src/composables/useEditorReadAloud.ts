@@ -27,10 +27,9 @@ import {
   toVoiceTtsSettingsInput,
   useVoiceTtsState
 } from "./useVoiceTtsState";
-import {
-  createTtsStreamPlayer,
-  type TtsPlaybackPosition,
-  type TtsStreamPlayer
+import type {
+  TtsPlaybackPosition,
+  TtsStreamPlayer
 } from "../utils/ttsStreamPlayer";
 
 const t = registerFeatureMessages("components.editorReadAloud", {
@@ -273,7 +272,11 @@ export function useEditorReadAloud(
       uiMessage.warning(t("readAloudUnavailable"));
       return;
     }
-    await ttsState.ensureLoaded();
+    // The player only matters once reading starts; keep it out of app startup.
+    const [{ createTtsStreamPlayer }] = await Promise.all([
+      import("../utils/ttsStreamPlayer"),
+      ttsState.ensureLoaded()
+    ]);
     if (!ttsState.isActiveProfileReady.value) {
       uiMessage.warning(t("configureTtsFirst"));
       options.onRequireSetup?.();
