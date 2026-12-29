@@ -294,6 +294,36 @@ describe("long workspace session coordinator", () => {
     expect(harness.refs.selection.value).toBe(nextSelection);
   });
 
+  it("shows the book list rejection reason and code without internal details", async () => {
+    const harness = createHarness({
+      list: vi.fn().mockRejectedValue({
+        code: "catalog.command_failed",
+        message: "长篇项目注册表锁文件不安全。",
+        details: { kind: "InternalDiagnostic" }
+      })
+    });
+
+    await harness.coordinator.loadBookList({ notify: true });
+
+    const message = harness.notifications.error.mock.calls[0]?.[0];
+    expect(message).toContain("长篇列表");
+    expect(message).toContain("长篇项目注册表锁文件不安全。");
+    expect(message).toContain("catalog.command_failed");
+    expect(message).not.toContain("InternalDiagnostic");
+  });
+
+  it("keeps the reason and identifies the list operation for uncoded errors", async () => {
+    const harness = createHarness({
+      list: vi.fn().mockRejectedValue(new Error("IPC unavailable"))
+    });
+
+    await harness.coordinator.loadBookList({ notify: true });
+
+    const message = harness.notifications.error.mock.calls[0]?.[0];
+    expect(message).toContain("IPC unavailable");
+    expect(message).toContain("long.list_failed");
+  });
+
   it("deduplicates diagnostics and allows a resolved diagnostic to be reported again", async () => {
     const diagnostic = {
       bookId: "book-unavailable",
@@ -314,6 +344,9 @@ describe("long workspace session coordinator", () => {
     await harness.coordinator.loadBookList({ notify: true, force: true });
     await harness.coordinator.loadBookList({ notify: true, force: true });
     expect(harness.notifications.warning).toHaveBeenCalledTimes(2);
+    const message = harness.notifications.warning.mock.calls[0]?.[0];
+    expect(message).toContain(diagnostic.message);
+    expect(message).toContain(diagnostic.code);
   });
 
   it("retries silent book-list failures twice and cancels pending retry on dispose", async () => {
@@ -330,6 +363,7 @@ describe("long workspace session coordinator", () => {
     harness.coordinator.dispose();
     await vi.advanceTimersByTimeAsync(6_000);
     expect(harness.api.list).toHaveBeenCalledTimes(2);
+    expect(harness.notifications.error).not.toHaveBeenCalled();
     expect(harness.refs.activeBookId.value).toBeNull();
   });
 
