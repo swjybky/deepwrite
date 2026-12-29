@@ -3,6 +3,7 @@ import {
   mkdtemp,
   readFile,
   readdir,
+  realpath,
   rename,
   rm,
   symlink,
@@ -54,7 +55,9 @@ const save = {
 let root: string, local: string, formal: string, store: ManualRevisionStore;
 
 beforeEach(async () => {
-  root = await mkdtemp(join(tmpdir(), "dw-revisions-"));
+  // The store works on real paths; Windows CI hands out an 8.3 short temp path,
+  // which would never match the paths the store passes to an injected rename.
+  root = await realpath(await mkdtemp(join(tmpdir(), "dw-revisions-")));
   local = join(root, ".deepwrite", "manual-revisions");
   formal = join(root, "manual-revisions");
   store = new ManualRevisionStore(async (ref) => {

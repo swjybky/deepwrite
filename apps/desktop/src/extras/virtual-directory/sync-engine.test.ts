@@ -342,7 +342,8 @@ it("maps plot creations before replying and keeps shared stages disabled in othe
         if (!response) throw Error("Waiting for " + tool);
         return response;
       },
-      { timeout: 7000 }
+      // Windows CI can take over 7 s to flush one creation.
+      { timeout: 20_000 }
     );
     const response = JSON.parse(text) as {
       result: { id: string };
@@ -418,7 +419,7 @@ it("maps plot creations before replying and keeps shared stages disabled in othe
     await service.stop();
     await f.cleanup();
   }
-}, 30000);
+}, 90_000);
 it("starts off, queues real scoped edits and retains the folder and unmanaged files on pause, disable, remove and shutdown", async () => {
   const f = await fixture();
   const root = join(f.root, "mount");
