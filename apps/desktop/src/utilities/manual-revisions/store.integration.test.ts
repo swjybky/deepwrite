@@ -341,4 +341,72 @@ describe("manual revision files", () => {
       MANUAL_REVISION_MAX_RECORDS_PER_BOOK
     );
   });
+
+  it("clears selected or all records and experience and rebuilds index-cache.json", async () => {
+    const first = await store.save({ ...save, title: "一" });
+    const second = await store.save({ ...save, title: "二" });
+    await store.writeExperience({ ...book, content: "经验正文" });
+
+    expect(await store.clear({ ...book, recordIds: [first.id] })).toEqual({
+      deletedRecordIds: [first.id],
+      deletedRecords: 1,
+      clearedExperience: false
+    });
+    expect((await store.list(book)).map((r) => r.id)).toEqual([second.id]);
+    expect(
+      Object.keys(
+        JSON.parse(await readFile(join(local, "index-cache.json"), "utf8"))
+      )
+    ).toEqual([second.id]);
+
+    expect(
+      await store.clear({
+        ...book,
+        clearAllRecords: true,
+        clearExperience: true
+      })
+    ).toEqual({
+      deletedRecordIds: [second.id],
+      deletedRecords: 1,
+      clearedExperience: true
+    });
+    expect(await store.list(book)).toEqual([]);
+    expect(await store.readExperience(book)).toMatchObject({
+      exists: false,
+      content: ""
+    });
+    expect(
+      JSON.parse(await readFile(join(local, "index-cache.json"), "utf8"))
+    ).toEqual({});
+  });
+
+  it("replaces existing records when importRecords is called with replace=true", async () => {
+    const oldOne = await store.save({ ...save, title: "旧记录" });
+    const exported = await store.exportRecords({
+      ...book,
+      sourceTitle: "来源",
+      recordIds: [oldOne.id]
+    });
+    const replacedText = exported.records[0]!.text.replaceAll(
+      oldOne.id,
+      "mr_replaced_0001"
+    ).replace("旧记录", "新记录");
+
+    expect(
+      await store.importRecords({
+        ...book,
+        sourceTitle: "外部导入",
+        replace: true,
+        source: { kind: "texts", texts: [replacedText] }
+      })
+    ).toEqual({ added: 1, skipped: 0, invalid: 0 });
+    expect((await store.list(book)).map((r) => r.id)).toEqual([
+      "mr_replaced_0001"
+    ]);
+    expect(
+      Object.keys(
+        JSON.parse(await readFile(join(local, "index-cache.json"), "utf8"))
+      )
+    ).toEqual(["mr_replaced_0001"]);
+  });
 });

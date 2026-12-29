@@ -148,17 +148,25 @@ async function recordIds(directory: string): Promise<string[]> {
     .map((entry) => entry.name.slice(0, -3));
 }
 
-async function indexRecords(root: string, book: Book, refreshId?: string) {
+async function indexRecords(
+  root: string,
+  book: Book,
+  options?: string | { refreshId?: string; forceRebuild?: boolean }
+) {
+  const refreshId = typeof options === "string" ? options : options?.refreshId;
+  const forceRebuild =
+    typeof options === "object" && options?.forceRebuild === true;
   const directory = await revisionDirectory(root, "formal");
-  const cache = await loadCache(root);
+  const cache = forceRebuild ? {} : await loadCache(root);
   const next: Cache = {};
-  let changed = false;
+  let changed = forceRebuild;
   for (const id of await recordIds(directory)) {
     const info = await fileInfo(join(directory, id + ".md"));
     if (!info) continue;
     const prior = cache[id];
     const { size, mtimeMs } = info;
     if (
+      !forceRebuild &&
       id !== refreshId &&
       prior &&
       prior.size === size &&
@@ -210,7 +218,10 @@ async function experience(
   };
 }
 
-export class ManualRevisionStore implements ManualRevisionsApi {
+export class ManualRevisionStore implements Omit<
+  ManualRevisionsApi,
+  "pickShareFiles"
+> {
   private readonly queues = new Map<string, Promise<unknown>>();
   constructor(
     private readonly resolveProject: (book: BookImageBookRef) => Promise<string>
@@ -453,6 +464,40 @@ export class ManualRevisionStore implements ManualRevisionsApi {
     });
   }
 
+  clear(input: ManualRevisionInput<"clear">) {
+    return this.queued(input, async (root, book) => {
+      const {
+        recordIds: selectedIds,
+        clearAllRecords,
+        clearExperience
+      } = ManualRevisionInputs.clear.parse(input);
+      const formalDir = await revisionDirectory(root, "formal");
+      const snapshotsDir = await revisionDirectory(root, "snapshots");
+      const targetIds = clearAllRecords
+        ? await recordIds(formalDir)
+        : [...new Set(selectedIds ?? [])];
+      const deletedRecordIds: string[] = [];
+      for (const id of targetIds) {
+        const deleted = await removeFile(join(formalDir, id + ".md"));
+        await removeFile(join(snapshotsDir, id + ".json.gz"));
+        if (deleted) deletedRecordIds.push(id);
+      }
+      if (clearAllRecords || deletedRecordIds.length > 0) {
+        await indexRecords(root, book, { forceRebuild: true });
+      }
+      const clearedExperience = clearExperience
+        ? await removeFile(
+            join(formalDir, MANUAL_REVISION_EXPERIENCE_FILE_NAME)
+          )
+        : false;
+      return {
+        deletedRecordIds,
+        deletedRecords: deletedRecordIds.length,
+        clearedExperience
+      };
+    });
+  }
+
   readExperience(input: ManualRevisionInput<"readExperience">) {
     return this.queued(input, experience);
   }
@@ -553,6 +598,7 @@ export class ManualRevisionStore implements ManualRevisionsApi {
     const {
       source,
       sourceTitle: title,
+      replace,
       ...targetBook
     } = ManualRevisionInputs.importRecords.parse(input);
     // A published name may quote a book. Nested marks keep it in one piece.
@@ -578,32 +624,50 @@ export class ManualRevisionStore implements ManualRevisionsApi {
             invalid: 0
           };
     const candidates =
-      source.kind === "published"
-        ? source.records.map((record) => () => fromPublicRecord(record))
-        : exported.records.map(
-            ({ text }) =>
-              () =>
-                parseManualRevisionMarkdown(text)
-          );
+      source.kind === "native"
+        ? source.records.map((record) => () => record)
+        : source.kind === "published"
+          ? source.records.map((record) => () => fromPublicRecord(record))
+          : exported.records.map(
+              ({ text }) =>
+                () =>
+                  parseManualRevisionMarkdown(text)
+            );
     return this.queued(targetBook, async (root, book) => {
       const directory = await revisionDirectory(root, "formal", true);
-      const known = new Set(await recordIds(directory));
-      const existing = known.size;
+      const existingIds = await recordIds(directory);
+      const known = new Set(replace ? [] : existingIds);
+      const existing = replace ? 0 : known.size;
       let { invalid } = exported;
       let skipped = 0;
       const incoming: ManualRevisionRecord[] = [];
       for (const readRecord of candidates) {
         try {
-          const record = foreignRecordSchema.parse(readRecord());
-          const adopted = ManualRevisionRecordSchema.parse(
-            adoptManualRevisionRecord(record, book, sourceTitle)
-          );
-          if (known.has(adopted.id)) {
-            skipped += 1;
-            continue;
+          if (source.kind === "native") {
+            const validated = ManualRevisionRecordSchema.parse(readRecord());
+            if (
+              validated.workspace !== book.workspace ||
+              validated.bookId !== book.bookId
+            )
+              throw new Error("Mismatched native revision target.");
+            if (known.has(validated.id)) {
+              skipped += 1;
+              continue;
+            }
+            known.add(validated.id);
+            incoming.push(validated);
+          } else {
+            const record = foreignRecordSchema.parse(readRecord());
+            const adopted = ManualRevisionRecordSchema.parse(
+              adoptManualRevisionRecord(record, book, sourceTitle)
+            );
+            if (known.has(adopted.id)) {
+              skipped += 1;
+              continue;
+            }
+            known.add(adopted.id);
+            incoming.push(adopted);
           }
-          known.add(adopted.id);
-          incoming.push(adopted);
         } catch {
           invalid += 1;
         }
@@ -616,12 +680,37 @@ export class ManualRevisionStore implements ManualRevisionsApi {
           "manual_revisions.limit_reached",
           "本书的手搓修改记录已达上限，请先删除旧记录。"
         );
-      for (const record of incoming)
+      if (replace) {
+        const snapshotsDir = await revisionDirectory(root, "snapshots");
+        for (const id of existingIds) {
+          await removeFile(join(directory, id + ".md"));
+          await removeFile(join(snapshotsDir, id + ".json.gz"));
+        }
+      }
+      for (const record of incoming) {
+        const {
+          beforeText,
+          afterText,
+          fullTextAvailable: _f,
+          ...diskRecord
+        } = record;
+        if (beforeText !== undefined && afterText !== undefined) {
+          const snapshot = join(
+            await revisionDirectory(root, "snapshots", true),
+            record.id + ".json.gz"
+          );
+          await writeAtomic(
+            snapshot,
+            await compress(JSON.stringify({ beforeText, afterText }))
+          );
+        }
         await writeAtomic(
           join(directory, record.id + ".md"),
-          serializeManualRevisionMarkdown(record)
+          serializeManualRevisionMarkdown(diskRecord)
         );
-      if (incoming.length) await indexRecords(root, book);
+      }
+      if (incoming.length || replace)
+        await indexRecords(root, book, { forceRebuild: Boolean(replace) });
       return { added: incoming.length, skipped, invalid };
     });
   }

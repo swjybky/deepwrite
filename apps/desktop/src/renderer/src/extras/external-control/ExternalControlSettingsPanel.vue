@@ -35,7 +35,8 @@ const kindLabels: Record<TrashKind, () => string> = {
   section: () => t("kindSection"),
   entry: () => t("kindEntry"),
   team: () => t("kindTeam"),
-  project: () => t("kindProject")
+  project: () => t("kindProject"),
+  manual_revisions: () => t("kindManualRevisions")
 };
 
 const trashCount = computed(() => overview.value?.trash.length ?? 0);

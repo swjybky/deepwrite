@@ -36,7 +36,13 @@ export const ExternalControlOverviewSchema = z
       z
         .object({
           trashId: z.string().min(1),
-          kind: z.enum(["section", "entry", "team", "project"]),
+          kind: z.enum([
+            "section",
+            "entry",
+            "team",
+            "project",
+            "manual_revisions"
+          ]),
           title: z.string().min(1),
           deletedAt: z.string().datetime(),
           expiresAt: z.string().datetime().nullable()
@@ -130,7 +136,13 @@ export const ExternalControlResourceChangedEventEnvelopeSchema =
     type: z.literal("externalControl.resource_changed"),
     payload: z
       .object({
-        domain: z.enum(["work", "library", "agent_team", "preset"]),
+        domain: z.enum([
+          "work",
+          "library",
+          "agent_team",
+          "preset",
+          "manual_revisions"
+        ]),
         resourceId: z.string().min(1).max(512)
       })
       .strict()

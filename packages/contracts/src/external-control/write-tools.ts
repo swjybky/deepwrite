@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { LibraryManagementScopeSchema } from "../library-management-scope";
 import { AcademicBookSubtypeSchema } from "../academic-book";
+import { ManualRevisionWorkspaceSchema } from "../manual-revisions";
 import { AcademicCitationStyleSchema } from "../academic-citation-style";
 import { AgentTeamWorkspaceTypeSchema } from "../agent-team-catalog";
 import { SHORT_BOOK_GENRES, WEMEDIA_BOOK_GENRES } from "../catalog";
@@ -271,6 +272,13 @@ export const ExternalTrashRecordSchema = z.discriminatedUnion("kind", [
     domain: z.enum(["book", "long", "mystery", "material", "skill"]),
     projectId: IdSchema,
     projectDirectory: z.string().min(1)
+  }),
+  TrashBaseSchema.extend({
+    kind: z.literal("manual_revisions"),
+    workId: IdSchema,
+    workspace: ManualRevisionWorkspaceSchema,
+    experience: z.string().nullable(),
+    records: z.array(z.string())
   })
 ]);
 export type ExternalTrashRecord = z.infer<typeof ExternalTrashRecordSchema>;
@@ -281,7 +289,14 @@ export const ExternalListTrashResultSchema = z
       z
         .object({
           trashId: IdSchema,
-          kind: z.enum(["section", "entry", "team", "project", "preset"]),
+          kind: z.enum([
+            "section",
+            "entry",
+            "team",
+            "project",
+            "preset",
+            "manual_revisions"
+          ]),
           title: z.string().min(1),
           deletedAt: z.string().datetime(),
           /** Null for projects and presets, which never expire. */

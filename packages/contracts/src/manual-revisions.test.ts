@@ -108,6 +108,8 @@ describe("manual revisions contracts", () => {
         changesPatch: [{ id: "chg_01", included: false }]
       },
       delete: byId,
+      clear: { ...book, clearAllRecords: true, clearExperience: true },
+      pickShareFiles: {},
       readExperience: book,
       writeExperience: { ...book, content: "experience" },
       summarizeBooks: { books: [book] },
