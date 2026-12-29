@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type {
   ConversationHistoryBatch,
+  ConversationHistoryChange,
   ConversationHistoryJson
 } from "@deepwrite/contracts";
 import { ConversationDatabase } from "./database";
@@ -381,6 +382,57 @@ describe("ConversationDatabase durability and isolation", () => {
       ).toThrow("pending review");
     }
   );
+
+  it("updates streaming previews and statistics without rewriting position, role or running", async () => {
+    const { database } = await open();
+    const messageId = "message-1";
+    const value = { role: "assistant", status: "streaming", content: "短" };
+    const initial = batch({
+      operations: [{ type: "putMessage", messageId, position: 0, value }]
+    });
+    let { revision } = database.commit(initial);
+    database.database.exec(`
+      CREATE TEMP TABLE index_writes(role, running);
+      CREATE TEMP TRIGGER track_index_writes AFTER UPDATE OF position, role, running ON messages
+      BEGIN INSERT INTO index_writes VALUES (NEW.role, NEW.running); END;
+    `);
+
+    function patch(change: ConversationHistoryChange, expected: typeof value) {
+      const request = batch({
+        batchId: `patch-${revision}`,
+        expectedRevision: revision,
+        sequence: revision + 1,
+        operations: [{ type: "patchMessage", messageId, changes: [change] }]
+      });
+      revision = database.commit(request).revision;
+      expect(full(database, messageId, revision)).toEqual(expected);
+      expect(database.session(request)).toMatchObject({
+        messageCount: 1,
+        byteLength: Buffer.byteLength(JSON.stringify(expected)),
+        summary: {
+          preview: expected.content,
+          turnCount: expected.role === "user" ? 1 : 0
+        }
+      });
+    }
+
+    const streamed = { ...value, content: "短文" };
+    const user = { ...streamed, role: "user" };
+    patch({ op: "append", path: ["content"], text: "文" }, streamed);
+    patch({ op: "set", path: ["role"], value: "user" }, user);
+    patch(
+      { op: "set", path: ["status"], value: "completed" },
+      { ...user, status: "completed" }
+    );
+    expect(
+      database.database
+        .prepare("SELECT * FROM index_writes ORDER BY rowid")
+        .all()
+    ).toEqual([
+      { role: "user", running: 1 },
+      { role: "user", running: 0 }
+    ]);
+  });
 
   it("applies nested append/set/remove without reading historical detail nodes", async () => {
     const { database } = await open();

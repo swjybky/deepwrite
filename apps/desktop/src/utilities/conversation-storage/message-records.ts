@@ -59,10 +59,11 @@ export class MessageRecords {
     sessionId: string,
     messageId: string,
     position: number,
-    ref: ValueRef
+    ref: ValueRef,
+    mode?: "patch"
   ): void {
     const role = this.scalar(ref, ["role"]);
-    const status = this.scalar(ref, ["status"]);
+    const running = this.scalar(ref, ["status"]) === "streaming";
     const content = this.nodes.get(ref, ["content"]);
     const preview = content ? this.preview(content) : "";
     const proposals = this.nodes.get(ref, ["editProposals"]);
@@ -79,6 +80,28 @@ export class MessageRecords {
           reviewing ||= status === "accepting" || discarding;
         }
     }
+    const valueRef = JSON.stringify(ref);
+    if (mode === "patch" && running) {
+      // SQLite maintains indexes for columns in SET even when their values don't change.
+      const result = this.sql
+        .get(
+          `UPDATE messages SET value_ref = ?, byte_length = ?, preview = ?, pending = ?, reviewing = ?
+           WHERE scope_key = ? AND session_id = ? AND message_id = ? AND position = ? AND role = ? AND running = 1`
+        )
+        .run(
+          valueRef,
+          ref.bytes,
+          preview,
+          pending ? 1 : 0,
+          reviewing ? 1 : 0,
+          key,
+          sessionId,
+          messageId,
+          position,
+          role
+        );
+      if (result.changes) return;
+    }
     this.sql
       .get(
         "INSERT INTO messages(scope_key, session_id, message_id, position, value_ref, byte_length, role, preview, running, pending, reviewing) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(scope_key, session_id, message_id) DO UPDATE SET position = excluded.position, value_ref = excluded.value_ref, byte_length = excluded.byte_length, role = excluded.role, preview = excluded.preview, running = excluded.running, pending = excluded.pending, reviewing = excluded.reviewing"
@@ -88,11 +111,11 @@ export class MessageRecords {
         sessionId,
         messageId,
         position,
-        JSON.stringify(ref),
+        valueRef,
         ref.bytes,
         role,
         preview,
-        status === "streaming" ? 1 : 0,
+        running ? 1 : 0,
         pending ? 1 : 0,
         reviewing ? 1 : 0
       );
