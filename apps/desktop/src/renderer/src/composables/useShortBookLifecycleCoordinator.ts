@@ -11,6 +11,7 @@ import { formatError } from "../i18n/errors";
 import { createScopedTranslator } from "../i18n";
 import { createShortBookCreator } from "./short-book-creation";
 import {
+  type BodyTextFormat,
   type Book,
   type CreateAcademicBookInput,
   type CreateScriptBookInput,
@@ -151,6 +152,7 @@ export interface ShortBookLifecycleManuscriptPort {
   ensureDocumentsLoaded(
     documents: readonly WorkspaceDocument[]
   ): Promise<boolean>;
+  shortBodyTextFormat?(): BodyTextFormat;
 }
 
 export interface ShortBookLifecycleClipboardPort {
@@ -1008,11 +1010,16 @@ export function useShortBookLifecycleCoordinator(
           );
           return;
         }
+        const bodyTextFormat =
+          currentBook.bookType === "short"
+            ? manuscript.shortBodyTextFormat?.()
+            : undefined;
         const result = await executeShortManuscriptExport({
           target: targetOutput,
           book: currentBook,
           documents: state.documents.value,
           drafts: state.drafts.value,
+          ...(bodyTextFormat ? { bodyTextFormat } : {}),
           api: manuscript.api(),
           writeClipboardText: (text) => clipboard.writeText(text)
         });

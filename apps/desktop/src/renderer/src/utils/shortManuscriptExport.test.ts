@@ -118,4 +118,93 @@ describe("short manuscript export projection", () => {
     );
     expect(text.startsWith("\ufeff")).toBe(false);
   });
+
+  it("attaches short bodyTextFormat only for short books", () => {
+    const shortBook = fixtureBook();
+    const shortInput = createShortManuscriptExportInput(
+      shortBook,
+      [],
+      {},
+      "txt",
+      "flush-compact"
+    );
+    expect(shortInput.bodyTextFormat).toBe("flush-compact");
+
+    const scriptBook = { ...shortBook, bookType: "script" as const };
+    const scriptInput = createShortManuscriptExportInput(
+      scriptBook,
+      [],
+      {},
+      "txt",
+      "flush-compact"
+    );
+    expect(scriptInput.bodyTextFormat).toBeUndefined();
+  });
+
+  it.each([
+    [
+      "flush-compact",
+      "雨落下来。\n门外有人。",
+      "她打开了门。\n风吹进来。",
+      "《雨夜来信》\n\n导语\n雨落下来。\n门外有人。\n\n第一节\n她打开了门。\n风吹进来。\n"
+    ],
+    [
+      "flush-spaced",
+      "雨落下来。\n\n门外有人。",
+      "她打开了门。\n\n风吹进来。",
+      "《雨夜来信》\n\n导语\n\n雨落下来。\n\n门外有人。\n\n第一节\n\n她打开了门。\n\n风吹进来。\n"
+    ],
+    [
+      "indent-compact",
+      "　　雨落下来。\n　　门外有人。",
+      "　　她打开了门。\n　　风吹进来。",
+      "《雨夜来信》\n\n导语\n雨落下来。\n　　门外有人。\n\n第一节\n她打开了门。\n　　风吹进来。\n"
+    ],
+    [
+      "indent-spaced",
+      "　　雨落下来。\n\n　　门外有人。",
+      "　　她打开了门。\n\n　　风吹进来。",
+      "《雨夜来信》\n\n导语\n\n雨落下来。\n\n　　门外有人。\n\n第一节\n\n她打开了门。\n\n　　风吹进来。\n"
+    ]
+  ] as const)(
+    "formats clipboard heading spacing for short %s",
+    (bodyTextFormat, introContent, firstContent, expected) => {
+      const text = createShortManuscriptClipboardText({
+        book: { projectType: "short", projectId: "book-1" },
+        title: "雨夜来信",
+        format: "txt",
+        bodyTextFormat,
+        sections: [
+          { title: "导语", content: introContent },
+          { title: "第一节", content: firstContent }
+        ]
+      });
+      expect(text).toBe(expected);
+    }
+  );
+
+  it("handles empty section bodies in compact short clipboard export and leaves scripts unchanged", () => {
+    expect(
+      createShortManuscriptClipboardText({
+        book: { projectType: "short", projectId: "book-1" },
+        title: "雨夜来信",
+        format: "txt",
+        bodyTextFormat: "indent-compact",
+        sections: [
+          { title: "导语", content: "  " },
+          { title: "第一节", content: "正文" }
+        ]
+      })
+    ).toBe("《雨夜来信》\n\n导语\n\n第一节\n正文\n");
+
+    expect(
+      createShortManuscriptClipboardText({
+        book: { projectType: "script", projectId: "script-1" },
+        title: "雨夜剧本",
+        format: "txt",
+        bodyTextFormat: "flush-compact",
+        sections: [{ title: "第一集", content: "场景一。" }]
+      })
+    ).toBe("《雨夜剧本》\n\n第一集\n\n场景一。\n");
+  });
 });

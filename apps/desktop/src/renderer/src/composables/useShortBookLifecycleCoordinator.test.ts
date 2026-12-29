@@ -140,6 +140,8 @@ interface HarnessOptions {
   catalogPending?: boolean;
   refreshResult?: boolean;
   prepareResult?: boolean;
+  shortBodyTextFormat?:
+    "flush-compact" | "flush-spaced" | "indent-compact" | "indent-spaced";
 }
 
 function createHarness(options: HarnessOptions = {}) {
@@ -279,7 +281,10 @@ function createHarness(options: HarnessOptions = {}) {
     legacy,
     manuscript: {
       api: () => manuscriptApi as unknown as DeepWriteApi["manuscript"],
-      ensureDocumentsLoaded
+      ensureDocumentsLoaded,
+      ...(options.shortBodyTextFormat
+        ? { shortBodyTextFormat: () => options.shortBodyTextFormat! }
+        : {})
     },
     clipboard: { writeText: writeClipboardText },
     notifications
@@ -677,6 +682,67 @@ describe("useShortBookLifecycleCoordinator", () => {
     expect(harness.exportBookTarget.value).toBeNull();
     expect(harness.notifications.success).toHaveBeenCalledWith(
       "已复制“实时书名”的导语和全部小节正文，可直接粘贴"
+    );
+  });
+
+  it.each([
+    ["flush-compact", "《实时书名》\n\n编辑器新标题\n编辑器实时正文"],
+    ["indent-compact", "《实时书名》\n\n编辑器新标题\n编辑器实时正文"],
+    ["flush-spaced", "《实时书名》\n\n编辑器新标题\n\n编辑器实时正文"],
+    ["indent-spaced", "《实时书名》\n\n编辑器新标题\n\n编辑器实时正文"]
+  ] as const)(
+    "forwards short bodyTextFormat %s to file and clipboard export",
+    async (shortBodyTextFormat, expectedClipboardPrefix) => {
+      const harness = createHarness({ shortBodyTextFormat });
+      harness.exportBookTarget.value = harness.target;
+      harness.books.set("book-1", fixtureBook("book-1", 4, "实时书名"));
+
+      await harness.coordinator.exportBookManuscript("txt");
+      expect(harness.manuscriptApi.exportShort).toHaveBeenCalledWith(
+        expect.objectContaining({
+          format: "txt",
+          bodyTextFormat: shortBodyTextFormat
+        })
+      );
+
+      harness.exportBookTarget.value = harness.target;
+      await harness.coordinator.exportBookManuscript("clipboard");
+      expect(harness.writeClipboardText).toHaveBeenCalledWith(
+        expect.stringContaining(expectedClipboardPrefix)
+      );
+    }
+  );
+
+  it("does not apply short bodyTextFormat to script exports", async () => {
+    const shortFixture = fixtureBook("script-1", 4, "实时剧本");
+    if (shortFixture.bookType !== "short") {
+      throw new Error("Expected short fixture");
+    }
+    const scriptBook: Book = {
+      ...shortFixture,
+      bookType: "script"
+    };
+    const target = fixtureTarget({
+      bookId: "script-1",
+      label: "实时剧本",
+      workspaceType: "script"
+    });
+    const harness = createHarness({
+      book: scriptBook,
+      target,
+      shortBodyTextFormat: "flush-compact"
+    });
+    harness.exportBookTarget.value = target;
+
+    await harness.coordinator.exportBookManuscript("txt");
+    expect(harness.manuscriptApi.exportShort).toHaveBeenCalledWith(
+      expect.not.objectContaining({ bodyTextFormat: expect.anything() })
+    );
+
+    harness.exportBookTarget.value = target;
+    await harness.coordinator.exportBookManuscript("clipboard");
+    expect(harness.writeClipboardText).toHaveBeenCalledWith(
+      expect.stringContaining("《实时剧本》\n\n编辑器新标题\n\n编辑器实时正文")
     );
   });
 

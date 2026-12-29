@@ -29,17 +29,31 @@ import {
 
 export { buildDocx, buildEpub };
 
+function isCompactShortManuscript(
+  input: Pick<ExportShortManuscriptInput, "book" | "bodyTextFormat">
+): boolean {
+  return (
+    input.book.projectType === "short" &&
+    (input.bodyTextFormat === "flush-compact" ||
+      input.bodyTextFormat === "indent-compact")
+  );
+}
+
 export function buildTxt(input: ExportShortManuscriptInput): Buffer {
   const validated = ExportShortManuscriptInputSchema.parse({
     ...input,
     format: "txt"
   });
+  const compact = isCompactShortManuscript(validated);
   const content = [
     `《${validated.title}》`,
-    ...validated.sections.flatMap((section) => [
-      ...(validated.book.projectType === "wemedia" ? [] : [section.title]),
-      textWithImagePlaceholders(section.content).trim()
-    ])
+    ...validated.sections.flatMap((section) => {
+      const body = textWithImagePlaceholders(section.content).trim();
+      if (validated.book.projectType === "wemedia") return [body];
+      return compact
+        ? [body ? `${section.title}\n${body}` : section.title]
+        : [section.title, body];
+    })
   ].join("\n\n");
   return Buffer.from(`\ufeff${content}\n`, "utf8");
 }
@@ -65,15 +79,24 @@ function buildShortMarkdown(
   assets: ManuscriptImageAssets | undefined,
   assetFolderLink: string
 ): string {
+  const compact = isCompactShortManuscript(input);
   const parts = [markdownHeading(1, input.title)];
   for (const section of input.sections) {
-    if (input.book.projectType !== "wemedia")
-      parts.push(markdownHeading(2, section.title));
     const content = markdownWithImages(
       section.content,
       assets,
       assetFolderLink
     );
+    if (compact) {
+      const heading = markdownHeading(2, section.title);
+      const body = content.trim()
+        ? content.replace(/^(?:[ \t]*\n)+|\n+$/gu, "")
+        : "";
+      parts.push(body ? `${heading}\n${body}` : heading);
+      continue;
+    }
+    if (input.book.projectType !== "wemedia")
+      parts.push(markdownHeading(2, section.title));
     if (content.trim()) parts.push(content.replace(/\n+$/u, ""));
   }
   return `${parts.join("\n\n")}\n`;

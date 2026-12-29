@@ -1444,7 +1444,8 @@ const shortBookLifecycle = useLazyShortBookLifecycleCoordinator({
   },
   manuscript: {
     api: () => deepwriteApi()?.manuscript,
-    ensureDocumentsLoaded: ensureCatalogDocumentsLoaded
+    ensureDocumentsLoaded: ensureCatalogDocumentsLoaded,
+    shortBodyTextFormat: () => generalSettings.value.bodyTextFormats.short
   },
   clipboard: {
     writeText: (text) => navigator.clipboard.writeText(text)
