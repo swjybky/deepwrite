@@ -44,8 +44,16 @@ export function useSiteOfficialModelSettings(
 ) {
   const { settingsStore, notifications: uiMessage } = context;
 
-  async function queryQuota(api: DeepWriteApi): Promise<boolean> {
+  async function queryQuota(
+    api: DeepWriteApi,
+    source?: "navigation"
+  ): Promise<boolean> {
     const current = beginSiteOfficialQuotaRequest(settingsStore);
+    if (source === "navigation") {
+      // Let the mounting settings page supersede this prefetch before IPC.
+      await Promise.resolve();
+      if (!current()) return false;
+    }
     try {
       const quota = await api.models.querySiteOfficialQuota();
       if (!current()) return false;
@@ -67,7 +75,7 @@ export function useSiteOfficialModelSettings(
     }
   }
 
-  async function loadSiteOfficialModels(): Promise<void> {
+  async function loadSiteOfficialModels(source?: "navigation"): Promise<void> {
     if (
       settingsStore.siteOfficialModelsSaving ||
       settingsStore.siteOfficialModelsRefreshing
@@ -88,7 +96,7 @@ export function useSiteOfficialModelSettings(
       await refreshSiteOfficialModels(false);
       return;
     }
-    await queryQuota(api);
+    await queryQuota(api, source);
   }
 
   async function saveSiteOfficialToken(rawKeys: string): Promise<void> {
