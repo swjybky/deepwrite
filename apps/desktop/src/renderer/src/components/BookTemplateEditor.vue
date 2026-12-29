@@ -26,6 +26,7 @@ import type {
   BookTemplateDraft,
   CatalogIndexSnapshot,
   LinkedMaterialIdsByKind,
+  LinkedResourceEntriesByLibrary,
   LinkedSkillIdsByKind,
   SaveBookTemplateInput
 } from "@deepwrite/contracts";
@@ -176,6 +177,8 @@ function handleLibraryChange(payload: {
   linkedSkillIdsByKind: LinkedSkillIdsByKind;
   linkedMaterialIds: string[];
   linkedSkillIds: string[];
+  linkedMaterialEntries?: LinkedResourceEntriesByLibrary | undefined;
+  linkedSkillEntries?: LinkedResourceEntriesByLibrary | undefined;
 }) {
   if (draft.workspaceType === "academic") {
     draft.linkedMaterialIds = payload.linkedMaterialIds;
@@ -183,6 +186,16 @@ function handleLibraryChange(payload: {
   } else {
     draft.linkedMaterialIdsByKind = payload.linkedMaterialIdsByKind;
     draft.linkedSkillIdsByKind = payload.linkedSkillIdsByKind;
+  }
+  if (payload.linkedMaterialEntries) {
+    draft.linkedMaterialEntries = payload.linkedMaterialEntries;
+  } else {
+    delete draft.linkedMaterialEntries;
+  }
+  if (payload.linkedSkillEntries) {
+    draft.linkedSkillEntries = payload.linkedSkillEntries;
+  } else {
+    delete draft.linkedSkillEntries;
   }
 }
 /** Unbound templates omit the field, so saving leaves them unchanged. */
@@ -415,6 +428,8 @@ async function submit() {
                 ? initial.linkedSkillIds
                 : undefined
             "
+            :initial-material-entries="initial?.linkedMaterialEntries"
+            :initial-skill-entries="initial?.linkedSkillEntries"
             preserve-missing
             :submitting="busy"
             @change="handleLibraryChange"

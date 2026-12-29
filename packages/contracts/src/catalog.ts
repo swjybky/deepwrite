@@ -51,6 +51,7 @@ import {
   migrateLegacyGroupMembers,
   uniqueIds
 } from "./catalog/kinds";
+import { LinkedResourceEntriesByLibrarySchema } from "./catalog/resource-bindings";
 import { BookPlotStagesSchema } from "./catalog/plot-stages";
 import {
   type BookCharacterStructure,
@@ -104,6 +105,7 @@ import {
   RestoreBackupFilesInputSchema
 } from "./catalog/mutations";
 export * from "./catalog/kinds";
+export * from "./catalog/resource-bindings";
 export * from "./catalog/plot-stages";
 export * from "./catalog/character-structure";
 export * from "./catalog/draft-directory";
@@ -374,6 +376,8 @@ export type V3BookProjectManifest = z.infer<typeof V3BookProjectManifestSchema>;
 const CurrentBookProjectManifestSharedShape = {
   ...V2BookProjectManifestSharedShape,
   schemaVersion: z.literal(4),
+  linkedMaterialEntries: LinkedResourceEntriesByLibrarySchema.optional(),
+  linkedSkillEntries: LinkedResourceEntriesByLibrarySchema.optional(),
   characterStructure: BookCharacterStructureSchema,
   plotStages: BookPlotStagesSchema
 } as const;

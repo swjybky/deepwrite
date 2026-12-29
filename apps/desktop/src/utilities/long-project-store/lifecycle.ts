@@ -23,6 +23,10 @@ import {
   longChapterHandoffFileId,
   longWorldbuildingOverviewContentPath,
   longWorldbuildingOverviewFileId,
+  canonicalizeResourceEntryBindings,
+  flattenMaterialIdsByKind,
+  flattenSkillIdsByKind,
+  withOptionalResourceEntryBindings,
   type LongLedgerCommitRecord,
   type LongWorkspaceFileReference
 } from "@deepwrite/contracts";
@@ -391,6 +395,22 @@ export function createInitialProjectFiles(
     ledger: { committedThroughChapterId: null, commits: [] }
   });
   const indexContent = toJsonFileText(index);
+  const linkedMaterialIdsByKind =
+    input.linkedMaterialIdsByKind ?? EMPTY_LINKED_MATERIALS;
+  const linkedSkillIdsByKind =
+    input.linkedSkillIdsByKind ?? EMPTY_LINKED_SKILLS;
+  const linkedMaterialEntries = canonicalizeResourceEntryBindings(
+    input.linkedMaterialIdsByKind
+      ? flattenMaterialIdsByKind(input.linkedMaterialIdsByKind)
+      : [],
+    input.linkedMaterialEntries
+  );
+  const linkedSkillEntries = canonicalizeResourceEntryBindings(
+    input.linkedSkillIdsByKind
+      ? flattenSkillIdsByKind(input.linkedSkillIdsByKind)
+      : [],
+    input.linkedSkillEntries
+  );
   const manifest = LongProjectManifestSchema.parse({
     schemaVersion: 1,
     kind: "deepwrite.long-book",
@@ -399,9 +419,12 @@ export function createInitialProjectFiles(
     bookType: "long",
     genre: input.genre,
     status: "editing",
-    linkedMaterialIdsByKind:
-      input.linkedMaterialIdsByKind ?? EMPTY_LINKED_MATERIALS,
-    linkedSkillIdsByKind: input.linkedSkillIdsByKind ?? EMPTY_LINKED_SKILLS,
+    linkedMaterialIdsByKind,
+    linkedSkillIdsByKind,
+    ...withOptionalResourceEntryBindings(
+      linkedMaterialEntries,
+      linkedSkillEntries
+    ),
     createdAt: timestamp,
     updatedAt: timestamp,
     workspaceIndexFile: {

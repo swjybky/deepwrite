@@ -12,6 +12,7 @@ import {
   SkillGroupProjectManifestSchema,
   SkillLibraryProjectManifestSchema,
   assertLongProjectIndexMetadata,
+  collectAllBoundLibraryIds,
   createDefaultCreativePlotStages,
   flattenMaterialIdsByKind,
   flattenSkillIdsByKind,
@@ -520,14 +521,24 @@ async function inspectRegisteredProject(options: {
     }
     const manifest = parsed.data;
     const workSubtype: LocalBackupWorkSubtype = manifest.bookType;
-    const linkedMaterialIds =
+    const wholeMatIds =
       manifest.bookType === "academic"
         ? [...manifest.linkedMaterialIds]
         : flattenMaterialIdsByKind(manifest.linkedMaterialIdsByKind);
-    const linkedSkillIds =
+    const wholeSkillIds =
       manifest.bookType === "academic"
         ? [...manifest.linkedSkillIds]
         : flattenSkillIdsByKind(manifest.linkedSkillIdsByKind);
+    const linkedMaterialIds = collectAllBoundLibraryIds(
+      wholeMatIds,
+      "linkedMaterialEntries" in manifest
+        ? manifest.linkedMaterialEntries
+        : undefined
+    );
+    const linkedSkillIds = collectAllBoundLibraryIds(
+      wholeSkillIds,
+      "linkedSkillEntries" in manifest ? manifest.linkedSkillEntries : undefined
+    );
     return {
       key: backupItemKey(kind, id),
       kind,
@@ -591,11 +602,13 @@ async function inspectRegisteredProject(options: {
       empty: false,
       isUnbound: false,
       isBuiltin: false,
-      linkedMaterialIds: flattenMaterialIdsByKind(
-        parsedManifest.data.linkedMaterialIdsByKind
+      linkedMaterialIds: collectAllBoundLibraryIds(
+        flattenMaterialIdsByKind(parsedManifest.data.linkedMaterialIdsByKind),
+        parsedManifest.data.linkedMaterialEntries
       ),
-      linkedSkillIds: flattenSkillIdsByKind(
-        parsedManifest.data.linkedSkillIdsByKind
+      linkedSkillIds: collectAllBoundLibraryIds(
+        flattenSkillIdsByKind(parsedManifest.data.linkedSkillIdsByKind),
+        parsedManifest.data.linkedSkillEntries
       ),
       files,
       rawBytes
@@ -620,8 +633,14 @@ async function inspectRegisteredProject(options: {
       empty: false,
       isUnbound: false,
       isBuiltin: false,
-      linkedMaterialIds: [...parsed.data.linkedMaterialIds],
-      linkedSkillIds: [...parsed.data.linkedSkillIds],
+      linkedMaterialIds: collectAllBoundLibraryIds(
+        parsed.data.linkedMaterialIds,
+        parsed.data.linkedMaterialEntries
+      ),
+      linkedSkillIds: collectAllBoundLibraryIds(
+        parsed.data.linkedSkillIds,
+        parsed.data.linkedSkillEntries
+      ),
       files,
       rawBytes
     };

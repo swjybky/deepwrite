@@ -4,6 +4,7 @@ import {
   ATTACHED_CONTEXT_MAX_ITEMS,
   type LibraryType,
   type LinkedMaterialIdsByKind,
+  type LinkedResourceEntriesByLibrary,
   type LinkedSkillIdsByKind,
   type MaterialMetadata,
   type MaterialKind,
@@ -29,6 +30,7 @@ export type LibraryAttachmentDomain = "skill" | "material";
 export type LibraryAttachmentDiagnosticCode =
   | "book-not-found"
   | "library-not-found"
+  | "entry-not-found"
   | "library-kind-mismatch"
   | "duplicate-library-binding"
   | "content-truncated"
@@ -83,12 +85,16 @@ export type LibraryAttachmentBindingTarget =
       bookType: LibraryType | "wemedia";
       linkedMaterialIdsByKind: LinkedMaterialIdsByKind;
       linkedSkillIdsByKind: LinkedSkillIdsByKind;
+      linkedMaterialEntries?: LinkedResourceEntriesByLibrary | undefined;
+      linkedSkillEntries?: LinkedResourceEntriesByLibrary | undefined;
     }
   | {
       id: string;
       bookType: "academic";
       linkedMaterialIds: readonly string[];
       linkedSkillIds: readonly string[];
+      linkedMaterialEntries?: LinkedResourceEntriesByLibrary | undefined;
+      linkedSkillEntries?: LinkedResourceEntriesByLibrary | undefined;
     };
 
 export interface AttachmentCandidate<TKind extends MaterialKind | SkillKind> {

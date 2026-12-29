@@ -43,8 +43,14 @@ import {
 } from "./folder-catalog-store/structure-transaction";
 import {
   LibraryStructurePlanSchema,
+  canonicalizeResourceEntryBindings,
+  flattenMaterialIdsByKind,
+  flattenSkillIdsByKind,
+  rewriteMovedEntryBindings,
+  withOptionalResourceEntryBindings,
   type LibraryStructureRequest,
-  type LibraryStructurePlan
+  type LibraryStructurePlan,
+  type MovedResourceEntrySpec
 } from "@deepwrite/contracts";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { currentCommandDeadline } from "./command-deadline";
@@ -584,10 +590,17 @@ export class FolderCatalogStore {
   }
 
   async applyLibraryStructure(
-    raw: LibraryStructurePlan
+    raw: LibraryStructurePlan,
+    hooks?: {
+      onEntriesMoved?: (
+        domain: "material" | "skill",
+        moves: readonly MovedResourceEntrySpec[]
+      ) => Promise<void> | void;
+    }
   ): Promise<{ requestId: string; applied: true }> {
     const input = LibraryStructurePlanSchema.parse(raw);
-    return this.mutate(async () => {
+    const movedForHook: MovedResourceEntrySpec[] = [];
+    const result = await this.mutate(async () => {
       const registry = await this.ensureRegistry();
       const receiptPath = `library-structure-receipts/${sha256Hex(input.requestId)}.json`;
       const receipt = await readOptionalUtf8File(
@@ -599,9 +612,9 @@ export class FolderCatalogStore {
       if (receipt) {
         if (JSON.parse(receipt).identity !== identity)
           throw new Error("整理请求标识已用于不同的操作。");
-        return { requestId: input.requestId, applied: true };
+        return { requestId: input.requestId, applied: true as const };
       }
-      const { plan, roots } = await planLibraryStructure(
+      const { plan, roots, movedEntries } = await planLibraryStructure(
         {
           domain: input.domain,
           requestId: input.requestId,
@@ -632,9 +645,90 @@ export class FolderCatalogStore {
       });
       await commitStructureTransaction(dirname(this.registryPath), roots);
       const next = await this.ensureRegistry();
+      if (movedEntries.length > 0) {
+        await this.migrateMovedCatalogBookBindingsLocked(
+          next,
+          input.domain,
+          movedEntries,
+          this.now()
+        );
+        movedForHook.push(...movedEntries);
+      }
       await this.writeRegistry(next);
-      return { requestId: input.requestId, applied: true };
+      return { requestId: input.requestId, applied: true as const };
     });
+    if (movedForHook.length > 0 && hooks?.onEntriesMoved) {
+      await hooks.onEntriesMoved(input.domain, movedForHook);
+    }
+    return result;
+  }
+
+  private async migrateMovedCatalogBookBindingsLocked(
+    registry: FolderCatalogRegistry,
+    domain: "material" | "skill",
+    moves: readonly MovedResourceEntrySpec[],
+    now: string
+  ): Promise<void> {
+    if (moves.length === 0) return;
+    for (const registration of registry.projects) {
+      if (registration.domain !== "book") continue;
+      try {
+        const projectDirectory = await secureProjectRoot(
+          registration.projectDirectory
+        );
+        const manifest = await this.readCurrentBookManifest(
+          projectDirectory,
+          registration.id
+        );
+        const wholeIds =
+          manifest.bookType === "academic"
+            ? domain === "material"
+              ? manifest.linkedMaterialIds
+              : manifest.linkedSkillIds
+            : domain === "material"
+              ? flattenMaterialIdsByKind(manifest.linkedMaterialIdsByKind)
+              : flattenSkillIdsByKind(manifest.linkedSkillIdsByKind);
+        const rawEntries =
+          domain === "material"
+            ? manifest.linkedMaterialEntries
+            : manifest.linkedSkillEntries;
+        const rewritten = rewriteMovedEntryBindings(
+          wholeIds,
+          rawEntries,
+          moves
+        );
+        if (!rewritten.changed) continue;
+        const {
+          linkedMaterialEntries: oldMatEntries,
+          linkedSkillEntries: oldSkillEntries,
+          ...baseManifest
+        } = manifest;
+        const nextMatEntries =
+          domain === "material" ? rewritten.entryBindings : oldMatEntries;
+        const nextSkillEntries =
+          domain === "skill" ? rewritten.entryBindings : oldSkillEntries;
+        const nextRaw = {
+          ...baseManifest,
+          revision: manifest.revision + 1,
+          ...withOptionalResourceEntryBindings(
+            nextMatEntries,
+            nextSkillEntries
+          ),
+          updatedAt: now
+        };
+        const validated =
+          manifest.bookType === "academic"
+            ? CurrentAcademicBookProjectManifestSchema.parse(nextRaw)
+            : FolderCurrentBookProjectManifestSchema.parse(nextRaw);
+        await writeBoundedProjectJson(
+          join(projectDirectory, MANIFEST_FILE),
+          validated,
+          this.maxManifestBytes
+        );
+      } catch {
+        // Unreachable or externally altered books must not fail library organization.
+      }
+    }
   }
 
   async createUnboundEntry(
@@ -1690,21 +1784,44 @@ export class FolderCatalogStore {
       }
       const now = this.now();
       if (manifest.bookType === "academic") {
+        const nextMaterialIds =
+          input.linkedMaterialIds === undefined
+            ? manifest.linkedMaterialIds
+            : [...input.linkedMaterialIds];
+        const nextSkillIds =
+          input.linkedSkillIds === undefined
+            ? manifest.linkedSkillIds
+            : [...input.linkedSkillIds];
+        const nextMaterialEntries = canonicalizeResourceEntryBindings(
+          nextMaterialIds,
+          input.linkedMaterialEntries === undefined
+            ? manifest.linkedMaterialEntries
+            : input.linkedMaterialEntries
+        );
+        const nextSkillEntries = canonicalizeResourceEntryBindings(
+          nextSkillIds,
+          input.linkedSkillEntries === undefined
+            ? manifest.linkedSkillEntries
+            : input.linkedSkillEntries
+        );
+        const {
+          linkedMaterialEntries: _oldMatEntries,
+          linkedSkillEntries: _oldSkillEntries,
+          ...baseAcademicManifest
+        } = manifest;
         const validated = CurrentAcademicBookProjectManifestSchema.parse({
-          ...manifest,
+          ...baseAcademicManifest,
           revision: manifest.revision + 1,
           title: input.title ?? manifest.title,
           subtype: input.subtype ?? manifest.subtype,
           citationStyle: input.citationStyle ?? manifest.citationStyle,
           status: input.status ?? manifest.status,
-          linkedMaterialIds:
-            input.linkedMaterialIds === undefined
-              ? manifest.linkedMaterialIds
-              : [...input.linkedMaterialIds],
-          linkedSkillIds:
-            input.linkedSkillIds === undefined
-              ? manifest.linkedSkillIds
-              : [...input.linkedSkillIds],
+          linkedMaterialIds: nextMaterialIds,
+          linkedSkillIds: nextSkillIds,
+          ...withOptionalResourceEntryBindings(
+            nextMaterialEntries,
+            nextSkillEntries
+          ),
           updatedAt: now
         });
         const snapshot = await this.aggregateSnapshot(registry);
@@ -1712,9 +1829,21 @@ export class FolderCatalogStore {
           {
             title: validated.title,
             linkedMaterialIds: input.linkedMaterialIds,
-            linkedSkillIds: input.linkedSkillIds
+            linkedSkillIds: input.linkedSkillIds,
+            linkedMaterialEntries:
+              input.linkedMaterialEntries === undefined
+                ? undefined
+                : nextMaterialEntries,
+            linkedSkillEntries:
+              input.linkedSkillEntries === undefined
+                ? undefined
+                : nextSkillEntries
           },
-          snapshot
+          snapshot,
+          {
+            linkedMaterialEntries: manifest.linkedMaterialEntries,
+            linkedSkillEntries: manifest.linkedSkillEntries
+          }
         );
         await writeBoundedProjectJson(
           join(opened.projectDirectory, MANIFEST_FILE),
@@ -1725,20 +1854,43 @@ export class FolderCatalogStore {
         return (await this.readProject(opened.projectDirectory, "book"))
           .resource as Book;
       }
+      const nextMaterialIdsByKind =
+        input.linkedMaterialIdsByKind === undefined
+          ? manifest.linkedMaterialIdsByKind
+          : linkedMaterialIdsFromInput(input.linkedMaterialIdsByKind);
+      const nextSkillIdsByKind =
+        input.linkedSkillIdsByKind === undefined
+          ? manifest.linkedSkillIdsByKind
+          : linkedSkillIdsFromInput(input.linkedSkillIdsByKind);
+      const nextMaterialEntries = canonicalizeResourceEntryBindings(
+        flattenMaterialIdsByKind(nextMaterialIdsByKind),
+        input.linkedMaterialEntries === undefined
+          ? manifest.linkedMaterialEntries
+          : input.linkedMaterialEntries
+      );
+      const nextSkillEntries = canonicalizeResourceEntryBindings(
+        flattenSkillIdsByKind(nextSkillIdsByKind),
+        input.linkedSkillEntries === undefined
+          ? manifest.linkedSkillEntries
+          : input.linkedSkillEntries
+      );
+      const {
+        linkedMaterialEntries: _oldMatEntries,
+        linkedSkillEntries: _oldSkillEntries,
+        ...baseBookManifest
+      } = manifest;
       const next = {
-        ...manifest,
+        ...baseBookManifest,
         revision: manifest.revision + 1,
         title: input.title ?? manifest.title,
         genre: input.genre ?? manifest.genre,
         status: input.status ?? manifest.status,
-        linkedMaterialIdsByKind:
-          input.linkedMaterialIdsByKind === undefined
-            ? manifest.linkedMaterialIdsByKind
-            : linkedMaterialIdsFromInput(input.linkedMaterialIdsByKind),
-        linkedSkillIdsByKind:
-          input.linkedSkillIdsByKind === undefined
-            ? manifest.linkedSkillIdsByKind
-            : linkedSkillIdsFromInput(input.linkedSkillIdsByKind),
+        linkedMaterialIdsByKind: nextMaterialIdsByKind,
+        linkedSkillIdsByKind: nextSkillIdsByKind,
+        ...withOptionalResourceEntryBindings(
+          nextMaterialEntries,
+          nextSkillEntries
+        ),
         updatedAt: now
       };
       const validated = FolderCurrentBookProjectManifestSchema.parse(next);
@@ -1746,8 +1898,23 @@ export class FolderCatalogStore {
       // Unchanged bindings may refer to deleted or temporarily unavailable
       // libraries. They must not block repairing another domain or metadata.
       assertBookLibraryReferences(
-        { ...input, title: validated.title },
-        snapshot
+        {
+          ...input,
+          title: validated.title,
+          linkedMaterialEntries:
+            input.linkedMaterialEntries === undefined
+              ? undefined
+              : nextMaterialEntries,
+          linkedSkillEntries:
+            input.linkedSkillEntries === undefined
+              ? undefined
+              : nextSkillEntries
+        },
+        snapshot,
+        {
+          linkedMaterialEntries: manifest.linkedMaterialEntries,
+          linkedSkillEntries: manifest.linkedSkillEntries
+        }
       );
       await writeBoundedProjectJson(
         join(opened.projectDirectory, MANIFEST_FILE),
@@ -3968,7 +4135,13 @@ export class FolderCatalogStore {
   }
 
   async moveLibraryEntry(
-    rawInput: MoveLibraryEntryInput
+    rawInput: MoveLibraryEntryInput,
+    hooks?: {
+      onEntriesMoved?: (
+        domain: "material" | "skill",
+        moves: readonly MovedResourceEntrySpec[]
+      ) => Promise<void> | void;
+    }
   ): Promise<MoveLibraryEntryResult> {
     const input = MoveLibraryEntryInputSchema.parse(rawInput);
     this.assertNotBuiltinCatalogProject(
@@ -4083,7 +4256,7 @@ export class FolderCatalogStore {
           }
         ]
       });
-      await this.applyLibraryStructure(plan);
+      await this.applyLibraryStructure(plan, hooks);
       return {
         domain: input.domain,
         sourceLibraryId: input.sourceLibraryId,
@@ -7133,6 +7306,10 @@ async function writeResourceContents(
           status: book.status,
           linkedMaterialIds: book.linkedMaterialIds,
           linkedSkillIds: book.linkedSkillIds,
+          ...withOptionalResourceEntryBindings(
+            book.linkedMaterialEntries,
+            book.linkedSkillEntries
+          ),
           foundation: {
             thesisOverview,
             terminology,
@@ -7239,6 +7416,10 @@ async function writeResourceContents(
         status: book.status,
         linkedMaterialIdsByKind: book.linkedMaterialIdsByKind,
         linkedSkillIdsByKind: book.linkedSkillIdsByKind,
+        ...withOptionalResourceEntryBindings(
+          book.linkedMaterialEntries,
+          book.linkedSkillEntries
+        ),
         characterStructure: book.characterStructure,
         plotStages: book.plotStages,
         documents,
@@ -7382,6 +7563,10 @@ function indexBookFromManifest(
       status: manifest.status,
       linkedMaterialIds: manifest.linkedMaterialIds,
       linkedSkillIds: manifest.linkedSkillIds,
+      ...withOptionalResourceEntryBindings(
+        manifest.linkedMaterialEntries,
+        manifest.linkedSkillEntries
+      ),
       projectRevision: manifest.revision,
       foundation: {
         thesisOverview: toIndexDoc(manifest.foundation.thesisOverview),
@@ -7424,6 +7609,12 @@ function indexBookFromManifest(
     status: manifest.status,
     linkedMaterialIdsByKind: manifest.linkedMaterialIdsByKind,
     linkedSkillIdsByKind: manifest.linkedSkillIdsByKind,
+    ...(manifest.schemaVersion === 4
+      ? withOptionalResourceEntryBindings(
+          manifest.linkedMaterialEntries,
+          manifest.linkedSkillEntries
+        )
+      : {}),
     projectRevision: manifest.revision,
     documents: manifest.documents.map((document) => ({
       id: document.id,
@@ -7660,6 +7851,10 @@ async function hydrateResource(
           status: manifest.status,
           linkedMaterialIds: manifest.linkedMaterialIds,
           linkedSkillIds: manifest.linkedSkillIds,
+          ...withOptionalResourceEntryBindings(
+            manifest.linkedMaterialEntries,
+            manifest.linkedSkillEntries
+          ),
           projectRevision: manifest.revision,
           foundation: {
             thesisOverview,
@@ -7695,6 +7890,10 @@ async function hydrateResource(
         status: manifest.status,
         linkedMaterialIdsByKind: manifest.linkedMaterialIdsByKind,
         linkedSkillIdsByKind: manifest.linkedSkillIdsByKind,
+        ...withOptionalResourceEntryBindings(
+          manifest.linkedMaterialEntries,
+          manifest.linkedSkillEntries
+        ),
         characterStructure: manifest.characterStructure,
         plotStages: manifest.plotStages,
         projectRevision: manifest.revision,

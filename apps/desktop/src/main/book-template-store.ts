@@ -4,10 +4,49 @@ import { dirname, join } from "node:path";
 import { randomUUID } from "node:crypto";
 import {
   BookTemplateDiskSchema,
+  BookTemplateDraftSchema,
   SaveBookTemplateInputSchema,
+  canonicalizeResourceEntryBindings,
+  flattenMaterialIdsByKind,
+  flattenSkillIdsByKind,
+  rewriteMovedEntryBindings,
+  withOptionalResourceEntryBindings,
   type BookTemplate,
+  type BookTemplateDraft,
+  type MovedResourceEntrySpec,
   type SaveBookTemplateInput
 } from "@deepwrite/contracts";
+
+function canonicalizeTemplateConfiguration(
+  config: BookTemplateDraft
+): BookTemplateDraft {
+  const wholeMat =
+    config.workspaceType === "academic"
+      ? config.linkedMaterialIds
+      : flattenMaterialIdsByKind(config.linkedMaterialIdsByKind);
+  const wholeSkill =
+    config.workspaceType === "academic"
+      ? config.linkedSkillIds
+      : flattenSkillIdsByKind(config.linkedSkillIdsByKind);
+  const matEntries = canonicalizeResourceEntryBindings(
+    wholeMat,
+    config.linkedMaterialEntries
+  );
+  const skillEntries = canonicalizeResourceEntryBindings(
+    wholeSkill,
+    config.linkedSkillEntries
+  );
+  const {
+    linkedMaterialEntries: _oldMat,
+    linkedSkillEntries: _oldSkill,
+    ...rest
+  } = config;
+  return BookTemplateDraftSchema.parse({
+    ...rest,
+    ...withOptionalResourceEntryBindings(matEntries, skillEntries)
+  });
+}
+
 export class BookTemplateStore {
   private readonly path: string;
   private writes: Promise<unknown> = Promise.resolve();
@@ -58,7 +97,7 @@ export class BookTemplateStore {
       if (input.id && index < 0) throw new Error("模板已删除，请刷新后重试。");
       const template = {
         id: input.id ?? `template_${randomUUID()}`,
-        configuration: input.configuration
+        configuration: canonicalizeTemplateConfiguration(input.configuration)
       };
       if (index < 0) templates.push(template);
       else templates[index] = template;
@@ -70,6 +109,54 @@ export class BookTemplateStore {
       const index = templates.findIndex((template) => template.id === id);
       if (index < 0) throw new Error("模板已删除，请刷新后重试。");
       templates.splice(index, 1);
+    });
+  }
+  async migrateMovedEntryBindings(
+    domain: "material" | "skill",
+    moves: readonly MovedResourceEntrySpec[]
+  ): Promise<boolean> {
+    if (moves.length === 0) return false;
+    return this.mutate((templates) => {
+      let anyChanged = false;
+      for (let i = 0; i < templates.length; i += 1) {
+        const template = templates[i]!;
+        const cfg = template.configuration;
+        const wholeIds =
+          cfg.workspaceType === "academic"
+            ? domain === "material"
+              ? cfg.linkedMaterialIds
+              : cfg.linkedSkillIds
+            : domain === "material"
+              ? flattenMaterialIdsByKind(cfg.linkedMaterialIdsByKind)
+              : flattenSkillIdsByKind(cfg.linkedSkillIdsByKind);
+        const rawEntries =
+          domain === "material"
+            ? cfg.linkedMaterialEntries
+            : cfg.linkedSkillEntries;
+        const rewritten = rewriteMovedEntryBindings(
+          wholeIds,
+          rawEntries,
+          moves
+        );
+        if (!rewritten.changed) continue;
+        anyChanged = true;
+        const {
+          linkedMaterialEntries: oldMat,
+          linkedSkillEntries: oldSkill,
+          ...rest
+        } = cfg;
+        templates[i] = {
+          ...template,
+          configuration: BookTemplateDraftSchema.parse({
+            ...rest,
+            ...withOptionalResourceEntryBindings(
+              domain === "material" ? rewritten.entryBindings : oldMat,
+              domain === "skill" ? rewritten.entryBindings : oldSkill
+            )
+          })
+        };
+      }
+      return anyChanged;
     });
   }
 }

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { AcademicBookSubtypeSchema } from "../academic-book";
 import { AcademicCitationStyleSchema } from "../academic-citation-style";
+import { LinkedResourceEntriesByLibrarySchema } from "../catalog/resource-bindings";
 
 export const EXTERNAL_DEFAULT_PAGE_CHARACTERS = 12_000;
 export const EXTERNAL_MAX_PAGE_CHARACTERS = 50_000;
@@ -210,7 +211,9 @@ export const ExternalWorkDetailSchema = ExternalWorkSummarySchema.extend({
     )
     .optional(),
   linkedMaterialLibraryIds: z.array(IdSchema),
-  linkedSkillLibraryIds: z.array(IdSchema)
+  linkedSkillLibraryIds: z.array(IdSchema),
+  linkedMaterialEntries: LinkedResourceEntriesByLibrarySchema.optional(),
+  linkedSkillEntries: LinkedResourceEntriesByLibrarySchema.optional()
 }).strict();
 
 const pageResultFields = {

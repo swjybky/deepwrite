@@ -75,6 +75,8 @@ export interface CreateLongBookInput {
   genre: string;
   linkedMaterialIdsByKind?: LongProjectManifest["linkedMaterialIdsByKind"];
   linkedSkillIdsByKind?: LongProjectManifest["linkedSkillIdsByKind"];
+  linkedMaterialEntries?: LongProjectManifest["linkedMaterialEntries"];
+  linkedSkillEntries?: LongProjectManifest["linkedSkillEntries"];
 }
 
 export interface CreatedLongBook {
@@ -122,6 +124,10 @@ export interface OpenedLongBook {
 export interface UpdateLongBookBindingsInput {
   linkedMaterialIdsByKind: LongProjectManifest["linkedMaterialIdsByKind"];
   linkedSkillIdsByKind: LongProjectManifest["linkedSkillIdsByKind"];
+  linkedMaterialEntries?:
+    LongProjectManifest["linkedMaterialEntries"] | Record<string, string[]>;
+  linkedSkillEntries?:
+    LongProjectManifest["linkedSkillEntries"] | Record<string, string[]>;
   linkedResourceStageScopes?: LongProjectManifest["linkedResourceStageScopes"];
   expectedUpdatedAt?: string | undefined;
 }

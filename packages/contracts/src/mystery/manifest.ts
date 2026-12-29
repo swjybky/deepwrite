@@ -6,6 +6,10 @@ import {
   TimestampSchema,
   uniqueIds
 } from "../catalog/kinds";
+import {
+  LinkedResourceEntriesByLibrarySchema,
+  withOptionalResourceEntryBindings
+} from "../catalog/resource-bindings";
 import { createShortWorkspaceContentRevision } from "../workspace";
 
 export const MYSTERY_DOCUMENT_MAX_CHARACTERS = 500_000;
@@ -156,6 +160,8 @@ export const MysteryBookManifestSchema = z
     boardSpec: MysteryBoardSpecSchema,
     linkedMaterialIds: UniqueLibraryIdListSchema,
     linkedSkillIds: UniqueLibraryIdListSchema,
+    linkedMaterialEntries: LinkedResourceEntriesByLibrarySchema.optional(),
+    linkedSkillEntries: LinkedResourceEntriesByLibrarySchema.optional(),
     truthDocuments: z
       .array(MysteryTruthDocEntrySchema)
       .min(MYSTERY_BUILTIN_TRUTH_DOC_IDS.length)
@@ -224,6 +230,8 @@ export const MysteryBookSummarySchema = z
     boardSpec: MysteryBoardSpecSchema,
     linkedMaterialIds: UniqueLibraryIdListSchema,
     linkedSkillIds: UniqueLibraryIdListSchema,
+    linkedMaterialEntries: LinkedResourceEntriesByLibrarySchema.optional(),
+    linkedSkillEntries: LinkedResourceEntriesByLibrarySchema.optional(),
     roleCount: z.number().int().positive(),
     actCount: z.number().int().positive(),
     clueRoundCount: z.number().int().nonnegative(),
@@ -424,6 +432,10 @@ export function summarizeMysteryBook(
     boardSpec: manifest.boardSpec,
     linkedMaterialIds: [...manifest.linkedMaterialIds],
     linkedSkillIds: [...manifest.linkedSkillIds],
+    ...withOptionalResourceEntryBindings(
+      manifest.linkedMaterialEntries,
+      manifest.linkedSkillEntries
+    ),
     roleCount: manifest.roles.length,
     actCount: manifest.acts.length,
     clueRoundCount: manifest.clueRounds.length,

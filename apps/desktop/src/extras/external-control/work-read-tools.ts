@@ -15,6 +15,7 @@ import {
   longLedgerCommitChapterIds,
   mysteryDocumentRelativePath,
   mysteryDocumentTargetKey,
+  withOptionalResourceEntryBindings,
   type CatalogIndexBook,
   type CatalogIndexSnapshot,
   type LongBookMetadata,
@@ -129,15 +130,21 @@ function linkedIds(idsByKind: Record<string, readonly string[] | undefined>) {
 }
 
 function linkedLibraries(work: CatalogIndexBook | LongBookMetadata) {
+  const entries = withOptionalResourceEntryBindings(
+    work.linkedMaterialEntries,
+    work.linkedSkillEntries
+  );
   if (work.bookType === "academic") {
     return {
       linkedMaterialLibraryIds: [...work.linkedMaterialIds],
-      linkedSkillLibraryIds: [...work.linkedSkillIds]
+      linkedSkillLibraryIds: [...work.linkedSkillIds],
+      ...entries
     };
   }
   return {
     linkedMaterialLibraryIds: linkedIds(work.linkedMaterialIdsByKind),
-    linkedSkillLibraryIds: linkedIds(work.linkedSkillIdsByKind)
+    linkedSkillLibraryIds: linkedIds(work.linkedSkillIdsByKind),
+    ...entries
   };
 }
 
@@ -507,7 +514,11 @@ async function getMysteryWork(core: CoreRequest, bookId: string) {
     ],
     documents: mysteryWorkDocuments(workspaceIndex),
     linkedMaterialLibraryIds: book.linkedMaterialIds,
-    linkedSkillLibraryIds: book.linkedSkillIds
+    linkedSkillLibraryIds: book.linkedSkillIds,
+    ...withOptionalResourceEntryBindings(
+      book.linkedMaterialEntries,
+      book.linkedSkillEntries
+    )
   });
 }
 

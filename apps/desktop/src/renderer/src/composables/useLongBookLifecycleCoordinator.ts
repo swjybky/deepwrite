@@ -810,9 +810,23 @@ export function useLongBookLifecycleCoordinator(
       )
         return;
 
+      const longLinksRevision = (
+        targetSummary: typeof summary,
+        domain: "material" | "skill"
+      ) =>
+        JSON.stringify({
+          whole:
+            domain === "material"
+              ? targetSummary.linkedMaterialIdsByKind
+              : targetSummary.linkedSkillIdsByKind,
+          entries:
+            domain === "material"
+              ? (targetSummary.linkedMaterialEntries ?? null)
+              : (targetSummary.linkedSkillEntries ?? null)
+        });
       const baseline = {
-        material: JSON.stringify(summary.linkedMaterialIdsByKind),
-        skill: JSON.stringify(summary.linkedSkillIdsByKind)
+        material: longLinksRevision(summary, "material"),
+        skill: longLinksRevision(summary, "skill")
       };
       const binding: BookBindingsTarget = {
         bookId,
@@ -820,6 +834,8 @@ export function useLongBookLifecycleCoordinator(
         workspaceType: "long",
         initialMaterials: summary.linkedMaterialIdsByKind,
         initialSkills: summary.linkedSkillIdsByKind,
+        initialMaterialEntries: summary.linkedMaterialEntries,
+        initialSkillEntries: summary.linkedSkillEntries,
         async saveLibrary(change) {
           const api = options.api();
           if (
@@ -845,17 +861,36 @@ export function useLongBookLifecycleCoordinator(
               latest?.id !== bookId
             )
               return false;
-            const currentLinks =
-              change.domain === "material"
-                ? latest.linkedMaterialIdsByKind
-                : latest.linkedSkillIdsByKind;
-            if (JSON.stringify(currentLinks) !== baseline[change.domain]) {
+            if (
+              longLinksRevision(latest, change.domain) !==
+              baseline[change.domain]
+            ) {
               throw new Error(
                 t(
                   "shortBookLifecycleCoordinator.theBookSLibraryLinksWereUpdatedElsewhereAnd"
                 )
               );
             }
+            const nextMaterialEntries =
+              change.domain === "material"
+                ? change.entries !== undefined
+                  ? { linkedMaterialEntries: change.entries }
+                  : latest.linkedMaterialEntries
+                    ? { linkedMaterialEntries: {} }
+                    : {}
+                : latest.linkedMaterialEntries
+                  ? { linkedMaterialEntries: latest.linkedMaterialEntries }
+                  : {};
+            const nextSkillEntries =
+              change.domain === "skill"
+                ? change.entries !== undefined
+                  ? { linkedSkillEntries: change.entries }
+                  : latest.linkedSkillEntries
+                    ? { linkedSkillEntries: {} }
+                    : {}
+                : latest.linkedSkillEntries
+                  ? { linkedSkillEntries: latest.linkedSkillEntries }
+                  : {};
             const updated = await api.updateBindings({
               bookId,
               expectedUpdatedAt: latest.updatedAt,
@@ -867,15 +902,16 @@ export function useLongBookLifecycleCoordinator(
                 change.domain === "skill"
                   ? change.linksByKind
                   : latest.linkedSkillIdsByKind,
+              ...nextMaterialEntries,
+              ...nextSkillEntries,
               linkedResourceStageScopes: latest.linkedResourceStageScopes ?? {
                 materials: {},
                 skills: {}
               }
             });
-            baseline[change.domain] = JSON.stringify(
-              change.domain === "material"
-                ? updated.summary.linkedMaterialIdsByKind
-                : updated.summary.linkedSkillIdsByKind
+            baseline[change.domain] = longLinksRevision(
+              updated.summary,
+              change.domain
             );
             if (leaseIsCurrent(lease)) {
               publishOpenedBookResult(updated);

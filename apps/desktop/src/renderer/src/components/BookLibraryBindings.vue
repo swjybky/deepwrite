@@ -1,12 +1,17 @@
 <script setup lang="ts">
+import { computed, watch } from "vue";
 import { createScopedTranslator } from "../i18n";
-import { watch } from "vue";
 import type {
   LinkedMaterialIdsByKind,
+  LinkedResourceEntriesByLibrary,
   LinkedSkillIdsByKind
 } from "@deepwrite/contracts";
 import AppIcon from "./AppIcon.vue";
-import PopupSelect from "./PopupSelect.vue";
+import BookBindingsPicker, {
+  type BookBindingsPickerItem,
+  type BookBindingsPickerSection
+} from "./BookBindingsPicker.vue";
+import { bindingsT } from "./bookBindingsLabels";
 import { sharingT } from "./librarySharingLabels";
 import {
   useBookLibrarySelection,
@@ -28,14 +33,19 @@ const emit = defineEmits<{
       linkedSkillIdsByKind: LinkedSkillIdsByKind;
       linkedMaterialIds: string[];
       linkedSkillIds: string[];
+      linkedMaterialEntries?: LinkedResourceEntriesByLibrary | undefined;
+      linkedSkillEntries?: LinkedResourceEntriesByLibrary | undefined;
     }
   ];
 }>();
+
 const {
-  selectedMaterialLibraryIds,
-  selectedSkillLibraryIds,
   selectedMaterialSet,
   selectedSkillSet,
+  selectedMaterialEntries,
+  selectedSkillEntries,
+  materialSelectionCount,
+  skillSelectionCount,
   materialSearchQuery,
   skillSearchQuery,
   materialTagFilter,
@@ -48,21 +58,130 @@ const {
   skillTagFilterOptions,
   availableMaterialGroups,
   availableSkillGroups,
+  unboundMaterialEntries,
+  unboundSkillEntries,
   missingMaterialIds,
   missingSkillIds,
+  missingMaterialEntries,
+  missingSkillEntries,
   validMaterialGroupMemberIds,
   validSkillGroupMemberIds,
+  getMaterialLibraryMode,
+  getSkillLibraryMode,
   isMaterialGroupSelected,
+  isMaterialGroupIndeterminate,
   isSkillGroupSelected,
+  isSkillGroupIndeterminate,
   toggleMaterialGroup,
   toggleSkillGroup,
   toggleMaterialLibrary,
   toggleSkillLibrary,
+  toggleMaterialEntry,
+  toggleSkillEntry,
+  removeMaterialEntry,
+  removeSkillEntry,
   selectedMaterialLinks,
   selectedSkillLinks,
   selectedFlatMaterialIds,
-  selectedFlatSkillIds
+  selectedFlatSkillIds,
+  selectedMaterialEntriesMap,
+  selectedSkillEntriesMap
 } = useBookLibrarySelection(props);
+
+function buildPickerItems(
+  kind: "skill" | "material"
+): BookBindingsPickerItem[] {
+  const isSkill = kind === "skill";
+  const items = isSkill
+    ? filteredSkillItems.value
+    : filteredMaterialItems.value;
+  const getMode = isSkill ? getSkillLibraryMode : getMaterialLibraryMode;
+  return items.map((item) => {
+    const mode = getMode(item.id);
+    const selectedEntries =
+      mode.mode === "entries" ? new Set(mode.entryIds) : undefined;
+    const validSelectedCount =
+      mode.mode === "entries"
+        ? item.entries.filter((entry) => selectedEntries!.has(entry.id)).length
+        : 0;
+    return {
+      id: item.id,
+      title: item.title,
+      tag: item.tag,
+      meta:
+        mode.mode === "entries"
+          ? bindingsT("partialEntryCount", {
+              selected: validSelectedCount,
+              total: item.entryCount
+            })
+          : sharingT("entryCount", { count: item.entryCount }),
+      metaHighlight: mode.mode === "entries",
+      checked: mode.mode === "all",
+      indeterminate: mode.mode === "entries",
+      autoExpand: item.autoExpand,
+      entries: item.visibleEntries.map((entry) => ({
+        id: entry.id,
+        title: entry.title,
+        checked:
+          mode.mode === "all" ||
+          (mode.mode === "entries" && selectedEntries!.has(entry.id))
+      }))
+    };
+  });
+}
+
+function buildPickerSections(
+  kind: "skill" | "material"
+): BookBindingsPickerSection[] | undefined {
+  const isSkill = kind === "skill";
+  const unbound = isSkill
+    ? unboundSkillEntries.value
+    : unboundMaterialEntries.value;
+  const tag = isSkill ? skillTagFilter.value : materialTagFilter.value;
+  if (unbound.length === 0 || tag) return undefined;
+  const query = (isSkill ? skillSearchQuery.value : materialSearchQuery.value)
+    .trim()
+    .toLocaleLowerCase();
+  const entryMap = isSkill
+    ? selectedSkillEntries.value
+    : selectedMaterialEntries.value;
+  const filteredUnbound = unbound
+    .filter(
+      (entry) => !query || entry.title.toLocaleLowerCase().includes(query)
+    )
+    .map<BookBindingsPickerItem>((entry) => ({
+      id: `${entry.libraryId}\u0000${entry.entryId}`,
+      title: entry.title,
+      checked: Boolean(entryMap?.[entry.libraryId]?.includes(entry.entryId)),
+      entryLibraryId: entry.libraryId,
+      entryId: entry.entryId
+    }));
+  const libItems = buildPickerItems(kind);
+  const allCount = isSkill
+    ? skillItems.value.length
+    : materialItems.value.length;
+  return [
+    {
+      id: "library",
+      items: libItems,
+      emptyText:
+        allCount === 0
+          ? sharingT("noLibrariesAvailable")
+          : sharingT("noMatchingLibraries")
+    },
+    {
+      id: "entry",
+      label: bindingsT(isSkill ? "individualSkills" : "individualMaterials"),
+      items: filteredUnbound,
+      emptyText: bindingsT("noMatches")
+    }
+  ];
+}
+
+const skillPickerItems = computed(() => buildPickerItems("skill"));
+const materialPickerItems = computed(() => buildPickerItems("material"));
+const skillPickerSections = computed(() => buildPickerSections("skill"));
+const materialPickerSections = computed(() => buildPickerSections("material"));
 
 watch(
   () =>
@@ -70,19 +189,25 @@ watch(
       selectedMaterialLinks(),
       selectedSkillLinks(),
       selectedFlatMaterialIds(),
-      selectedFlatSkillIds()
+      selectedFlatSkillIds(),
+      selectedMaterialEntriesMap(),
+      selectedSkillEntriesMap()
     ] as const,
   ([
     linkedMaterialIdsByKind,
     linkedSkillIdsByKind,
     linkedMaterialIds,
-    linkedSkillIds
+    linkedSkillIds,
+    linkedMaterialEntries,
+    linkedSkillEntries
   ]) =>
     emit("change", {
       linkedMaterialIdsByKind,
       linkedSkillIdsByKind,
       linkedMaterialIds,
-      linkedSkillIds
+      linkedSkillIds,
+      ...(linkedMaterialEntries ? { linkedMaterialEntries } : {}),
+      ...(linkedSkillEntries ? { linkedSkillEntries } : {})
     }),
   { immediate: true, deep: true }
 );
@@ -102,9 +227,6 @@ watch(
         <h3 id="create-short-skill-heading">
           {{ t("linkSkillLibraries") }}
         </h3>
-        <p>
-          {{ t("linkedSkillsCanBeLoadedAsNeededAtAny") }}
-        </p>
       </div>
     </div>
 
@@ -117,7 +239,10 @@ watch(
           v-for="group in availableSkillGroups"
           :key="group.id"
           class="lib-picker-group-chip"
-          :class="{ 'is-active': isSkillGroupSelected(group) }"
+          :class="{
+            'is-active': isSkillGroupSelected(group),
+            'is-partial': isSkillGroupIndeterminate(group)
+          }"
           type="button"
           :disabled="loading || submitting"
           @click="toggleSkillGroup(group.id)"
@@ -132,7 +257,10 @@ watch(
       </div>
     </div>
 
-    <div v-if="missingSkillIds.length" class="lib-picker-missing-list">
+    <div
+      v-if="missingSkillIds.length || missingSkillEntries.length"
+      class="lib-picker-missing-list"
+    >
       <span
         v-for="id in missingSkillIds"
         :key="id"
@@ -148,67 +276,50 @@ watch(
           ×
         </button>
       </span>
-    </div>
-
-    <div class="lib-picker-toolbar">
-      <input
-        v-model="skillSearchQuery"
-        class="lib-picker-search-input"
-        type="search"
-        autocomplete="off"
-        :placeholder="sharingT('searchLibrariesPlaceholder')"
-        :aria-label="sharingT('searchLibrariesPlaceholder')"
-        :disabled="loading || submitting"
-      />
-      <PopupSelect
-        :model-value="skillTagFilter"
-        :options="skillTagFilterOptions"
-        :accessible-label="sharingT('filterByTag')"
-        size="large"
-        :disabled="loading || submitting"
-        :menu-min-width="160"
-        @update:model-value="skillTagFilter = String($event)"
-      />
-    </div>
-
-    <div
-      v-if="filteredSkillItems.length"
-      class="lib-picker-list"
-      role="group"
-      :aria-label="t('linkSkillLibraries')"
-    >
-      <label
-        v-for="item in filteredSkillItems"
-        :key="item.id"
-        class="lib-picker-row"
-        :class="{ 'is-checked': selectedSkillSet.has(item.id) }"
+      <span
+        v-for="entry in missingSkillEntries"
+        :key="`${entry.libraryId}:${entry.entryId}`"
+        class="lib-picker-missing-chip"
       >
-        <span class="lib-picker-row-main">
-          <input
-            type="checkbox"
-            :checked="selectedSkillSet.has(item.id)"
-            :disabled="loading || submitting"
-            @change="toggleSkillLibrary(item.id)"
-          />
-          <span class="lib-picker-row-title">{{ item.title }}</span>
-        </span>
-        <span class="lib-picker-row-meta">
-          <span class="lib-picker-tag-badge">{{ item.tag }}</span>
-          <span class="lib-picker-entry-count">{{
-            sharingT("entryCount", { count: item.entryCount })
-          }}</span>
-        </span>
-      </label>
+        {{
+          bindingsT("missingEntryLabel", {
+            library: entry.libraryTitle ?? entry.libraryId,
+            entryId: entry.entryId
+          })
+        }}
+        <button
+          type="button"
+          :aria-label="sharingT('removeMissingBinding', { id: entry.entryId })"
+          :disabled="submitting"
+          @click="removeSkillEntry(entry.libraryId, entry.entryId)"
+        >
+          ×
+        </button>
+      </span>
     </div>
-    <p v-else class="lib-picker-empty">
-      {{
+
+    <BookBindingsPicker
+      :label="t('linkSkillLibraries')"
+      :items="skillPickerItems"
+      :sections="skillPickerSections"
+      :selected="selectedSkillSet"
+      :empty-text="
         skillItems.length === 0
-          ? sharingT("noLibrariesAvailable")
-          : sharingT("noMatchingLibraries")
-      }}
-    </p>
+          ? sharingT('noLibrariesAvailable')
+          : sharingT('noMatchingLibraries')
+      "
+      :loading="loading || submitting"
+      :search="skillSearchQuery"
+      :search-placeholder="bindingsT('searchSkills')"
+      :tag="skillTagFilter"
+      :tag-options="skillTagFilterOptions"
+      @toggle="toggleSkillLibrary"
+      @toggle-entry="toggleSkillEntry"
+      @update:search="skillSearchQuery = $event"
+      @update:tag="skillTagFilter = $event"
+    />
     <span class="lib-picker-count">
-      {{ sharingT("selectedCount", { count: selectedSkillLibraryIds.length }) }}
+      {{ sharingT("selectedCount", { count: skillSelectionCount }) }}
     </span>
   </section>
 
@@ -225,9 +336,6 @@ watch(
         <h3 id="create-short-material-heading">
           {{ t("linkMaterialLibraries") }}
         </h3>
-        <p>
-          {{ t("chooseMaterialLibrariesByPurposeYouCanAddMissing") }}
-        </p>
       </div>
     </div>
 
@@ -240,7 +348,10 @@ watch(
           v-for="group in availableMaterialGroups"
           :key="group.id"
           class="lib-picker-group-chip"
-          :class="{ 'is-active': isMaterialGroupSelected(group) }"
+          :class="{
+            'is-active': isMaterialGroupSelected(group),
+            'is-partial': isMaterialGroupIndeterminate(group)
+          }"
           type="button"
           :disabled="loading || submitting"
           @click="toggleMaterialGroup(group.id)"
@@ -255,7 +366,10 @@ watch(
       </div>
     </div>
 
-    <div v-if="missingMaterialIds.length" class="lib-picker-missing-list">
+    <div
+      v-if="missingMaterialIds.length || missingMaterialEntries.length"
+      class="lib-picker-missing-list"
+    >
       <span
         v-for="id in missingMaterialIds"
         :key="id"
@@ -271,71 +385,58 @@ watch(
           ×
         </button>
       </span>
-    </div>
-
-    <div class="lib-picker-toolbar">
-      <input
-        v-model="materialSearchQuery"
-        class="lib-picker-search-input"
-        type="search"
-        autocomplete="off"
-        :placeholder="sharingT('searchLibrariesPlaceholder')"
-        :aria-label="sharingT('searchLibrariesPlaceholder')"
-        :disabled="loading || submitting"
-      />
-      <PopupSelect
-        :model-value="materialTagFilter"
-        :options="materialTagFilterOptions"
-        :accessible-label="sharingT('filterByTag')"
-        size="large"
-        :disabled="loading || submitting"
-        :menu-min-width="160"
-        @update:model-value="materialTagFilter = String($event)"
-      />
-    </div>
-
-    <div
-      v-if="filteredMaterialItems.length"
-      class="lib-picker-list"
-      role="group"
-      :aria-label="t('linkMaterialLibraries')"
-    >
-      <label
-        v-for="item in filteredMaterialItems"
-        :key="item.id"
-        class="lib-picker-row"
-        :class="{ 'is-checked': selectedMaterialSet.has(item.id) }"
+      <span
+        v-for="entry in missingMaterialEntries"
+        :key="`${entry.libraryId}:${entry.entryId}`"
+        class="lib-picker-missing-chip"
       >
-        <span class="lib-picker-row-main">
-          <input
-            type="checkbox"
-            :checked="selectedMaterialSet.has(item.id)"
-            :disabled="loading || submitting"
-            @change="toggleMaterialLibrary(item.id)"
-          />
-          <span class="lib-picker-row-title">{{ item.title }}</span>
-        </span>
-        <span class="lib-picker-row-meta">
-          <span class="lib-picker-tag-badge">{{ item.tag }}</span>
-          <span class="lib-picker-entry-count">{{
-            sharingT("entryCount", { count: item.entryCount })
-          }}</span>
-        </span>
-      </label>
+        {{
+          bindingsT("missingEntryLabel", {
+            library: entry.libraryTitle ?? entry.libraryId,
+            entryId: entry.entryId
+          })
+        }}
+        <button
+          type="button"
+          :aria-label="sharingT('removeMissingBinding', { id: entry.entryId })"
+          :disabled="submitting"
+          @click="removeMaterialEntry(entry.libraryId, entry.entryId)"
+        >
+          ×
+        </button>
+      </span>
     </div>
-    <p v-else class="lib-picker-empty">
-      {{
+
+    <BookBindingsPicker
+      :label="t('linkMaterialLibraries')"
+      :items="materialPickerItems"
+      :sections="materialPickerSections"
+      :selected="selectedMaterialSet"
+      :empty-text="
         materialItems.length === 0
-          ? sharingT("noLibrariesAvailable")
-          : sharingT("noMatchingLibraries")
-      }}
-    </p>
+          ? sharingT('noLibrariesAvailable')
+          : sharingT('noMatchingLibraries')
+      "
+      :loading="loading || submitting"
+      :search="materialSearchQuery"
+      :search-placeholder="bindingsT('searchMaterials')"
+      :tag="materialTagFilter"
+      :tag-options="materialTagFilterOptions"
+      @toggle="toggleMaterialLibrary"
+      @toggle-entry="toggleMaterialEntry"
+      @update:search="materialSearchQuery = $event"
+      @update:tag="materialTagFilter = $event"
+    />
     <span class="lib-picker-count">
-      {{
-        sharingT("selectedCount", { count: selectedMaterialLibraryIds.length })
-      }}
+      {{ sharingT("selectedCount", { count: materialSelectionCount }) }}
     </span>
   </section>
 </template>
 
 <style scoped src="./library-sharing-picker.css"></style>
+<style scoped>
+.lib-picker-group-chip.is-partial {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--theme-line));
+  background: color-mix(in srgb, var(--accent-soft) 50%, var(--surface-raised));
+}
+</style>

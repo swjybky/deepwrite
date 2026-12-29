@@ -30,6 +30,7 @@ import {
   TimestampSchema,
   uniqueIds
 } from "./kinds";
+import { LinkedResourceEntriesByLibrarySchema } from "./resource-bindings";
 import {
   BookPlotStagesSchema,
   DEFAULT_CREATIVE_PLOT_STAGES,
@@ -44,6 +45,8 @@ export const CurrentShortBookSchema = z.object({
   status: z.enum(["editing", "completed"]),
   linkedMaterialIdsByKind: LinkedMaterialIdsByKindSchema,
   linkedSkillIdsByKind: LinkedSkillIdsByKindSchema,
+  linkedMaterialEntries: LinkedResourceEntriesByLibrarySchema.optional(),
+  linkedSkillEntries: LinkedResourceEntriesByLibrarySchema.optional(),
   characterStructure: BookCharacterStructureSchema,
   plotStages: BookPlotStagesSchema,
   documents: z.array(CatalogDocumentSchema),
@@ -70,6 +73,8 @@ export const CurrentScriptBookSchema = z.object({
   status: z.enum(["editing", "completed"]),
   linkedMaterialIdsByKind: LinkedMaterialIdsByKindSchema,
   linkedSkillIdsByKind: LinkedSkillIdsByKindSchema,
+  linkedMaterialEntries: LinkedResourceEntriesByLibrarySchema.optional(),
+  linkedSkillEntries: LinkedResourceEntriesByLibrarySchema.optional(),
   characterStructure: BookCharacterStructureSchema,
   plotStages: BookPlotStagesSchema,
   documents: z.array(CatalogDocumentSchema),

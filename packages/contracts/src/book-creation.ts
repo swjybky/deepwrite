@@ -6,6 +6,7 @@ export function createBookCreationSchema<
   StageId extends z.ZodType,
   MaterialLinks extends z.ZodType,
   SkillLinks extends z.ZodType,
+  EntryLinks extends z.ZodType,
   Genre extends z.ZodType
 >(
   schemas: {
@@ -15,6 +16,7 @@ export function createBookCreationSchema<
     stageLimit: number;
     materialLinks: MaterialLinks;
     skillLinks: SkillLinks;
+    entryLinks: EntryLinks;
   },
   genre: Genre
 ) {
@@ -28,7 +30,9 @@ export function createBookCreationSchema<
     characterFormat: schemas.characterFormat.optional(),
     defaultPlotStageIds: defaultPlotStageIds.optional(),
     linkedMaterialIdsByKind: schemas.materialLinks.optional(),
-    linkedSkillIdsByKind: schemas.skillLinks.optional()
+    linkedSkillIdsByKind: schemas.skillLinks.optional(),
+    linkedMaterialEntries: schemas.entryLinks.optional(),
+    linkedSkillEntries: schemas.entryLinks.optional()
   };
   return z.object({ ...shape, genre });
 }

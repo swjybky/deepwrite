@@ -29,12 +29,16 @@ import {
   SkillLibraryProjectManifestSchema,
   LocalBackupManifestSchema,
   assertLongProjectIndexMetadata,
+  canonicalizeResourceEntryBindings,
+  collectAllBoundLibraryIds,
   createLongBookSummary,
   emptyLibraryOrganization,
   flattenMaterialIdsByKind,
   flattenSkillIdsByKind,
   reconcileLibraryOrder,
   summarizeMysteryBook,
+  withOptionalResourceEntryBindings,
+  type LinkedResourceEntriesByLibrary,
   type BookIdentityRecord,
   type BookProjectManifest,
   type DwPreset,
@@ -320,14 +324,22 @@ export function validateItemPayload(
       return {
         kind: "book",
         manifest,
-        linkedMaterialIds:
+        linkedMaterialIds: collectAllBoundLibraryIds(
           manifest.bookType === "academic"
             ? [...manifest.linkedMaterialIds]
             : flattenMaterialIdsByKind(manifest.linkedMaterialIdsByKind),
-        linkedSkillIds:
+          "linkedMaterialEntries" in manifest
+            ? manifest.linkedMaterialEntries
+            : undefined
+        ),
+        linkedSkillIds: collectAllBoundLibraryIds(
           manifest.bookType === "academic"
             ? [...manifest.linkedSkillIds]
             : flattenSkillIdsByKind(manifest.linkedSkillIdsByKind),
+          "linkedSkillEntries" in manifest
+            ? manifest.linkedSkillEntries
+            : undefined
+        ),
         ...(identity ? { identity } : {})
       };
     }
@@ -404,10 +416,14 @@ export function validateItemPayload(
         manifest,
         index,
         ledgerByPath,
-        linkedMaterialIds: flattenMaterialIdsByKind(
-          manifest.linkedMaterialIdsByKind
+        linkedMaterialIds: collectAllBoundLibraryIds(
+          flattenMaterialIdsByKind(manifest.linkedMaterialIdsByKind),
+          manifest.linkedMaterialEntries
         ),
-        linkedSkillIds: flattenSkillIdsByKind(manifest.linkedSkillIdsByKind),
+        linkedSkillIds: collectAllBoundLibraryIds(
+          flattenSkillIdsByKind(manifest.linkedSkillIdsByKind),
+          manifest.linkedSkillEntries
+        ),
         ...(identity ? { identity } : {})
       };
     }
@@ -428,8 +444,14 @@ export function validateItemPayload(
       return {
         kind: "mystery-book",
         manifest: parsed.data,
-        linkedMaterialIds: [...parsed.data.linkedMaterialIds],
-        linkedSkillIds: [...parsed.data.linkedSkillIds],
+        linkedMaterialIds: collectAllBoundLibraryIds(
+          parsed.data.linkedMaterialIds,
+          parsed.data.linkedMaterialEntries
+        ),
+        linkedSkillIds: collectAllBoundLibraryIds(
+          parsed.data.linkedSkillIds,
+          parsed.data.linkedSkillEntries
+        ),
         ...(identity ? { identity } : {})
       };
     }
@@ -1129,6 +1151,29 @@ function remapByKind<Kind extends string>(
   };
 }
 
+function remapEntryBindings(
+  source: LinkedResourceEntriesByLibrary | undefined,
+  wholeIds: readonly string[],
+  remap: (id: string) => string,
+  validIds: ReadonlySet<string>
+): { next: LinkedResourceEntriesByLibrary | undefined; removed: number } {
+  if (!source) return { next: undefined, removed: 0 };
+  let removed = 0;
+  const merged: Record<string, string[]> = {};
+  for (const [libId, entryIds] of Object.entries(source)) {
+    const mapped = remap(libId);
+    if (!validIds.has(mapped)) {
+      removed += 1;
+      continue;
+    }
+    merged[mapped] = [...(merged[mapped] ?? []), ...entryIds];
+  }
+  return {
+    next: canonicalizeResourceEntryBindings(wholeIds, merged),
+    removed
+  };
+}
+
 function remapLongStageScopes(
   scopes: LongLinkedResourceStageScopes | undefined,
   remapMat: (id: string) => string,
@@ -1201,13 +1246,35 @@ function rewriteWorkBindingsInFiles(
         remapSkill,
         validSkillIds
       );
-      danglingRemoved += mats.removed + skills.removed;
+      const matEntries = remapEntryBindings(
+        original.linkedMaterialEntries,
+        mats.next,
+        remapMat,
+        validMatIds
+      );
+      const skillEntries = remapEntryBindings(
+        original.linkedSkillEntries,
+        skills.next,
+        remapSkill,
+        validSkillIds
+      );
+      danglingRemoved +=
+        mats.removed +
+        skills.removed +
+        matEntries.removed +
+        skillEntries.removed;
+      const {
+        linkedMaterialEntries: _oldMatE,
+        linkedSkillEntries: _oldSkillE,
+        ...baseAcademic
+      } = original;
       updatedManifest = BookProjectManifestSchema.parse({
-        ...original,
+        ...baseAcademic,
         id: targetId,
         title: targetTitle,
         linkedMaterialIds: mats.next,
-        linkedSkillIds: skills.next
+        linkedSkillIds: skills.next,
+        ...withOptionalResourceEntryBindings(matEntries.next, skillEntries.next)
       });
     } else {
       const mats = remapByKind(
@@ -1222,13 +1289,42 @@ function rewriteWorkBindingsInFiles(
         remapSkill,
         validSkillIds
       );
-      danglingRemoved += mats.removed + skills.removed;
+      const matEntries = remapEntryBindings(
+        "linkedMaterialEntries" in original
+          ? original.linkedMaterialEntries
+          : undefined,
+        flattenMaterialIdsByKind(mats.next),
+        remapMat,
+        validMatIds
+      );
+      const skillEntries = remapEntryBindings(
+        "linkedSkillEntries" in original
+          ? original.linkedSkillEntries
+          : undefined,
+        flattenSkillIdsByKind(skills.next),
+        remapSkill,
+        validSkillIds
+      );
+      danglingRemoved +=
+        mats.removed +
+        skills.removed +
+        matEntries.removed +
+        skillEntries.removed;
+      const {
+        linkedMaterialEntries: _oldMatE,
+        linkedSkillEntries: _oldSkillE,
+        ...baseBook
+      } = original as BookProjectManifest & {
+        linkedMaterialEntries?: LinkedResourceEntriesByLibrary;
+        linkedSkillEntries?: LinkedResourceEntriesByLibrary;
+      };
       updatedManifest = BookProjectManifestSchema.parse({
-        ...original,
+        ...baseBook,
         id: targetId,
         title: targetTitle,
         linkedMaterialIdsByKind: mats.next,
-        linkedSkillIdsByKind: skills.next
+        linkedSkillIdsByKind: skills.next,
+        ...withOptionalResourceEntryBindings(matEntries.next, skillEntries.next)
       });
     }
     files.set(
@@ -1262,7 +1358,20 @@ function rewriteWorkBindingsInFiles(
       remapSkill,
       validSkillIds
     );
-    danglingRemoved += mats.removed + skills.removed;
+    const matEntries = remapEntryBindings(
+      original.linkedMaterialEntries,
+      flattenMaterialIdsByKind(mats.next),
+      remapMat,
+      validMatIds
+    );
+    const skillEntries = remapEntryBindings(
+      original.linkedSkillEntries,
+      flattenSkillIdsByKind(skills.next),
+      remapSkill,
+      validSkillIds
+    );
+    danglingRemoved +=
+      mats.removed + skills.removed + matEntries.removed + skillEntries.removed;
     const nextScopes = remapLongStageScopes(
       original.linkedResourceStageScopes,
       remapMat,
@@ -1270,12 +1379,19 @@ function rewriteWorkBindingsInFiles(
       validMatIds,
       validSkillIds
     );
+    const {
+      linkedMaterialEntries: _oldLongMatE,
+      linkedSkillEntries: _oldLongSkillE,
+      linkedResourceStageScopes: _oldScopes,
+      ...baseLong
+    } = original;
     const updatedManifest = LongProjectManifestSchema.parse({
-      ...original,
+      ...baseLong,
       id: targetId,
       title: targetTitle,
       linkedMaterialIdsByKind: mats.next,
       linkedSkillIdsByKind: skills.next,
+      ...withOptionalResourceEntryBindings(matEntries.next, skillEntries.next),
       ...(nextScopes ? { linkedResourceStageScopes: nextScopes } : {})
     });
     files.set(
@@ -1328,13 +1444,32 @@ function rewriteWorkBindingsInFiles(
       remapSkill,
       validSkillIds
     );
-    danglingRemoved += mats.removed + skills.removed;
+    const matEntries = remapEntryBindings(
+      original.linkedMaterialEntries,
+      mats.next,
+      remapMat,
+      validMatIds
+    );
+    const skillEntries = remapEntryBindings(
+      original.linkedSkillEntries,
+      skills.next,
+      remapSkill,
+      validSkillIds
+    );
+    danglingRemoved +=
+      mats.removed + skills.removed + matEntries.removed + skillEntries.removed;
+    const {
+      linkedMaterialEntries: _oldMysMatE,
+      linkedSkillEntries: _oldMysSkillE,
+      ...baseMystery
+    } = original;
     const updatedManifest = MysteryBookManifestSchema.parse({
-      ...original,
+      ...baseMystery,
       id: targetId,
       title: targetTitle,
       linkedMaterialIds: mats.next,
-      linkedSkillIds: skills.next
+      linkedSkillIds: skills.next,
+      ...withOptionalResourceEntryBindings(matEntries.next, skillEntries.next)
     });
     files.set(
       "deepwrite.json",
@@ -2648,6 +2783,10 @@ export async function stageValidatedBackupImport(
           status: longManifest.status,
           linkedMaterialIdsByKind: longManifest.linkedMaterialIdsByKind,
           linkedSkillIdsByKind: longManifest.linkedSkillIdsByKind,
+          ...withOptionalResourceEntryBindings(
+            longManifest.linkedMaterialEntries,
+            longManifest.linkedSkillEntries
+          ),
           ...(longManifest.linkedResourceStageScopes
             ? {
                 linkedResourceStageScopes:

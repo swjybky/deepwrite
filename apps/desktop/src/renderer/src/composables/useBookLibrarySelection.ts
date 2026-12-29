@@ -1,11 +1,20 @@
 import { computed, ref, watch } from "vue";
 import {
+  canonicalizeResourceEntryBindings,
   flattenMaterialIdsByKind,
   flattenSkillIdsByKind,
+  getLibraryBindingMode,
   materialIdsToByKind,
+  removeEntrySelection,
+  resolveResourceBindings,
+  setLibrariesWholeSelection,
   skillIdsToByKind,
+  toggleEntrySelection,
+  toggleWholeLibrarySelection,
   type CatalogIndexSnapshot,
+  type LibraryBindingMode,
   type LinkedMaterialIdsByKind,
+  type LinkedResourceEntriesByLibrary,
   type LinkedSkillIdsByKind,
   type MaterialKind,
   type MaterialLibrary,
@@ -33,7 +42,14 @@ export interface BookLibrarySelectionProps {
   initialSkills?: LinkedSkillIdsByKind | undefined;
   initialMaterialIds?: readonly string[] | undefined;
   initialSkillIds?: readonly string[] | undefined;
+  initialMaterialEntries?: LinkedResourceEntriesByLibrary | undefined;
+  initialSkillEntries?: LinkedResourceEntriesByLibrary | undefined;
   preserveMissing?: boolean;
+}
+
+export interface BookLibraryPickerEntry {
+  id: string;
+  title: string;
 }
 
 export interface BookLibraryPickerItem {
@@ -41,11 +57,36 @@ export interface BookLibraryPickerItem {
   title: string;
   tag: string;
   entryCount: number;
+  entries: readonly BookLibraryPickerEntry[];
+}
+
+export interface FilteredBookLibraryPickerItem extends BookLibraryPickerItem {
+  visibleEntries: readonly BookLibraryPickerEntry[];
+  autoExpand: boolean;
+}
+
+export interface MissingEntryBinding {
+  libraryId: string;
+  libraryTitle?: string | undefined;
+  entryId: string;
+  missingLibrary: boolean;
+}
+
+export interface UnboundEntryItem {
+  libraryId: string;
+  entryId: string;
+  title: string;
 }
 
 export function useBookLibrarySelection(props: BookLibrarySelectionProps) {
   const selectedMaterialLibraryIds = ref<string[]>([]);
   const selectedSkillLibraryIds = ref<string[]>([]);
+  const selectedMaterialEntries = ref<
+    LinkedResourceEntriesByLibrary | undefined
+  >(undefined);
+  const selectedSkillEntries = ref<LinkedResourceEntriesByLibrary | undefined>(
+    undefined
+  );
   const materialSearchQuery = ref("");
   const skillSearchQuery = ref("");
   const materialTagFilter = ref("");
@@ -58,6 +99,15 @@ export function useBookLibrarySelection(props: BookLibrarySelectionProps) {
   );
   const workspaceSkills = computed(() =>
     props.skills.filter((library) => !library.isUnbound)
+  );
+  const allMaterialById = computed(
+    () =>
+      new Map(
+        props.materials.map((material) => [material.id, material] as const)
+      )
+  );
+  const allSkillById = computed(
+    () => new Map(props.skills.map((skill) => [skill.id, skill] as const))
   );
   const materialById = computed(
     () =>
@@ -72,6 +122,30 @@ export function useBookLibrarySelection(props: BookLibrarySelectionProps) {
       new Map(workspaceSkills.value.map((skill) => [skill.id, skill] as const))
   );
 
+  const unboundMaterialEntries = computed<UnboundEntryItem[]>(() =>
+    props.materials
+      .filter((library) => library.isUnbound)
+      .flatMap((library) =>
+        (library.entries ?? []).map((entry) => ({
+          libraryId: library.id,
+          entryId: entry.id,
+          title: entry.title
+        }))
+      )
+  );
+
+  const unboundSkillEntries = computed<UnboundEntryItem[]>(() =>
+    props.skills
+      .filter((library) => library.isUnbound)
+      .flatMap((library) =>
+        (library.entries ?? []).map((entry) => ({
+          libraryId: library.id,
+          entryId: entry.id,
+          title: entry.title
+        }))
+      )
+  );
+
   const materialItems = computed<BookLibraryPickerItem[]>(() =>
     workspaceMaterials.value.map((library) => {
       const genreLabel = [library.parentGenre, library.subGenre]
@@ -81,26 +155,36 @@ export function useBookLibrarySelection(props: BookLibrarySelectionProps) {
       const baseTitle = genreLabel
         ? `${library.title} · ${genreLabel}`
         : library.title;
+      const entries = Array.isArray(library.entries)
+        ? library.entries.map((entry) => ({ id: entry.id, title: entry.title }))
+        : [];
       return {
         id: library.id,
         title: library.isBuiltin
           ? `${baseTitle} (${sharingT("officialSuffix")})`
           : baseTitle,
         tag: formatMaterialTagBadge(library),
-        entryCount: Array.isArray(library.entries) ? library.entries.length : 0
+        entryCount: entries.length,
+        entries
       };
     })
   );
 
   const skillItems = computed<BookLibraryPickerItem[]>(() =>
-    workspaceSkills.value.map((library) => ({
-      id: library.id,
-      title: library.isBuiltin
-        ? `${library.title} (${sharingT("officialSuffix")})`
-        : library.title,
-      tag: formatSkillTagBadge(library),
-      entryCount: Array.isArray(library.entries) ? library.entries.length : 0
-    }))
+    workspaceSkills.value.map((library) => {
+      const entries = Array.isArray(library.entries)
+        ? library.entries.map((entry) => ({ id: entry.id, title: entry.title }))
+        : [];
+      return {
+        id: library.id,
+        title: library.isBuiltin
+          ? `${library.title} (${sharingT("officialSuffix")})`
+          : library.title,
+        tag: formatSkillTagBadge(library),
+        entryCount: entries.length,
+        entries
+      };
+    })
   );
 
   const materialTagFilterOptions = computed(() => {
@@ -119,29 +203,57 @@ export function useBookLibrarySelection(props: BookLibrarySelectionProps) {
     ];
   });
 
-  const filteredMaterialItems = computed(() => {
-    const query = materialSearchQuery.value.trim().toLocaleLowerCase();
-    const tag = materialTagFilter.value;
-    return materialItems.value.filter(
-      (item) =>
-        (!tag || item.tag === tag) &&
-        (!query ||
-          item.title.toLocaleLowerCase().includes(query) ||
-          item.tag.toLocaleLowerCase().includes(query))
-    );
-  });
+  function filterItems(
+    items: readonly BookLibraryPickerItem[],
+    rawQuery: string,
+    tag: string
+  ): FilteredBookLibraryPickerItem[] {
+    const query = rawQuery.trim().toLocaleLowerCase();
+    const result: FilteredBookLibraryPickerItem[] = [];
+    for (const item of items) {
+      if (tag && item.tag !== tag) continue;
+      if (!query) {
+        result.push({
+          ...item,
+          visibleEntries: item.entries,
+          autoExpand: false
+        });
+        continue;
+      }
+      const matchedLibrary =
+        item.title.toLocaleLowerCase().includes(query) ||
+        item.tag.toLocaleLowerCase().includes(query);
+      const matchedEntries = item.entries.filter((entry) =>
+        entry.title.toLocaleLowerCase().includes(query)
+      );
+      if (matchedLibrary) {
+        result.push({
+          ...item,
+          visibleEntries: item.entries,
+          autoExpand: false
+        });
+      } else if (matchedEntries.length > 0) {
+        result.push({
+          ...item,
+          visibleEntries: matchedEntries,
+          autoExpand: true
+        });
+      }
+    }
+    return result;
+  }
 
-  const filteredSkillItems = computed(() => {
-    const query = skillSearchQuery.value.trim().toLocaleLowerCase();
-    const tag = skillTagFilter.value;
-    return skillItems.value.filter(
-      (item) =>
-        (!tag || item.tag === tag) &&
-        (!query ||
-          item.title.toLocaleLowerCase().includes(query) ||
-          item.tag.toLocaleLowerCase().includes(query))
-    );
-  });
+  const filteredMaterialItems = computed(() =>
+    filterItems(
+      materialItems.value,
+      materialSearchQuery.value,
+      materialTagFilter.value
+    )
+  );
+
+  const filteredSkillItems = computed(() =>
+    filterItems(skillItems.value, skillSearchQuery.value, skillTagFilter.value)
+  );
 
   function validMaterialGroupMemberIds(group: MaterialLibraryGroup): string[] {
     return group.memberIds.filter((id) => materialById.value.has(id));
@@ -162,6 +274,19 @@ export function useBookLibrarySelection(props: BookLibrarySelectionProps) {
     )
   );
 
+  const materialBindingSpec = computed(() =>
+    resolveResourceBindings(
+      selectedMaterialLibraryIds.value,
+      selectedMaterialEntries.value
+    )
+  );
+  const skillBindingSpec = computed(() =>
+    resolveResourceBindings(
+      selectedSkillLibraryIds.value,
+      selectedSkillEntries.value
+    )
+  );
+
   const selectedMaterialSet = computed(
     () => new Set(selectedMaterialLibraryIds.value)
   );
@@ -169,16 +294,40 @@ export function useBookLibrarySelection(props: BookLibrarySelectionProps) {
     () => new Set(selectedSkillLibraryIds.value)
   );
 
+  function getMaterialLibraryMode(libraryId: string): LibraryBindingMode {
+    return getLibraryBindingMode(materialBindingSpec.value, libraryId);
+  }
+
+  function getSkillLibraryMode(libraryId: string): LibraryBindingMode {
+    return getLibraryBindingMode(skillBindingSpec.value, libraryId);
+  }
+
   function isMaterialGroupSelected(group: MaterialLibraryGroup): boolean {
     const ids = validMaterialGroupMemberIds(group);
     return (
-      ids.length > 0 && ids.every((id) => selectedMaterialSet.value.has(id))
+      ids.length > 0 &&
+      ids.every((id) => getMaterialLibraryMode(id).mode === "all")
     );
+  }
+
+  function isMaterialGroupIndeterminate(group: MaterialLibraryGroup): boolean {
+    const ids = validMaterialGroupMemberIds(group);
+    if (ids.length === 0 || isMaterialGroupSelected(group)) return false;
+    return ids.some((id) => getMaterialLibraryMode(id).mode !== "none");
   }
 
   function isSkillGroupSelected(group: SkillLibraryGroup): boolean {
     const ids = validSkillGroupMemberIds(group);
-    return ids.length > 0 && ids.every((id) => selectedSkillSet.value.has(id));
+    return (
+      ids.length > 0 &&
+      ids.every((id) => getSkillLibraryMode(id).mode === "all")
+    );
+  }
+
+  function isSkillGroupIndeterminate(group: SkillLibraryGroup): boolean {
+    const ids = validSkillGroupMemberIds(group);
+    if (ids.length === 0 || isSkillGroupSelected(group)) return false;
+    return ids.some((id) => getSkillLibraryMode(id).mode !== "none");
   }
 
   function toggleMaterialGroup(groupId: string): void {
@@ -188,15 +337,16 @@ export function useBookLibrarySelection(props: BookLibrarySelectionProps) {
     if (!group) return;
     const ids = validMaterialGroupMemberIds(group);
     if (ids.length === 0) return;
-    if (isMaterialGroupSelected(group)) {
-      const remove = new Set(ids);
-      selectedMaterialLibraryIds.value =
-        selectedMaterialLibraryIds.value.filter((id) => !remove.has(id));
-    } else {
-      selectedMaterialLibraryIds.value = [
-        ...new Set([...selectedMaterialLibraryIds.value, ...ids])
-      ];
-    }
+    const next = setLibrariesWholeSelection(
+      {
+        wholeLibraryIds: selectedMaterialLibraryIds.value,
+        entryBindings: selectedMaterialEntries.value
+      },
+      ids,
+      !isMaterialGroupSelected(group)
+    );
+    selectedMaterialLibraryIds.value = [...next.wholeLibraryIds];
+    selectedMaterialEntries.value = next.entryBindings;
   }
 
   function toggleSkillGroup(groupId: string): void {
@@ -206,41 +356,106 @@ export function useBookLibrarySelection(props: BookLibrarySelectionProps) {
     if (!group) return;
     const ids = validSkillGroupMemberIds(group);
     if (ids.length === 0) return;
-    if (isSkillGroupSelected(group)) {
-      const remove = new Set(ids);
-      selectedSkillLibraryIds.value = selectedSkillLibraryIds.value.filter(
-        (id) => !remove.has(id)
-      );
-    } else {
-      selectedSkillLibraryIds.value = [
-        ...new Set([...selectedSkillLibraryIds.value, ...ids])
-      ];
-    }
+    const next = setLibrariesWholeSelection(
+      {
+        wholeLibraryIds: selectedSkillLibraryIds.value,
+        entryBindings: selectedSkillEntries.value
+      },
+      ids,
+      !isSkillGroupSelected(group)
+    );
+    selectedSkillLibraryIds.value = [...next.wholeLibraryIds];
+    selectedSkillEntries.value = next.entryBindings;
   }
 
   function toggleMaterialLibrary(libraryId: string): void {
-    if (selectedMaterialSet.value.has(libraryId)) {
-      selectedMaterialLibraryIds.value =
-        selectedMaterialLibraryIds.value.filter((id) => id !== libraryId);
-    } else {
-      selectedMaterialLibraryIds.value = [
-        ...selectedMaterialLibraryIds.value,
-        libraryId
-      ];
-    }
+    const next = toggleWholeLibrarySelection(
+      {
+        wholeLibraryIds: selectedMaterialLibraryIds.value,
+        entryBindings: selectedMaterialEntries.value
+      },
+      libraryId
+    );
+    selectedMaterialLibraryIds.value = [...next.wholeLibraryIds];
+    selectedMaterialEntries.value = next.entryBindings;
   }
 
   function toggleSkillLibrary(libraryId: string): void {
-    if (selectedSkillSet.value.has(libraryId)) {
-      selectedSkillLibraryIds.value = selectedSkillLibraryIds.value.filter(
-        (id) => id !== libraryId
-      );
-    } else {
-      selectedSkillLibraryIds.value = [
-        ...selectedSkillLibraryIds.value,
-        libraryId
-      ];
-    }
+    const next = toggleWholeLibrarySelection(
+      {
+        wholeLibraryIds: selectedSkillLibraryIds.value,
+        entryBindings: selectedSkillEntries.value
+      },
+      libraryId
+    );
+    selectedSkillLibraryIds.value = [...next.wholeLibraryIds];
+    selectedSkillEntries.value = next.entryBindings;
+  }
+
+  function toggleMaterialEntry(libraryId: string, entryId: string): void {
+    const library = allMaterialById.value.get(libraryId);
+    const currentEntryIds = (library?.entries ?? []).map((entry) => entry.id);
+    const next = toggleEntrySelection(
+      {
+        wholeLibraryIds: selectedMaterialLibraryIds.value,
+        entryBindings: selectedMaterialEntries.value
+      },
+      libraryId,
+      entryId,
+      currentEntryIds,
+      { allowWholeUpgrade: !library?.isUnbound }
+    );
+    selectedMaterialLibraryIds.value = [...next.wholeLibraryIds];
+    selectedMaterialEntries.value = next.entryBindings;
+  }
+
+  function toggleSkillEntry(libraryId: string, entryId: string): void {
+    const library = allSkillById.value.get(libraryId);
+    const currentEntryIds = (library?.entries ?? []).map((entry) => entry.id);
+    const next = toggleEntrySelection(
+      {
+        wholeLibraryIds: selectedSkillLibraryIds.value,
+        entryBindings: selectedSkillEntries.value
+      },
+      libraryId,
+      entryId,
+      currentEntryIds,
+      { allowWholeUpgrade: !library?.isUnbound }
+    );
+    selectedSkillLibraryIds.value = [...next.wholeLibraryIds];
+    selectedSkillEntries.value = next.entryBindings;
+  }
+
+  function removeMaterialEntry(libraryId: string, entryId: string): void {
+    const library = allMaterialById.value.get(libraryId);
+    const currentEntryIds = (library?.entries ?? []).map((entry) => entry.id);
+    const next = removeEntrySelection(
+      {
+        wholeLibraryIds: selectedMaterialLibraryIds.value,
+        entryBindings: selectedMaterialEntries.value
+      },
+      libraryId,
+      entryId,
+      currentEntryIds
+    );
+    selectedMaterialLibraryIds.value = [...next.wholeLibraryIds];
+    selectedMaterialEntries.value = next.entryBindings;
+  }
+
+  function removeSkillEntry(libraryId: string, entryId: string): void {
+    const library = allSkillById.value.get(libraryId);
+    const currentEntryIds = (library?.entries ?? []).map((entry) => entry.id);
+    const next = removeEntrySelection(
+      {
+        wholeLibraryIds: selectedSkillLibraryIds.value,
+        entryBindings: selectedSkillEntries.value
+      },
+      libraryId,
+      entryId,
+      currentEntryIds
+    );
+    selectedSkillLibraryIds.value = [...next.wholeLibraryIds];
+    selectedSkillEntries.value = next.entryBindings;
   }
 
   const missingMaterialIds = computed(() =>
@@ -255,6 +470,66 @@ export function useBookLibrarySelection(props: BookLibrarySelectionProps) {
       ? selectedSkillLibraryIds.value.filter((id) => !skillById.value.has(id))
       : []
   );
+
+  const missingMaterialEntries = computed<MissingEntryBinding[]>(() => {
+    if (!props.preserveMissing || !selectedMaterialEntries.value) return [];
+    const list: MissingEntryBinding[] = [];
+    for (const [libraryId, entryIds] of Object.entries(
+      selectedMaterialEntries.value
+    )) {
+      const library = allMaterialById.value.get(libraryId);
+      if (!library) {
+        for (const entryId of entryIds) {
+          list.push({ libraryId, entryId, missingLibrary: true });
+        }
+        continue;
+      }
+      const existing = new Set(
+        (library.entries ?? []).map((entry) => entry.id)
+      );
+      for (const entryId of entryIds) {
+        if (!existing.has(entryId)) {
+          list.push({
+            libraryId,
+            libraryTitle: library.title,
+            entryId,
+            missingLibrary: false
+          });
+        }
+      }
+    }
+    return list;
+  });
+
+  const missingSkillEntries = computed<MissingEntryBinding[]>(() => {
+    if (!props.preserveMissing || !selectedSkillEntries.value) return [];
+    const list: MissingEntryBinding[] = [];
+    for (const [libraryId, entryIds] of Object.entries(
+      selectedSkillEntries.value
+    )) {
+      const library = allSkillById.value.get(libraryId);
+      if (!library) {
+        for (const entryId of entryIds) {
+          list.push({ libraryId, entryId, missingLibrary: true });
+        }
+        continue;
+      }
+      const existing = new Set(
+        (library.entries ?? []).map((entry) => entry.id)
+      );
+      for (const entryId of entryIds) {
+        if (!existing.has(entryId)) {
+          list.push({
+            libraryId,
+            libraryTitle: library.title,
+            entryId,
+            missingLibrary: false
+          });
+        }
+      }
+    }
+    return list;
+  });
 
   function selectedMaterialLinks(): LinkedMaterialIdsByKind {
     const validIds = selectedMaterialLibraryIds.value.filter((id) =>
@@ -312,21 +587,86 @@ export function useBookLibrarySelection(props: BookLibrarySelectionProps) {
       : [...new Set(validIds)];
   }
 
+  function filterEntriesForOutput(
+    wholeIds: readonly string[],
+    rawEntries: LinkedResourceEntriesByLibrary | undefined,
+    libraries: ReadonlyMap<string, { entries: readonly { id: string }[] }>
+  ): LinkedResourceEntriesByLibrary | undefined {
+    if (!rawEntries) return undefined;
+    if (props.preserveMissing) {
+      return canonicalizeResourceEntryBindings(wholeIds, rawEntries);
+    }
+    const filtered: Record<string, string[]> = {};
+    for (const [libId, entryIds] of Object.entries(rawEntries)) {
+      const lib = libraries.get(libId);
+      if (!lib) continue;
+      const available = new Set(lib.entries.map((entry) => entry.id));
+      const kept = entryIds.filter((id) => available.has(id));
+      if (kept.length > 0) filtered[libId] = kept;
+    }
+    return canonicalizeResourceEntryBindings(wholeIds, filtered);
+  }
+
+  function selectedMaterialEntriesMap():
+    LinkedResourceEntriesByLibrary | undefined {
+    return filterEntriesForOutput(
+      selectedFlatMaterialIds(),
+      selectedMaterialEntries.value,
+      allMaterialById.value
+    );
+  }
+
+  function selectedSkillEntriesMap():
+    LinkedResourceEntriesByLibrary | undefined {
+    return filterEntriesForOutput(
+      selectedFlatSkillIds(),
+      selectedSkillEntries.value,
+      allSkillById.value
+    );
+  }
+
+  const materialSelectionCount = computed(() => {
+    const entryCount = Object.values(
+      selectedMaterialEntries.value ?? {}
+    ).reduce((sum, list) => sum + list.length, 0);
+    return selectedMaterialLibraryIds.value.length + entryCount;
+  });
+
+  const skillSelectionCount = computed(() => {
+    const entryCount = Object.values(selectedSkillEntries.value ?? {}).reduce(
+      (sum, list) => sum + list.length,
+      0
+    );
+    return selectedSkillLibraryIds.value.length + entryCount;
+  });
+
   watch(
     () =>
       [
         props.initialMaterials,
         props.initialSkills,
         props.initialMaterialIds,
-        props.initialSkillIds
+        props.initialSkillIds,
+        props.initialMaterialEntries,
+        props.initialSkillEntries
       ] as const,
     () => {
-      selectedMaterialLibraryIds.value = props.initialMaterialIds
+      const wholeMat = props.initialMaterialIds
         ? [...new Set(props.initialMaterialIds)]
         : flattenMaterialIdsByKind(props.initialMaterials);
-      selectedSkillLibraryIds.value = props.initialSkillIds
+      const wholeSkill = props.initialSkillIds
         ? [...new Set(props.initialSkillIds)]
         : flattenSkillIdsByKind(props.initialSkills);
+      selectedMaterialLibraryIds.value = wholeMat;
+      selectedSkillLibraryIds.value = wholeSkill;
+      selectedMaterialEntries.value = canonicalizeResourceEntryBindings(
+        wholeMat,
+        props.initialMaterialEntries
+      );
+      selectedSkillEntries.value = canonicalizeResourceEntryBindings(
+        wholeSkill,
+        props.initialSkillEntries
+      );
     },
     { immediate: true }
   );
@@ -352,8 +692,14 @@ export function useBookLibrarySelection(props: BookLibrarySelectionProps) {
   return {
     selectedMaterialLibraryIds,
     selectedSkillLibraryIds,
+    selectedMaterialEntries,
+    selectedSkillEntries,
     selectedMaterialSet,
     selectedSkillSet,
+    materialBindingSpec,
+    skillBindingSpec,
+    materialSelectionCount,
+    skillSelectionCount,
     materialSearchQuery,
     skillSearchQuery,
     materialTagFilter,
@@ -366,21 +712,37 @@ export function useBookLibrarySelection(props: BookLibrarySelectionProps) {
     skillTagFilterOptions,
     availableMaterialGroups,
     availableSkillGroups,
+    unboundMaterialEntries,
+    unboundSkillEntries,
     missingMaterialIds,
     missingSkillIds,
+    missingMaterialEntries,
+    missingSkillEntries,
     materialById,
     skillById,
+    allMaterialById,
+    allSkillById,
     validMaterialGroupMemberIds,
     validSkillGroupMemberIds,
+    getMaterialLibraryMode,
+    getSkillLibraryMode,
     isMaterialGroupSelected,
+    isMaterialGroupIndeterminate,
     isSkillGroupSelected,
+    isSkillGroupIndeterminate,
     toggleMaterialGroup,
     toggleSkillGroup,
     toggleMaterialLibrary,
     toggleSkillLibrary,
+    toggleMaterialEntry,
+    toggleSkillEntry,
+    removeMaterialEntry,
+    removeSkillEntry,
     selectedMaterialLinks,
     selectedSkillLinks,
     selectedFlatMaterialIds,
-    selectedFlatSkillIds
+    selectedFlatSkillIds,
+    selectedMaterialEntriesMap,
+    selectedSkillEntriesMap
   };
 }

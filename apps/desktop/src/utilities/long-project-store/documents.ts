@@ -9,8 +9,12 @@ import {
   LongWorkspaceIndexSnapshotSchema,
   applyLongDocumentWriteToIndex,
   applyLongDocumentWriteToSummary,
+  canonicalizeResourceEntryBindings,
+  flattenMaterialIdsByKind,
+  flattenSkillIdsByKind,
   longAgentsMdCharacterCount,
   createShortWorkspaceContentRevision,
+  withOptionalResourceEntryBindings,
   type LongBook,
   type LongWriteDocumentIndexPatch
 } from "@deepwrite/contracts";
@@ -110,11 +114,35 @@ export async function updateBindings(
       updatedAt: timestamp
     });
     const indexContent = toJsonFileText(nextIndex);
+    const {
+      linkedMaterialEntries: _oldMatEntries,
+      linkedSkillEntries: _oldSkillEntries,
+      linkedResourceStageScopes: _oldScopes,
+      ...baseManifest
+    } = loaded.manifest;
+    const nextMaterialEntries = canonicalizeResourceEntryBindings(
+      flattenMaterialIdsByKind(input.linkedMaterialIdsByKind),
+      input.linkedMaterialEntries === undefined
+        ? loaded.manifest.linkedMaterialEntries
+        : input.linkedMaterialEntries
+    );
+    const nextSkillEntries = canonicalizeResourceEntryBindings(
+      flattenSkillIdsByKind(input.linkedSkillIdsByKind),
+      input.linkedSkillEntries === undefined
+        ? loaded.manifest.linkedSkillEntries
+        : input.linkedSkillEntries
+    );
     const nextManifest = LongProjectManifestSchema.parse({
-      ...loaded.manifest,
+      ...baseManifest,
       linkedMaterialIdsByKind: input.linkedMaterialIdsByKind,
       linkedSkillIdsByKind: input.linkedSkillIdsByKind,
-      linkedResourceStageScopes: input.linkedResourceStageScopes,
+      ...withOptionalResourceEntryBindings(
+        nextMaterialEntries,
+        nextSkillEntries
+      ),
+      ...(input.linkedResourceStageScopes
+        ? { linkedResourceStageScopes: input.linkedResourceStageScopes }
+        : {}),
       updatedAt: timestamp,
       workspaceIndexFile: {
         ...loaded.manifest.workspaceIndexFile,

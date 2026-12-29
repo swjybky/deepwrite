@@ -2,6 +2,7 @@ import { DocumentVersionOriginSchema } from "./document-version-origin";
 import { z } from "zod";
 import {
   LinkedMaterialIdsByKindInputSchema,
+  LinkedResourceEntriesByLibraryInputSchema,
   LinkedSkillIdsByKindInputSchema
 } from "./catalog";
 import {
@@ -72,7 +73,9 @@ export const CreateLongBookInputSchema = z
     title: z.string().trim().min(1).max(256),
     genre: LongBookGenreSchema,
     linkedMaterialIdsByKind: LongLinkedMaterialIdsByKindInputSchema.optional(),
-    linkedSkillIdsByKind: LongLinkedSkillIdsByKindInputSchema.optional()
+    linkedSkillIdsByKind: LongLinkedSkillIdsByKindInputSchema.optional(),
+    linkedMaterialEntries: LinkedResourceEntriesByLibraryInputSchema.optional(),
+    linkedSkillEntries: LinkedResourceEntriesByLibraryInputSchema.optional()
   })
   .strict();
 export type CreateLongBookInput = z.infer<typeof CreateLongBookInputSchema>;
@@ -405,6 +408,8 @@ export const LongUpdateBindingsInputSchema = z
     bookId: LongBookIdSchema,
     linkedMaterialIdsByKind: LongLinkedMaterialIdsByKindInputSchema,
     linkedSkillIdsByKind: LongLinkedSkillIdsByKindInputSchema,
+    linkedMaterialEntries: LinkedResourceEntriesByLibraryInputSchema.optional(),
+    linkedSkillEntries: LinkedResourceEntriesByLibraryInputSchema.optional(),
     linkedResourceStageScopes: LongLinkedResourceStageScopesSchema.optional(),
     expectedUpdatedAt: z.string().datetime().optional()
   })

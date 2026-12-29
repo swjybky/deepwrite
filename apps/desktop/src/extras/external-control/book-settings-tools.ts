@@ -16,14 +16,17 @@ import {
   WriteWritingContextInputSchema,
   WriteWritingContextResultSchema,
   activeAgentTeams,
+  canonicalizeResourceEntryBindings,
   createShortWorkspaceContentRevision,
   flattenMaterialIdsByKind,
   flattenSkillIdsByKind,
   materialIdsToByKind,
   skillIdsToByKind,
+  withOptionalResourceEntryBindings,
   type AgentTeamCatalogSnapshot,
   type CatalogIndexBook,
   type CatalogIndexSnapshot,
+  type LinkedResourceEntriesByLibraryInput,
   type LongBookMetadata,
   type MysteryBookSummary
 } from "@deepwrite/contracts";
@@ -235,6 +238,10 @@ function bindingProjection(
     workId: book.id,
     type: book.bookType,
     ...libraries,
+    ...withOptionalResourceEntryBindings(
+      book.linkedMaterialEntries,
+      book.linkedSkillEntries
+    ),
     ...(book.bookType === "long" && book.linkedResourceStageScopes
       ? { linkedResourceStageScopes: book.linkedResourceStageScopes }
       : {}),
@@ -284,6 +291,18 @@ export async function getWorkBindings(
           if (!live(ids[i]!)) ids.splice(i, 1);
       }
   }
+  for (const field of [
+    "linkedMaterialEntries",
+    "linkedSkillEntries"
+  ] as const) {
+    const entries = bindings[field];
+    if (!entries) continue;
+    const filtered = Object.fromEntries(
+      Object.entries(entries).filter(([id]) => live(id))
+    );
+    if (Object.keys(filtered).length > 0) bindings[field] = filtered;
+    else delete bindings[field];
+  }
   const scopes = bindings.linkedResourceStageScopes;
   if (scopes)
     for (const group of [scopes.materials, scopes.skills]) {
@@ -309,6 +328,38 @@ function assertLibraryIds(
   }
 }
 
+function assertEntryBindings(
+  entryMap: LinkedResourceEntriesByLibraryInput | undefined,
+  libraries: readonly {
+    id: string;
+    entries: ReadonlyArray<{ id: string }>;
+  }[],
+  domain: string,
+  existing?: Readonly<Record<string, readonly string[]>>
+): void {
+  if (!entryMap) return;
+  const byId = new Map(libraries.map((item) => [item.id, item]));
+  for (const [libId, entryIds] of Object.entries(entryMap)) {
+    if (!entryIds.length) continue;
+    const existingSet = new Set(existing?.[libId] ?? []);
+    const library = byId.get(libId);
+    if (!library) {
+      if (entryIds.every((id) => existingSet.has(id))) continue;
+      throw new ExternalControlError(
+        "external.invalid_input",
+        `包含无效的${domain}库 ID：${libId}。请用 list_libraries 确认。`
+      );
+    }
+    const available = new Set(library.entries.map(({ id }) => id));
+    if (entryIds.some((id) => !available.has(id) && !existingSet.has(id))) {
+      throw new ExternalControlError(
+        "external.invalid_input",
+        `包含无效的${domain}条目 ID。请用 get_library 确认。`
+      );
+    }
+  }
+}
+
 export async function updateWorkBindings(
   context: MutationContext,
   input: ExternalUpdateWorkBindingsInput
@@ -318,6 +369,8 @@ export async function updateWorkBindings(
     baseRevision,
     linkedMaterialLibraryIds,
     linkedSkillLibraryIds,
+    linkedMaterialEntries,
+    linkedSkillEntries,
     teamIds
   } = input;
   assertNoActiveRun(context, [workId]);
@@ -356,11 +409,37 @@ export async function updateWorkBindings(
 
   assertLibraryIds(linkedMaterialLibraryIds, index.materials, "素材");
   assertLibraryIds(linkedSkillLibraryIds, index.skills, "技能");
+  assertEntryBindings(
+    linkedMaterialEntries,
+    index.materials,
+    "素材",
+    bindings.linkedMaterialEntries
+  );
+  assertEntryBindings(
+    linkedSkillEntries,
+    index.skills,
+    "技能",
+    bindings.linkedSkillEntries
+  );
   assertNoActiveRun(context, [workId]);
   const linkedMaterialIds =
     linkedMaterialLibraryIds ?? bindings.linkedMaterialLibraryIds;
   const linkedSkillIds =
     linkedSkillLibraryIds ?? bindings.linkedSkillLibraryIds;
+  const nextMaterialEntries =
+    linkedMaterialEntries === undefined
+      ? undefined
+      : (canonicalizeResourceEntryBindings(
+          linkedMaterialIds,
+          linkedMaterialEntries
+        ) ?? {});
+  const nextSkillEntries =
+    linkedSkillEntries === undefined
+      ? undefined
+      : (canonicalizeResourceEntryBindings(
+          linkedSkillIds,
+          linkedSkillEntries
+        ) ?? {});
   if (book.bookType === "mystery") {
     await runCommand(
       context,
@@ -369,6 +448,12 @@ export async function updateWorkBindings(
         bookId: workId,
         linkedMaterialIds,
         linkedSkillIds,
+        ...(nextMaterialEntries === undefined
+          ? {}
+          : { linkedMaterialEntries: nextMaterialEntries }),
+        ...(nextSkillEntries === undefined
+          ? {}
+          : { linkedSkillEntries: nextSkillEntries }),
         expectedRevision: book.revision
       },
       MysteryOpenBookResultSchema
@@ -383,7 +468,13 @@ export async function updateWorkBindings(
         ...(linkedMaterialLibraryIds === undefined
           ? {}
           : { linkedMaterialIds }),
-        ...(linkedSkillLibraryIds === undefined ? {} : { linkedSkillIds })
+        ...(linkedSkillLibraryIds === undefined ? {} : { linkedSkillIds }),
+        ...(nextMaterialEntries === undefined
+          ? {}
+          : { linkedMaterialEntries: nextMaterialEntries }),
+        ...(nextSkillEntries === undefined
+          ? {}
+          : { linkedSkillEntries: nextSkillEntries })
       },
       BookSchema
     );
@@ -413,6 +504,12 @@ export async function updateWorkBindings(
           bookId: workId,
           linkedMaterialIdsByKind: materialLinks,
           linkedSkillIdsByKind: skillLinks,
+          ...(nextMaterialEntries === undefined
+            ? {}
+            : { linkedMaterialEntries: nextMaterialEntries }),
+          ...(nextSkillEntries === undefined
+            ? {}
+            : { linkedSkillEntries: nextSkillEntries }),
           expectedUpdatedAt: book.updatedAt,
           ...(scopes ? { linkedResourceStageScopes: scopes } : {})
         },
@@ -430,7 +527,13 @@ export async function updateWorkBindings(
             : { linkedMaterialIdsByKind: materialLinks }),
           ...(linkedSkillLibraryIds === undefined
             ? {}
-            : { linkedSkillIdsByKind: skillLinks })
+            : { linkedSkillIdsByKind: skillLinks }),
+          ...(nextMaterialEntries === undefined
+            ? {}
+            : { linkedMaterialEntries: nextMaterialEntries }),
+          ...(nextSkillEntries === undefined
+            ? {}
+            : { linkedSkillEntries: nextSkillEntries })
         },
         BookSchema
       );

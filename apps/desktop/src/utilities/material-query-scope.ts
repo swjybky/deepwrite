@@ -2,6 +2,7 @@ import {
   MATERIAL_KINDS,
   materialPreview,
   MATERIAL_STAGE_KINDS,
+  resolveResourceBindings,
   type CatalogIndexSnapshot,
   type LongBookSummary,
   type MaterialReadScope,
@@ -17,6 +18,7 @@ export interface MaterialCandidate {
   entryTitle: string;
   libraryTitle: string;
   overview?: boolean;
+  pinned?: boolean;
   kind: MaterialKind;
   stamp: string;
 }
@@ -73,18 +75,83 @@ export function scopedMaterialCandidates(
         : "关联素材所属书籍不存在或已不可读。"
     );
   }
-  const candidates: MaterialCandidate[] = [];
-  const used = new Set<string>();
-  const boundLibraryIds =
+  const wholeLibraryIds =
     "linkedMaterialIds" in book
-      ? [...new Set(book.linkedMaterialIds)]
-      : [
-          ...new Set(
-            MATERIAL_KINDS.flatMap((kind) => book.linkedMaterialIdsByKind[kind])
-          )
-        ];
-  for (const libraryId of boundLibraryIds) {
-    const library = index.materials.find((item) => item.id === libraryId);
+      ? book.linkedMaterialIds
+      : MATERIAL_KINDS.flatMap((kind) => book.linkedMaterialIdsByKind[kind]);
+  const spec = resolveResourceBindings(
+    wholeLibraryIds,
+    book.linkedMaterialEntries
+  );
+
+  const librariesById = new Map(
+    index.materials.map((library) => [library.id, library])
+  );
+  const used = new Set<string>();
+  const pushEntry = (
+    target: MaterialCandidate[],
+    library: CatalogIndexSnapshot["materials"][number],
+    entry: CatalogIndexSnapshot["materials"][number]["entries"][number],
+    pinned: boolean
+  ) => {
+    if (entry.contentBytes === 0) return;
+    const entryKind: MaterialKind =
+      MATERIAL_STAGE_KINDS[entry.stageId] ??
+      (library.materialKind === "mixed" ? "other" : library.materialKind);
+    if (!scope.kinds.includes(entryKind)) return;
+    const base = `material:${library.id}:${entry.id}`;
+    let id = base;
+    for (let suffix = 2; used.has(id); suffix++) id = `${base}:${suffix}`;
+    used.add(id);
+    const combined = `${library.title} · ${entry.title}`;
+    const suffix = ` · ${entry.id.slice(-12)}`;
+    target.push({
+      id,
+      libraryId: library.id,
+      entryId: entry.id,
+      title:
+        combined.length <= 240
+          ? combined
+          : `${combined.slice(0, 240 - suffix.length)}${suffix}`,
+      entryTitle: entry.title,
+      libraryTitle: library.title,
+      ...(pinned ? { pinned: true } : {}),
+      kind: entryKind,
+      stamp: entry.contentStamp
+    });
+  };
+
+  // Single-entry selections are prioritized ahead of whole-library bulk entries
+  // so hand-picked entries stay visible inside the 64-entry first-page budget.
+  const pinnedCandidates: MaterialCandidate[] = [];
+  for (const [libraryId, selectedIds] of spec.entryIdsByLibrary.entries()) {
+    const library = librariesById.get(libraryId);
+    if (!library) {
+      if (notices.length < 20)
+        notices.push(
+          `关联素材库「${materialPreview(libraryId, 240)}」不存在或分类已变化，请检查关联。`
+        );
+      continue;
+    }
+    const entriesById = new Map(
+      library.entries.map((entry) => [entry.id, entry])
+    );
+    for (const entryId of selectedIds) {
+      const entry = entriesById.get(entryId);
+      if (!entry) {
+        if (notices.length < 20)
+          notices.push(
+            `关联素材条目「${materialPreview(library.title, 120)} / ${materialPreview(entryId, 120)}」不存在（entry-not-found），已跳过。`
+          );
+        continue;
+      }
+      pushEntry(pinnedCandidates, library, entry, true);
+    }
+  }
+
+  const wholeCandidates: MaterialCandidate[] = [];
+  for (const libraryId of spec.wholeLibraryIds) {
+    const library = librariesById.get(libraryId);
     if (!library) {
       if (notices.length < 20)
         notices.push(
@@ -93,31 +160,16 @@ export function scopedMaterialCandidates(
       continue;
     }
     for (const entry of library.entries) {
-      if (entry.contentBytes === 0) continue;
-      const entryKind: MaterialKind =
-        MATERIAL_STAGE_KINDS[entry.stageId] ??
-        (library.materialKind === "mixed" ? "other" : library.materialKind);
-      if (!scope.kinds.includes(entryKind)) continue;
-      const base = `material:${libraryId}:${entry.id}`;
-      let id = base;
-      for (let suffix = 2; used.has(id); suffix++) id = `${base}:${suffix}`;
-      used.add(id);
-      const combined = `${library.title} · ${entry.title}`;
-      const suffix = ` · ${entry.id.slice(-12)}`;
-      candidates.push({
-        id,
-        libraryId,
-        entryId: entry.id,
-        title:
-          combined.length <= 240
-            ? combined
-            : `${combined.slice(0, 240 - suffix.length)}${suffix}`,
-        entryTitle: entry.title,
-        libraryTitle: library.title,
-        kind: entryKind,
-        stamp: entry.contentStamp
-      });
+      pushEntry(wholeCandidates, library, entry, false);
     }
   }
-  return orderByLibraryQuota(candidates);
+
+  const remainingPage = Math.max(
+    1,
+    MATERIAL_CATALOG_FIRST_PAGE - pinnedCandidates.length
+  );
+  return [
+    ...pinnedCandidates,
+    ...orderByLibraryQuota(wholeCandidates, remainingPage)
+  ];
 }

@@ -1,6 +1,8 @@
 import {
   MATERIAL_KINDS,
   SKILL_KINDS,
+  resolveResourceBindings,
+  withOptionalResourceEntryBindings,
   type LongBookSummary,
   type CatalogSnapshot,
   type LongAgentProfile
@@ -36,7 +38,11 @@ export function buildLongLibraryAttachmentsForProfile(
       plot: [...summary.linkedSkillIdsByKind.plot],
       style: [...summary.linkedSkillIdsByKind.style],
       other: [...summary.linkedSkillIdsByKind.other]
-    }
+    },
+    ...withOptionalResourceEntryBindings(
+      summary.linkedMaterialEntries,
+      summary.linkedSkillEntries
+    )
   });
 }
 
@@ -72,17 +78,25 @@ export function longCatalogContextDocuments(
   _profile: LongAgentProfile,
   documents: readonly WorkspaceDocument[]
 ): WorkspaceDocument[] {
-  const libraryIds = new Set<string>();
-  for (const kind of MATERIAL_KINDS) {
-    summary.linkedMaterialIdsByKind[kind].forEach((id) => libraryIds.add(id));
-  }
-  for (const kind of SKILL_KINDS) {
-    summary.linkedSkillIdsByKind[kind].forEach((id) => libraryIds.add(id));
-  }
+  const materialSpec = resolveResourceBindings(
+    MATERIAL_KINDS.flatMap((kind) => summary.linkedMaterialIdsByKind[kind]),
+    summary.linkedMaterialEntries
+  );
+  const skillSpec = resolveResourceBindings(
+    SKILL_KINDS.flatMap((kind) => summary.linkedSkillIdsByKind[kind]),
+    summary.linkedSkillEntries
+  );
   // Filtering the source array preserves the context ordering used by
   // previous sends; gathering from per-library buckets would reorder it.
-  return documents.filter(
-    (document) =>
-      document.libraryId !== undefined && libraryIds.has(document.libraryId)
-  );
+  return documents.filter((document) => {
+    const libraryId = document.libraryId;
+    if (!libraryId) return false;
+    const spec = document.domain === "skill" ? skillSpec : materialSpec;
+    if (spec.wholeLibraryIds.has(libraryId)) return true;
+    const selectedEntries = spec.entryIdsByLibrary.get(libraryId);
+    if (!selectedEntries) return false;
+    return Boolean(
+      document.catalogEntryId && selectedEntries.has(document.catalogEntryId)
+    );
+  });
 }

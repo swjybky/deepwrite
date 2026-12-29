@@ -6,6 +6,10 @@ import {
 import { SHORT_WORKSPACE_FILE_MAX_CHARACTERS } from "./expert-draft";
 import { DocumentVersionOriginSchema } from "./document-version-origin";
 import { isRelativeMarkdownPath, uniqueIds } from "./catalog/kinds";
+import {
+  LinkedResourceEntriesByLibraryInputSchema,
+  LinkedResourceEntriesByLibrarySchema
+} from "./catalog/resource-bindings";
 
 const CatalogIdSchema = z.string().trim().min(1).max(512);
 const CatalogTitleSchema = z.string().trim().min(1).max(256);
@@ -894,6 +898,8 @@ export const CurrentAcademicBookSchema = z.object({
   status: z.enum(["editing", "completed"]),
   linkedMaterialIds: UniqueCatalogIdListSchema,
   linkedSkillIds: UniqueCatalogIdListSchema,
+  linkedMaterialEntries: LinkedResourceEntriesByLibrarySchema.optional(),
+  linkedSkillEntries: LinkedResourceEntriesByLibrarySchema.optional(),
   foundation: AcademicFoundationSchema,
   frameworkStages: AcademicFrameworkStagesSchema,
   documents: z.array(AcademicDocumentSchema).max(MAX_CONTENT_ITEMS),
@@ -932,6 +938,8 @@ export const CurrentAcademicBookProjectManifestObjectSchema = z
     status: z.enum(["editing", "completed"]),
     linkedMaterialIds: UniqueCatalogIdListSchema,
     linkedSkillIds: UniqueCatalogIdListSchema,
+    linkedMaterialEntries: LinkedResourceEntriesByLibrarySchema.optional(),
+    linkedSkillEntries: LinkedResourceEntriesByLibrarySchema.optional(),
     foundation: AcademicFoundationManifestSchema,
     frameworkStages: AcademicFrameworkStagesSchema,
     documents: z.array(AcademicDocumentManifestSchema).max(MAX_CONTENT_ITEMS),
@@ -966,7 +974,9 @@ export const CreateAcademicBookInputSchema = z.object({
     })
     .optional(),
   linkedMaterialIds: UniqueCatalogIdListSchema.optional(),
-  linkedSkillIds: UniqueCatalogIdListSchema.optional()
+  linkedSkillIds: UniqueCatalogIdListSchema.optional(),
+  linkedMaterialEntries: LinkedResourceEntriesByLibraryInputSchema.optional(),
+  linkedSkillEntries: LinkedResourceEntriesByLibraryInputSchema.optional()
 });
 export type CreateAcademicBookInput = z.infer<
   typeof CreateAcademicBookInputSchema

@@ -51,6 +51,17 @@ export function syncDependencies(item: SyncItem): string[] {
     const ids = manifest[field];
     if (Array.isArray(ids)) for (const id of ids) add(kind, id);
   }
+  for (const [field, kind] of [
+    ["linkedMaterialEntries", "material-library"],
+    ["linkedSkillEntries", "skill-library"]
+  ] as const) {
+    const entryMap = manifest[field];
+    if (isRecord(entryMap)) {
+      for (const [libId, entryIds] of Object.entries(entryMap)) {
+        if (Array.isArray(entryIds) && entryIds.length > 0) add(kind, libId);
+      }
+    }
+  }
   if (item.kind === "material-group" || item.kind === "skill-group") {
     const kind =
       item.kind === "material-group" ? "material-library" : "skill-library";
@@ -95,6 +106,18 @@ export function withoutSyncReferences(
   const next = { ...manifest };
   for (const field of REFERENCE_FIELDS)
     if (field in next) next[field] = prune(next[field]);
+  for (const field of [
+    "linkedMaterialEntries",
+    "linkedSkillEntries"
+  ] as const) {
+    const entryMap = next[field];
+    if (!isRecord(entryMap)) continue;
+    const pruned = Object.fromEntries(
+      Object.entries(entryMap).filter(([libId]) => !ids.has(libId))
+    );
+    if (Object.keys(pruned).length > 0) next[field] = pruned;
+    else delete next[field];
+  }
   if (isRecord(next.linkedResourceStageScopes))
     next.linkedResourceStageScopes = Object.fromEntries(
       Object.entries(next.linkedResourceStageScopes).map(([domain, scopes]) => [

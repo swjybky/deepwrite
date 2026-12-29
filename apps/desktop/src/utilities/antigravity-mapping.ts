@@ -23,9 +23,13 @@ import {
   getWorkGraphBuiltinSkillInstructions,
   getWorkGraphBuiltinSkillsForWorkspace,
   LongBookIdSchema,
+  flattenMaterialIdsByKind,
+  flattenSkillIdsByKind,
+  getLibraryBindingMode,
   materialPreview,
   parseSkillMarkdown,
   resolveMaterialMetadata,
+  resolveResourceBindings,
   type AntigravityMappedSubagent,
   type CatalogIndexSnapshot,
   type CommandEnvelope,
@@ -533,18 +537,30 @@ async function readBoundEntries(
 ) {
   const index = await catalog.indexSnapshot();
   const { workId, title, links } = await mappedWork(input, index, long);
-  const materialIds = new Set(
-    Object.values(links.linkedMaterialIdsByKind).flat()
+  const materialWholeIds = flattenMaterialIdsByKind(
+    links.linkedMaterialIdsByKind
   );
-  const skillIds = new Set(Object.values(links.linkedSkillIdsByKind).flat());
+  const skillWholeIds = flattenSkillIdsByKind(links.linkedSkillIdsByKind);
+  const materialSpec = resolveResourceBindings(
+    materialWholeIds,
+    links.linkedMaterialEntries
+  );
+  const skillSpec = resolveResourceBindings(
+    skillWholeIds,
+    links.linkedSkillEntries
+  );
   const entries: BoundEntry[] = [];
-  for (const [kind, libraries, ids] of [
-    ["material", index.materials, materialIds],
-    ["skill", index.skills, skillIds]
+  for (const [kind, libraries, spec] of [
+    ["material", index.materials, materialSpec],
+    ["skill", index.skills, skillSpec]
   ] as const) {
     for (const library of libraries) {
-      if (!ids.has(library.id)) continue;
+      const mode = getLibraryBindingMode(spec, library.id);
+      if (mode.mode === "none") continue;
+      const allowedIds =
+        mode.mode === "entries" ? new Set(mode.entryIds) : undefined;
       for (const entry of library.entries) {
+        if (allowedIds && !allowedIds.has(entry.id)) continue;
         const { content, revision } = await catalog.readDocument({
           target: "document",
           projectId: library.id,

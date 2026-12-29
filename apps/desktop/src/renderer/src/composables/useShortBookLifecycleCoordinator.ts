@@ -643,15 +643,20 @@ export function useShortBookLifecycleCoordinator(
     }
     let revision = target.projectRevision;
     const linksRevision = (book: Book, domain: "material" | "skill") =>
-      JSON.stringify(
-        book.bookType === "academic"
-          ? domain === "material"
-            ? book.linkedMaterialIds
-            : book.linkedSkillIds
-          : domain === "material"
-            ? book.linkedMaterialIdsByKind
-            : book.linkedSkillIdsByKind
-      );
+      JSON.stringify({
+        whole:
+          book.bookType === "academic"
+            ? domain === "material"
+              ? book.linkedMaterialIds
+              : book.linkedSkillIds
+            : domain === "material"
+              ? book.linkedMaterialIdsByKind
+              : book.linkedSkillIdsByKind,
+        entries:
+          domain === "material"
+            ? (book.linkedMaterialEntries ?? null)
+            : (book.linkedSkillEntries ?? null)
+      });
     const baseline = catalogBook
       ? {
           material: linksRevision(catalogBook, "material"),
@@ -670,6 +675,8 @@ export function useShortBookLifecycleCoordinator(
       initialMaterialIds: target.node.boundMaterialLibraryIdsByKind
         ? undefined
         : target.node.boundMaterialLibraryIds,
+      initialSkillEntries: catalogBook?.linkedSkillEntries,
+      initialMaterialEntries: catalogBook?.linkedMaterialEntries,
       close() {
         closeActiveTarget(target);
         if (bindingsTarget === binding) bindingsTarget = null;
@@ -713,6 +720,21 @@ export function useShortBookLifecycleCoordinator(
             );
           }
           try {
+            const hadEntries = Boolean(
+              payload.domain === "skill"
+                ? authoritativeBook.linkedSkillEntries
+                : authoritativeBook.linkedMaterialEntries
+            );
+            const entryPatch =
+              payload.entries !== undefined
+                ? payload.domain === "skill"
+                  ? { linkedSkillEntries: payload.entries }
+                  : { linkedMaterialEntries: payload.entries }
+                : hadEntries
+                  ? payload.domain === "skill"
+                    ? { linkedSkillEntries: {} }
+                    : { linkedMaterialEntries: {} }
+                  : {};
             const updated = await api!.updateBook({
               bookId: target.bookId,
               baseProjectRevision: authoritativeBook.projectRevision,
@@ -722,7 +744,8 @@ export function useShortBookLifecycleCoordinator(
                   : { linkedMaterialIds: payload.ids }
                 : payload.domain === "skill"
                   ? { linkedSkillIdsByKind: payload.linksByKind }
-                  : { linkedMaterialIdsByKind: payload.linksByKind })
+                  : { linkedMaterialIdsByKind: payload.linksByKind }),
+              ...entryPatch
             });
             revision = updated.projectRevision;
             if (baseline)

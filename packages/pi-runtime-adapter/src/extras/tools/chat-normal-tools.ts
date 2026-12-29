@@ -109,7 +109,13 @@ export function buildNormalTools(
           updated_at: book.updatedAt,
           navigation: book.navigation,
           linked_material_ids_by_kind: book.linkedMaterialIdsByKind,
-          linked_skill_ids_by_kind: book.linkedSkillIdsByKind
+          linked_skill_ids_by_kind: book.linkedSkillIdsByKind,
+          ...(book.linkedMaterialEntries
+            ? { linked_material_entries: book.linkedMaterialEntries }
+            : {}),
+          ...(book.linkedSkillEntries
+            ? { linked_skill_entries: book.linkedSkillEntries }
+            : {})
         });
       }
       const book = context.catalog.books.find(
@@ -128,7 +134,13 @@ export function buildNormalTools(
           updated_at: book.updatedAt,
           stages: book.stages.filter((stage) => stage.enabled),
           linked_material_ids_by_kind: book.linkedMaterialIdsByKind,
-          linked_skill_ids_by_kind: book.linkedSkillIdsByKind
+          linked_skill_ids_by_kind: book.linkedSkillIdsByKind,
+          ...(book.linkedMaterialEntries
+            ? { linked_material_entries: book.linkedMaterialEntries }
+            : {}),
+          ...(book.linkedSkillEntries
+            ? { linked_skill_entries: book.linkedSkillEntries }
+            : {})
         });
       }
       if (book.bookType === "academic") {
@@ -150,7 +162,13 @@ export function buildNormalTools(
             word_count_requirement: section.wordCountRequirement
           })),
           linked_material_ids: book.linkedMaterialIds,
-          linked_skill_ids: book.linkedSkillIds
+          linked_skill_ids: book.linkedSkillIds,
+          ...(book.linkedMaterialEntries
+            ? { linked_material_entries: book.linkedMaterialEntries }
+            : {}),
+          ...(book.linkedSkillEntries
+            ? { linked_skill_entries: book.linkedSkillEntries }
+            : {})
         });
       }
       return jsonResult({
@@ -176,7 +194,13 @@ export function buildNormalTools(
           character_state_bytes: section.characterState.contentBytes
         })),
         linked_material_ids_by_kind: book.linkedMaterialIdsByKind,
-        linked_skill_ids_by_kind: book.linkedSkillIdsByKind
+        linked_skill_ids_by_kind: book.linkedSkillIdsByKind,
+        ...(book.linkedMaterialEntries
+          ? { linked_material_entries: book.linkedMaterialEntries }
+          : {}),
+        ...(book.linkedSkillEntries
+          ? { linked_skill_entries: book.linkedSkillEntries }
+          : {})
       });
     }
   });

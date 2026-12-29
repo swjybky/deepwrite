@@ -8,7 +8,12 @@ import type {
   LongWorkspaceIndexSnapshot,
   LongWorkspaceRuntimeContext
 } from "@deepwrite/contracts";
-import { PROMPT_ATTACHMENT_MAX_ITEMS } from "@deepwrite/contracts";
+import {
+  PROMPT_ATTACHMENT_MAX_ITEMS,
+  flattenMaterialIdsByKind,
+  flattenSkillIdsByKind,
+  resolveResourceBindings
+} from "@deepwrite/contracts/renderer";
 import { computed, shallowRef, watch, type Ref } from "vue";
 import {
   resolveDraftSectionProjection,
@@ -626,28 +631,40 @@ export function useWorkspaceResourceCoordinator(
   function shortCatalogContextDocuments(): WorkspaceDocument[] {
     const workspaceId = activePromptDocument.value.workspaceId;
     const activeLibraryId = activeAgentDocument.value.libraryId;
-    const libraryIds = new Set<string>(
-      activeLibraryId ? [activeLibraryId] : []
-    );
     const book = workspaceId ? catalog.findBook(workspaceId) : undefined;
-    if (book) {
-      if (book.bookType === "academic") {
-        book.linkedMaterialIds.forEach((id) => libraryIds.add(id));
-        book.linkedSkillIds.forEach((id) => libraryIds.add(id));
-      } else {
-        for (const ids of Object.values(book.linkedMaterialIdsByKind)) {
-          ids.forEach((id) => libraryIds.add(id));
-        }
-        for (const ids of Object.values(book.linkedSkillIdsByKind)) {
-          ids.forEach((id) => libraryIds.add(id));
-        }
+    const materialSpec = book
+      ? resolveResourceBindings(
+          book.bookType === "academic"
+            ? book.linkedMaterialIds
+            : flattenMaterialIdsByKind(book.linkedMaterialIdsByKind),
+          book.linkedMaterialEntries
+        )
+      : null;
+    const skillSpec = book
+      ? resolveResourceBindings(
+          book.bookType === "academic"
+            ? book.linkedSkillIds
+            : flattenSkillIdsByKind(book.linkedSkillIdsByKind),
+          book.linkedSkillEntries
+        )
+      : null;
+    return state.documents.value.filter((document) => {
+      if (workspaceId !== undefined && document.workspaceId === workspaceId) {
+        return true;
       }
-    }
-    return state.documents.value.filter(
-      (document) =>
-        (workspaceId !== undefined && document.workspaceId === workspaceId) ||
-        (document.libraryId !== undefined && libraryIds.has(document.libraryId))
-    );
+      const libraryId = document.libraryId;
+      if (!libraryId) return false;
+      if (activeLibraryId && libraryId === activeLibraryId) return true;
+      const spec = document.domain === "skill" ? skillSpec : materialSpec;
+      if (!spec) return false;
+      if (spec.wholeLibraryIds.has(libraryId)) return true;
+      const selectedEntries = spec.entryIdsByLibrary.get(libraryId);
+      return Boolean(
+        selectedEntries &&
+        document.catalogEntryId &&
+        selectedEntries.has(document.catalogEntryId)
+      );
+    });
   }
 
   function hydratedCatalogSnapshot(): CatalogSnapshot | null {

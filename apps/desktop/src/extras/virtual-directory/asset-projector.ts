@@ -1,6 +1,8 @@
 import {
+  getLibraryBindingMode,
   isBuiltinAgentTeamId,
-  isBuiltinCatalogProjectId
+  isBuiltinCatalogProjectId,
+  resolveResourceBindings
 } from "@deepwrite/contracts";
 import {
   ExternalListLibrariesResultSchema,
@@ -46,20 +48,36 @@ export async function projectAssets(
     boundToThisBook: boolean;
   }[] = [];
   const presetIds = new Set<string>();
+  const materialSpec = resolveResourceBindings(
+    bindings.linkedMaterialLibraryIds,
+    bindings.linkedMaterialEntries
+  );
+  const skillSpec = resolveResourceBindings(
+    bindings.linkedSkillLibraryIds,
+    bindings.linkedSkillEntries
+  );
   const { libraries } = ExternalListLibrariesResultSchema.parse(
     await call("list_libraries", {})
   );
   for (const { id: libraryId, title, domain } of libraries) {
-    const bound = (
-      domain === "skill"
-        ? bindings.linkedSkillLibraryIds
-        : bindings.linkedMaterialLibraryIds
-    ).includes(libraryId);
+    const mode = getLibraryBindingMode(
+      domain === "skill" ? skillSpec : materialSpec,
+      libraryId
+    );
+    const bound = mode.mode !== "none";
+    const activeEntryIds =
+      mode.mode === "entries" ? new Set(mode.entryIds) : undefined;
     catalog.push({ domain, id: libraryId, title, boundToThisBook: bound });
     if (!bound && !includeGlobal) continue;
     const builtin = isBuiltinCatalogProjectId(libraryId);
-    const dir =
-      (bound ? "active/" : "library/") +
+    const activeDir =
+      "active/" +
+      domain +
+      "s/" +
+      (builtin ? "[只读] " : "") +
+      named(title, libraryId);
+    const libraryDir =
+      "library/" +
       domain +
       "s/" +
       (builtin ? "[只读] " : "") +
@@ -67,15 +85,33 @@ export async function projectAssets(
     const { entries } = ExternalLibraryDetailSchema.parse(
       await call("get_library", { libraryId })
     );
-    files.push({
-      path: dir + "/_meta.json",
-      libraryId,
-      text: json({ libraryId, title, domain, readonly: true })
-    });
+    if (bound) {
+      files.push({
+        path: activeDir + "/_meta.json",
+        libraryId,
+        text: json({ libraryId, title, domain, readonly: true })
+      });
+    }
+    if ((!bound || activeEntryIds) && includeGlobal) {
+      const hasInactiveEntries =
+        !bound || entries.some((entry) => !activeEntryIds!.has(entry.id));
+      if (hasInactiveEntries) {
+        files.push({
+          path: libraryDir + "/_meta.json",
+          libraryId,
+          text: json({ libraryId, title, domain, readonly: true })
+        });
+      }
+    }
     for (const [i, entry] of entries.entries()) {
       const entryId = entry.id;
+      const entryBound =
+        mode.mode === "all" ||
+        (mode.mode === "entries" && activeEntryIds!.has(entryId));
+      if (!entryBound && !includeGlobal) continue;
       const content = await page(call, { libraryId, entryId });
       const assetKey = `${domain}:${libraryId}:${entryId}` as const;
+      const dir = entryBound ? activeDir : libraryDir;
       const path =
         dir + "/" + ordinal(i) + "-" + named(entry.title, entryId) + ".md";
       files.push({
@@ -83,7 +119,7 @@ export async function projectAssets(
         ...content,
         assetKey
       });
-      if (bound && domain === "skill") {
+      if (entryBound && domain === "skill") {
         const slug =
           entry.title
             .toLowerCase()

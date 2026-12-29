@@ -522,9 +522,23 @@ const bindingT = createScopedTranslator(
 function openBindings(): void {
   const book = manifest.value;
   if (!book || book.id !== props.bookId) return;
+  const mysteryLinksRevision = (
+    targetBook: typeof book,
+    domain: "material" | "skill"
+  ) =>
+    JSON.stringify({
+      whole:
+        domain === "material"
+          ? targetBook.linkedMaterialIds
+          : targetBook.linkedSkillIds,
+      entries:
+        domain === "material"
+          ? (targetBook.linkedMaterialEntries ?? null)
+          : (targetBook.linkedSkillEntries ?? null)
+    });
   const baseline = {
-    material: JSON.stringify(book.linkedMaterialIds),
-    skill: JSON.stringify(book.linkedSkillIds)
+    material: mysteryLinksRevision(book, "material"),
+    skill: mysteryLinksRevision(book, "skill")
   };
   binding = {
     bookId: book.id,
@@ -532,17 +546,38 @@ function openBindings(): void {
     workspaceType: "mystery",
     initialSkillIds: book.linkedSkillIds,
     initialMaterialIds: book.linkedMaterialIds,
+    initialSkillEntries: book.linkedSkillEntries,
+    initialMaterialEntries: book.linkedMaterialEntries,
     saveLibrary: (change) =>
       mutateBook(async (api, latest) => {
-        const currentLinks =
-          change.domain === "material"
-            ? latest.linkedMaterialIds
-            : latest.linkedSkillIds;
-        if (JSON.stringify(currentLinks) !== baseline[change.domain]) {
+        if (
+          mysteryLinksRevision(latest, change.domain) !==
+          baseline[change.domain]
+        ) {
           throw new Error(
             bindingT("theBookSLibraryLinksWereUpdatedElsewhereAnd")
           );
         }
+        const nextMaterialEntries =
+          change.domain === "material"
+            ? change.entries !== undefined
+              ? { linkedMaterialEntries: change.entries }
+              : latest.linkedMaterialEntries
+                ? { linkedMaterialEntries: {} }
+                : {}
+            : latest.linkedMaterialEntries
+              ? { linkedMaterialEntries: latest.linkedMaterialEntries }
+              : {};
+        const nextSkillEntries =
+          change.domain === "skill"
+            ? change.entries !== undefined
+              ? { linkedSkillEntries: change.entries }
+              : latest.linkedSkillEntries
+                ? { linkedSkillEntries: {} }
+                : {}
+            : latest.linkedSkillEntries
+              ? { linkedSkillEntries: latest.linkedSkillEntries }
+              : {};
         const result = await api.updateBindings({
           bookId: book.id,
           expectedRevision: latest.revision,
@@ -553,12 +588,13 @@ function openBindings(): void {
           ],
           linkedSkillIds: [
             ...(change.domain === "skill" ? change.ids : latest.linkedSkillIds)
-          ]
+          ],
+          ...nextMaterialEntries,
+          ...nextSkillEntries
         });
-        baseline[change.domain] = JSON.stringify(
-          change.domain === "material"
-            ? result.book.linkedMaterialIds
-            : result.book.linkedSkillIds
+        baseline[change.domain] = mysteryLinksRevision(
+          result.book,
+          change.domain
         );
         mysteryStore.applyWorkspaceResult(result);
       })

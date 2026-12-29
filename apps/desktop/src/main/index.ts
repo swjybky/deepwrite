@@ -3646,9 +3646,72 @@ function registerIpc(): void {
             case "catalog.previewLibraryStructure":
               payload = LibraryStructurePlanSchema.parse(result.payload);
               break;
-            case "catalog.applyLibraryStructure":
+            case "catalog.applyLibraryStructure": {
               payload = LibraryStructureResultSchema.parse(result.payload);
+              const rawMoves = command.payload.operations.flatMap((op) => {
+                if (op.action !== "move-entries") return [];
+                return op.entryIds.map((entryId) => ({
+                  sourceLibraryId: op.libraryId,
+                  target: op.target,
+                  entryId
+                }));
+              });
+              if (rawMoves.length > 0) {
+                let unboundId: string | undefined;
+                if (rawMoves.some((item) => item.target.kind === "unbound")) {
+                  try {
+                    const idxRes = await supervisor.requestCommand(
+                      "core",
+                      createEnvelope(
+                        "catalog.index",
+                        {},
+                        { id: createId("catalog-index") }
+                      ),
+                      15_000
+                    );
+                    if (idxRes.status === "accepted") {
+                      const idx = CatalogIndexSnapshotSchema.parse(
+                        idxRes.payload
+                      );
+                      const libs =
+                        command.payload.domain === "material"
+                          ? idx.materials
+                          : idx.skills;
+                      unboundId = libs.find((lib) => lib.isUnbound)?.id;
+                    }
+                  } catch {
+                    // Best-effort lookup for unbound target library id.
+                  }
+                }
+                const resolvedMoves = rawMoves.flatMap((item) => {
+                  const targetLibraryId =
+                    item.target.kind === "library"
+                      ? item.target.libraryId
+                      : unboundId;
+                  return targetLibraryId &&
+                    targetLibraryId !== item.sourceLibraryId
+                    ? [
+                        {
+                          sourceLibraryId: item.sourceLibraryId,
+                          targetLibraryId,
+                          entryId: item.entryId
+                        }
+                      ]
+                    : [];
+                });
+                if (resolvedMoves.length > 0) {
+                  await (bookTemplateStore ??= new BookTemplateStore(
+                    configurationPath
+                  ))
+                    .migrateMovedEntryBindings(
+                      command.payload.domain,
+                      resolvedMoves
+                    )
+                    .catch(() => undefined);
+                }
+              }
               break;
+            }
             case "catalog.index":
               payload = CatalogIndexSnapshotSchema.parse(result.payload);
               break;
@@ -3706,6 +3769,22 @@ function registerIpc(): void {
               break;
             case "catalog.moveLibraryEntry":
               payload = MoveLibraryEntryResultSchema.parse(result.payload);
+              if (
+                command.payload.sourceLibraryId !==
+                command.payload.targetLibraryId
+              ) {
+                await (bookTemplateStore ??= new BookTemplateStore(
+                  configurationPath
+                ))
+                  .migrateMovedEntryBindings(command.payload.domain, [
+                    {
+                      sourceLibraryId: command.payload.sourceLibraryId,
+                      targetLibraryId: command.payload.targetLibraryId,
+                      entryId: command.payload.entryId
+                    }
+                  ])
+                  .catch(() => undefined);
+              }
               break;
             case "catalog.updateLibrary":
               payload = CatalogLibrarySchema.parse(result.payload);

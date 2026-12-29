@@ -11,6 +11,10 @@ import {
   LinkedMaterialIdsByKindInputSchema,
   LinkedSkillIdsByKindInputSchema
 } from "./catalog/kinds";
+import {
+  LinkedResourceEntriesByLibraryInputSchema,
+  LinkedResourceEntriesByLibrarySchema
+} from "./catalog/resource-bindings";
 import { SHORT_WORKSPACE_FILE_MAX_CHARACTERS } from "./expert-draft";
 
 export const WEMEDIA_STAGE_MAX_COUNT = 16;
@@ -99,6 +103,8 @@ const common = {
   status: z.enum(["editing", "completed"]),
   linkedMaterialIdsByKind: LinkedMaterialIdsByKindSchema,
   linkedSkillIdsByKind: LinkedSkillIdsByKindSchema,
+  linkedMaterialEntries: LinkedResourceEntriesByLibrarySchema.optional(),
+  linkedSkillEntries: LinkedResourceEntriesByLibrarySchema.optional(),
   stages: WeMediaStagesSchema,
   createdAt: TimestampSchema,
   updatedAt: TimestampSchema
@@ -200,7 +206,9 @@ export const CreateWeMediaBookInputSchema = z.object({
   genre: WeMediaBookGenreSchema,
   stages: WeMediaStagesSchema.optional(),
   linkedMaterialIdsByKind: LinkedMaterialIdsByKindInputSchema.optional(),
-  linkedSkillIdsByKind: LinkedSkillIdsByKindInputSchema.optional()
+  linkedSkillIdsByKind: LinkedSkillIdsByKindInputSchema.optional(),
+  linkedMaterialEntries: LinkedResourceEntriesByLibraryInputSchema.optional(),
+  linkedSkillEntries: LinkedResourceEntriesByLibraryInputSchema.optional()
 });
 export type CreateWeMediaBookInput = z.infer<
   typeof CreateWeMediaBookInputSchema

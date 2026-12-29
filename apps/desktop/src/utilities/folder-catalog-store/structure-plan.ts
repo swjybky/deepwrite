@@ -7,7 +7,8 @@ import {
   reconcileLibraryOrder,
   reorderLibraryIds,
   type LibraryStructureRequest,
-  type LibraryStructurePlan
+  type LibraryStructurePlan,
+  type MovedResourceEntrySpec
 } from "@deepwrite/contracts";
 import type { StructureTransactionRoot } from "./structure-transaction";
 import {
@@ -25,7 +26,11 @@ import { sha256Hex } from "@deepwrite/shared/node";
 export async function planLibraryStructure(
   raw: LibraryStructureRequest,
   ctx: StructurePlanContext
-): Promise<{ plan: LibraryStructurePlan; roots: StructureTransactionRoot[] }> {
+): Promise<{
+  plan: LibraryStructurePlan;
+  roots: StructureTransactionRoot[];
+  movedEntries: MovedResourceEntrySpec[];
+}> {
   const state = await createStructurePlanContext(raw, ctx);
   const {
     request,
@@ -244,6 +249,7 @@ export async function planLibraryStructure(
       ),
       summary: summary.join("\n")
     },
-    roots
+    roots,
+    movedEntries: state.movedEntries
   };
 }
