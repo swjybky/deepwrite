@@ -81,13 +81,16 @@ export async function syncWorkToGateway(
     });
   }
 
-  const missingHashes = [...new Set(stringArray(plan.missingHashes))];
+  const missingHashes = new Set(stringArray(plan.missingHashes));
   let uploadedBlobs = 0;
 
-  if (missingHashes.length > 0) {
+  if (missingHashes.size > 0) {
     const contentByHash = new Map<string, Buffer>();
     for (const source of input.sources) {
-      if (!contentByHash.has(source.sha256)) {
+      if (
+        missingHashes.has(source.sha256) &&
+        !contentByHash.has(source.sha256)
+      ) {
         contentByHash.set(source.sha256, Buffer.from(source.content, "utf8"));
       }
     }
