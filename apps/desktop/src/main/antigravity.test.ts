@@ -23,7 +23,11 @@ import { join } from "node:path";
 import { afterEach, assert, beforeEach, expect, it, vi } from "vitest";
 import { shortWorkspace } from "../../../../packages/pi-runtime-adapter/src/short-agent-tools.test-support";
 import { workspace as longWorkspaceFixture } from "../../../../packages/pi-runtime-adapter/src/long-agent-tools.test-support";
-import { prepareAntigravityMapping } from "../utilities/antigravity-mapping";
+import {
+  mappedSubagents,
+  prepareAntigravityMapping
+} from "../utilities/antigravity-mapping";
+import { agentProjectFiles } from "../utilities/work-mapping-agents";
 import {
   catalogFixture,
   FolderCatalogStore
@@ -1107,6 +1111,7 @@ it.each([
       description: "基于世界包推演并交付场景正文",
       preset: syntheticDwPreset,
       defaultMode: "prose",
+      enabledModes: ["prose"],
       variantOverrides: { style: "warm" },
       model: { modelMode: "inherit" }
     });
@@ -1144,6 +1149,140 @@ it.each([
     expect(rules).toContain("〈需求〉");
   }
 );
+
+function presetPayload(
+  options: {
+    channel?: antigravity.ExternalAgentMappingChannel;
+    locale?: "zh-CN" | "en-US";
+    enabledModes?: string[];
+    id?: string;
+    name?: string;
+    preset?: DwPreset;
+    otherNames?: string[];
+  } = {}
+) {
+  const member = createDwPresetSubagent({
+    id: options.id ?? "member_preset",
+    name: options.name ?? "掌世写作官",
+    description: "基于世界包推演",
+    preset: options.preset ?? syntheticDwPreset,
+    defaultMode: "prose",
+    ...(options.enabledModes ? { enabledModes: options.enabledModes } : {}),
+    variantOverrides: {},
+    model: {
+      modelMode: "custom",
+      modelOverrides: { antigravity: { channel: "antigravity", tier: "pro" } }
+    }
+  });
+  const others = (options.otherNames ?? []).map((name, index) => ({
+    id: `other_${index}`,
+    name,
+    description: "普通成员",
+    systemPrompt: "普通成员提示词",
+    enabled: true,
+    agentMode: "standard" as const,
+    modelMode: "inherit" as const
+  }));
+  return antigravity.buildExternalAgentMappingPayload(
+    { workId: "book-1", workType: "long" },
+    "Main prompt",
+    options.locale ?? "zh-CN",
+    [member, ...others],
+    options.channel ?? "antigravity"
+  );
+}
+
+it.each(["antigravity", "claude-code", "codex", "pi"] as const)(
+  "gives every enabled DW preset mode its own %s subagent",
+  (channel) => {
+    const { rules, instructions, members } = presetPayload({ channel });
+    expect(members.map(({ name }) => name)).toEqual([
+      "掌世写作官",
+      "掌世写作官·剧情推演"
+    ]);
+    expect(members.every(({ tools, mcp }) => tools === "none" && !mcp)).toBe(
+      true
+    );
+    const mapped = mappedSubagents(members);
+    expect(new Set(mapped.map(({ nativeName }) => nativeName)).size).toBe(2);
+
+    const files = agentProjectFiles(
+      channel,
+      { rules, instructions },
+      members.map((member, index) => ({
+        ...member,
+        nativeName: mapped[index]!.nativeName
+      }))
+    ).filter(({ path }) => path.includes("/agents/"));
+    expect(files).toHaveLength(2);
+    const [prose, outline] = files.map(({ content }) => content);
+    expect(prose).toContain("根据世界包与需求直接写出当前场景正文。");
+    expect(prose).toContain("多用短句与客观白描。");
+    expect(prose).not.toContain("给出下一阶段的推进脉络。");
+    expect(outline).toContain(mapped[1]!.nativeName);
+    expect(outline).toContain("给出下一阶段的推进脉络。");
+    expect(outline).toContain("注重感官细节与留白。");
+    expect(outline).not.toContain("多用短句与客观白描。");
+    expect(outline).toContain("剧情推演");
+
+    expect(rules).toContain(
+      "  - 掌世写作官: DW 预设·零工具（搭配「正文写作」；必填世界包：规则、人物）"
+    );
+    expect(rules).toContain(
+      "    - 掌世写作官·剧情推演: 搭配「剧情推演」；必填世界包：世界状态"
+    );
+    expect(rules).toContain("搭配由派发的名字决定");
+    if (channel === "antigravity")
+      expect(members.map(({ modelTier }) => modelTier)).toEqual(["pro", "pro"]);
+  }
+);
+
+it("keeps a DW preset member with one enabled mode as a single subagent", () => {
+  const all = presetPayload();
+  const one = presetPayload({ enabledModes: ["prose"] });
+  expect(one.members).toEqual([all.members[0]]);
+  expect(one.members[0]).toMatchObject({
+    id: "member_preset",
+    name: "掌世写作官",
+    description: "基于世界包推演"
+  });
+  expect(one.rules).not.toContain("剧情推演");
+  expect(one.rules).not.toContain("搭配由派发的名字决定");
+});
+
+it("tells the main agent to report a DW preset mode that is not enabled", () => {
+  expect(presetPayload({ enabledModes: ["prose"] }).rules).toContain(
+    "不要改用默认搭配代替"
+  );
+  const english = presetPayload({ locale: "en-US" }).rules;
+  expect(english).toContain("Never fall back to the default mode");
+  expect(english).toContain(
+    '    - 掌世写作官·剧情推演: mode "剧情推演"; required world inputs: World state'
+  );
+});
+
+it("keeps DW preset mode members unique and within the mapping limits", () => {
+  const preset = structuredClone(syntheticDwPreset);
+  const outline = preset.modes[1]!;
+  preset.modes = [
+    preset.modes[0]!,
+    outline,
+    { ...outline, id: "outline_b" },
+    { ...outline, id: "o".repeat(64), name: "长".repeat(80) },
+    { ...outline, id: `${"o".repeat(63)}x`, name: `${"长".repeat(79)}短` }
+  ];
+  const { members } = presetPayload({
+    id: "m".repeat(120),
+    name: "名".repeat(80),
+    preset,
+    otherNames: [`${"名".repeat(75)}·剧情推演`]
+  });
+  const mapped = mappedSubagents(members);
+  for (const key of ["id", "name", "nativeName"] as const)
+    expect(new Set(mapped.map((item) => item[key])).size).toBe(members.length);
+  // Hosts look mapped members up by their original id.
+  expect(mapped.map(({ id }) => id)).toEqual(members.map(({ id }) => id));
+});
 
 it("gates DW preset team members behind experimentalDwPreset when launching Antigravity", async () => {
   const { setup } = setupFixture();
@@ -1264,7 +1403,8 @@ it("gates DW preset team members behind experimentalDwPreset when launching Anti
     [{ id: "member_plain", tools: "full" }],
     [
       { id: "member_plain", tools: "full" },
-      { id: "member_preset", tools: "none" }
+      { id: "member_preset", tools: "none" },
+      { id: "member_preset.outline", tools: "none" }
     ]
   ]);
 });
