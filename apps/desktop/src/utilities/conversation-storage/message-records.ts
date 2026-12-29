@@ -59,7 +59,8 @@ export class MessageRecords {
     sessionId: string,
     messageId: string,
     position: number,
-    ref: ValueRef
+    ref: ValueRef,
+    mode: "upsert" | "patch" = "upsert"
   ): void {
     const role = this.scalar(ref, ["role"]);
     const status = this.scalar(ref, ["status"]);
@@ -79,6 +80,31 @@ export class MessageRecords {
           reviewing ||= status === "accepting" || discarding;
         }
     }
+    const valueRef = JSON.stringify(ref);
+    const projection = [
+      role,
+      preview,
+      status === "streaming" ? 1 : 0,
+      pending ? 1 : 0,
+      reviewing ? 1 : 0
+    ] as const;
+    if (mode === "patch") {
+      // Omit unchanged indexed columns from SET but keep byte_length for session statistics.
+      const result = this.sql
+        .get(
+          "UPDATE messages SET value_ref = ?, byte_length = ? WHERE scope_key = ? AND session_id = ? AND message_id = ? AND position = ? AND role = ? AND preview = ? AND running = ? AND pending = ? AND reviewing = ?"
+        )
+        .run(
+          valueRef,
+          ref.bytes,
+          key,
+          sessionId,
+          messageId,
+          position,
+          ...projection
+        );
+      if (result.changes) return;
+    }
     this.sql
       .get(
         "INSERT INTO messages(scope_key, session_id, message_id, position, value_ref, byte_length, role, preview, running, pending, reviewing) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(scope_key, session_id, message_id) DO UPDATE SET position = excluded.position, value_ref = excluded.value_ref, byte_length = excluded.byte_length, role = excluded.role, preview = excluded.preview, running = excluded.running, pending = excluded.pending, reviewing = excluded.reviewing"
@@ -88,13 +114,9 @@ export class MessageRecords {
         sessionId,
         messageId,
         position,
-        JSON.stringify(ref),
+        valueRef,
         ref.bytes,
-        role,
-        preview,
-        status === "streaming" ? 1 : 0,
-        pending ? 1 : 0,
-        reviewing ? 1 : 0
+        ...projection
       );
   }
 

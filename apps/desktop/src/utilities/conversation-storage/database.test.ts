@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type {
   ConversationHistoryBatch,
+  ConversationHistoryChange,
   ConversationHistoryJson
 } from "@deepwrite/contracts";
 import { ConversationDatabase } from "./database";
@@ -381,6 +382,59 @@ describe("ConversationDatabase durability and isolation", () => {
       ).toThrow("pending review");
     }
   );
+
+  it("updates streaming content and byte counts without rewriting unchanged message indexes", async () => {
+    const { database } = await open();
+    const messageId = "message-1";
+    // The preview cutoff splits the emoji, so its stored text differs from the JS prefix.
+    const content = "a".repeat(298) + "😀b";
+    const value = { role: "assistant", status: "streaming", content };
+    const initial = batch({
+      operations: [{ type: "putMessage", messageId, position: 0, value }]
+    });
+    let { revision } = database.commit(initial);
+    database.database.exec(`
+      CREATE TEMP TABLE index_writes(preview, running);
+      CREATE TEMP TRIGGER track_index_writes AFTER UPDATE OF position, role, preview, running ON messages
+      BEGIN INSERT INTO index_writes VALUES (NEW.preview, NEW.running); END;
+    `);
+
+    function patch(change: ConversationHistoryChange, expected: typeof value) {
+      const request = batch({
+        batchId: `patch-${revision}`,
+        expectedRevision: revision,
+        sequence: revision + 1,
+        operations: [{ type: "patchMessage", messageId, changes: [change] }]
+      });
+      revision = database.commit(request).revision;
+      expect(full(database, messageId, revision)).toEqual(expected);
+      expect(database.session(request)).toMatchObject({
+        messageCount: 1,
+        byteLength: Buffer.byteLength(JSON.stringify(expected))
+      });
+    }
+
+    patch(
+      { op: "append", path: ["content"], text: "续" },
+      { ...value, content: content + "续" }
+    );
+    patch(
+      { op: "set", path: ["content"], value: "短文" },
+      { ...value, content: "短文" }
+    );
+    patch(
+      { op: "set", path: ["status"], value: "completed" },
+      { ...value, content: "短文", status: "completed" }
+    );
+    expect(
+      database.database
+        .prepare("SELECT * FROM index_writes ORDER BY rowid")
+        .all()
+    ).toEqual([
+      { preview: "短文", running: 1 },
+      { preview: "短文", running: 0 }
+    ]);
+  });
 
   it("applies nested append/set/remove without reading historical detail nodes", async () => {
     const { database } = await open();

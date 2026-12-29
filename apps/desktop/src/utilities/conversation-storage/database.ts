@@ -326,7 +326,14 @@ export class ConversationDatabase extends ConversationQueries {
       let ref = this.records.ref(row);
       for (const change of operation.changes)
         ref = this.nodes.patch(ref, change);
-      this.records.save(key, sessionId, operation.messageId, row.position, ref);
+      this.records.save(
+        key,
+        sessionId,
+        operation.messageId,
+        row.position,
+        ref,
+        "patch"
+      );
     } else if (operation.type === "removeMessages") {
       let removed = false;
       for (const id of operation.messageIds)
