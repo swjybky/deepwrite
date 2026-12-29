@@ -89,7 +89,8 @@ export class MaterialQueryService {
         ? { configuredName }
         : {}),
       hasBody: Boolean(content.trim()),
-      readOnDemand: !candidate.overview && isOnDemandMaterial(content)
+      readOnDemand:
+        !candidate.overview && !candidate.pinned && isOnDemandMaterial(content)
     };
     const key = `${candidate.libraryId}\0${candidate.overview ? "overview" : "entry"}\0${candidate.entryId}`;
     this.metadata.delete(key);

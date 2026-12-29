@@ -1,11 +1,49 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
-import { chmod, unlink } from "node:fs/promises";
+import { chmod, mkdtemp, rm, unlink } from "node:fs/promises";
 import { createServer, type Socket } from "node:net";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { canonicalWritingToolName } from "@deepwrite/contracts";
 import { writeFileAtomic } from "@deepwrite/shared/node";
 import { record } from "./antigravity-permission";
+
+// macOS sockaddr_un.sun_path is 104 bytes including the NUL terminator.
+export const MAX_UNIX_SOCKET_PATH_BYTES = 103;
+
+async function resolveUnixSocketEndpoint(
+  preferredDir: string,
+  id: string
+): Promise<{ endpoint: string; socketDir?: string }> {
+  const preferred = join(preferredDir, `dw-${id}`);
+  if (Buffer.byteLength(preferred, "utf8") <= MAX_UNIX_SOCKET_PATH_BYTES) {
+    return { endpoint: preferred };
+  }
+  const bases = [...new Set([tmpdir(), "/tmp"])];
+  for (const base of bases) {
+    if (
+      Buffer.byteLength(join(base, "dw-000000", "s"), "utf8") >
+      MAX_UNIX_SOCKET_PATH_BYTES
+    )
+      continue;
+    let dir: string | undefined;
+    try {
+      dir = await mkdtemp(join(base, "dw-"));
+      await chmod(dir, 0o700);
+      const endpoint = join(dir, "s");
+      if (Buffer.byteLength(endpoint, "utf8") <= MAX_UNIX_SOCKET_PATH_BYTES) {
+        return { endpoint, socketDir: dir };
+      }
+      await rm(dir, { recursive: true, force: true }).catch(() => undefined);
+    } catch {
+      if (dir)
+        await rm(dir, { recursive: true, force: true }).catch(() => undefined);
+    }
+  }
+  throw new Error(
+    "Unable to allocate a Unix socket path within the 103-byte limit."
+  );
+}
 
 export interface AntigravityMcpTool {
   name: string;
@@ -36,10 +74,16 @@ export async function openAntigravityMcp(options: {
   ): Promise<unknown>;
 }) {
   const id = randomBytes(8).toString("hex");
-  const endpoint =
-    process.platform === "win32"
-      ? `\\\\.\\pipe\\deepwrite-antigravity-${id}`
-      : join(options.tmp, `dw-${id}`);
+  let socketDir: string | undefined;
+  let endpoint: string;
+  if (process.platform === "win32") {
+    endpoint = `\\\\.\\pipe\\deepwrite-antigravity-${id}`;
+  } else {
+    ({ endpoint, socketDir } = await resolveUnixSocketEndpoint(
+      options.tmp,
+      id
+    ));
+  }
   const token = randomBytes(32).toString("hex");
   // The bridge reads the token from outside the mapping, so config files hold no secret.
   const tokenFile = join(options.tmp, `dw-${id}.token`);
@@ -160,6 +204,10 @@ export async function openAntigravityMcp(options: {
     if (process.platform !== "win32")
       await unlink(endpoint).catch(() => undefined);
     await unlink(tokenFile).catch(() => undefined);
+    if (socketDir)
+      await rm(socketDir, { recursive: true, force: true }).catch(
+        () => undefined
+      );
   };
   try {
     await new Promise<void>((resolve, reject) => {

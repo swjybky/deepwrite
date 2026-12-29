@@ -9,6 +9,7 @@ import {
   onBeforeUpdate,
   onMounted,
   onUpdated,
+  reactive,
   ref,
   useSlots,
   watch
@@ -669,50 +670,13 @@ function getEditorSelection(
   };
 }
 
-function getReadAloudSelectedText(): string {
-  const input = editorInput.value;
-  if (input) {
-    const start = input.selectionStart ?? 0;
-    const end = input.selectionEnd ?? 0;
-    if (end > start) return input.value.slice(start, end);
-  }
-  const preview = documentPreview.value;
-  const selection =
-    typeof window.getSelection === "function" ? window.getSelection() : null;
-  if (preview && selection && selection.rangeCount > 0) {
-    const anchor = selection.anchorNode;
-    if (anchor && preview.contains(anchor)) return selection.toString();
-  }
-  return "";
-}
-
-const readAloudHasSelection = ref(false);
-function refreshReadAloudSelection(): void {
-  readAloudHasSelection.value =
-    ttsState.settings.value.readSelectionOnly &&
-    Boolean(getReadAloudSelectedText().trim());
-}
-
-watch(
-  () => ttsState.settings.value.readSelectionOnly,
-  refreshReadAloudSelection
+const readAloud = reactive(
+  useEditorReadAloud({
+    ownerKey: () => `right:${activeScrollMemoryKey.value}`,
+    getText: () => content.value,
+    getEditor: () => editorInput.value ?? documentPreview.value
+  })
 );
-
-const {
-  status: readAloudStatus,
-  segmentIndex: readAloudSegmentIndex,
-  totalSegments: readAloudTotalSegments,
-  speed: readAloudSpeed,
-  audioLevel: readAloudAudioLevel,
-  start: readAloudStart,
-  togglePause: readAloudTogglePause,
-  stop: readAloudStop,
-  cycleSpeed: readAloudCycleSpeed
-} = useEditorReadAloud({
-  ownerKey: () => `right:${activeScrollMemoryKey.value}`,
-  getText: () => content.value,
-  getSelectedText: getReadAloudSelectedText
-});
 
 function notifyHistoryChanged(): void {
   historyVersion.value += 1;
@@ -961,16 +925,12 @@ watch(
 onMounted(() => {
   void restoreDocumentScroll();
   void ttsState.ensureLoaded();
-  if (typeof document.addEventListener === "function")
-    document.addEventListener("selectionchange", refreshReadAloudSelection);
 });
 
 onBeforeUnmount(() => {
   editorComposition.reset();
   rememberCurrentDocumentScroll();
   documentScrollbar.dispose();
-  if (typeof document.removeEventListener === "function")
-    document.removeEventListener("selectionchange", refreshReadAloudSelection);
 });
 </script>
 
@@ -1152,16 +1112,18 @@ onBeforeUnmount(() => {
           </EditorTextTools>
           <EditorReadAloudButton
             v-if="showReadAloudTool"
-            :state="readAloudStatus"
-            :segment-index="readAloudSegmentIndex"
-            :total-segments="readAloudTotalSegments"
-            :speed="readAloudSpeed"
-            :audio-level="readAloudAudioLevel"
-            :has-selection="readAloudHasSelection"
-            @start="readAloudStart"
-            @toggle-pause="readAloudTogglePause"
-            @stop="readAloudStop"
-            @cycle-speed="readAloudCycleSpeed"
+            :state="readAloud.status"
+            :segment-index="readAloud.segmentIndex"
+            :total-segments="readAloud.totalSegments"
+            :speed="readAloud.speed"
+            :audio-level="readAloud.audioLevel"
+            :has-selection="readAloud.hasSelection"
+            :follow-paused="readAloud.followPaused"
+            @resume-following="readAloud.resumeFollowing"
+            @start="readAloud.start"
+            @toggle-pause="readAloud.togglePause"
+            @stop="readAloud.stop"
+            @cycle-speed="readAloud.cycleSpeed"
           />
           <PreviewOutlinePopover
             v-if="showOutlineTool"
@@ -1268,6 +1230,7 @@ onBeforeUnmount(() => {
         v-if="viewMode === 'edit'"
         :content="content"
         :matches="searchMatches"
+        :reading-range="readAloud.paragraph"
         :active-index="currentMatchIndex"
         :visible="findPanelOpen"
       >
@@ -1287,7 +1250,6 @@ onBeforeUnmount(() => {
           @dragover="imageInsertion.handleTransfer"
           @drop="imageInsertion.handleTransfer"
           @contextmenu="handleEditorContextMenu"
-          @select="refreshReadAloudSelection"
           @scroll="handleDocumentScroll"
         />
       </EditorSearchHighlight>

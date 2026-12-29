@@ -377,7 +377,7 @@ export const OfficialAgentMappingBundleSchema = z.object({
   workId: AntigravityMappedWorkInputSchema.shape.workId,
   treeHash: OfficialAgentSha256Schema,
   sources: z.array(OfficialAgentMappingSourceSchema).max(5000),
-  subagents: z.array(AntigravityMappedSubagentSchema).max(200).optional()
+  subagents: z.array(AntigravityMappedSubagentSchema).max(5000).optional()
 });
 export type OfficialAgentMappingBundle = z.infer<
   typeof OfficialAgentMappingBundleSchema
@@ -404,7 +404,7 @@ export const OfficialAgentRuntimeSchema =
     queueTimeoutSeconds: z.number().int().positive().optional(),
     treeHash: OfficialAgentSha256Schema,
     sources: z.array(OfficialAgentMappingSourceSchema).max(5000),
-    subagents: z.array(AntigravityMappedSubagentSchema).max(200).optional()
+    subagents: z.array(AntigravityMappedSubagentSchema).max(5000).optional()
   });
 
 export const OfficialAgentSyncWorkResultSchema = z.object({

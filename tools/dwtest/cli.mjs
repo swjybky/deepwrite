@@ -21,11 +21,12 @@ env restart                    stop 后 start
 env seed                       重新准备配置（实例需已停止）
 env reset [--all]              清空作品和数据，保留配置；--all 连配置一起删
 
-ui click|hover|drag|fill|wait|text|snapshot|screenshot|press|resize|reload|backup-paths|share-paths|export-paths|native-window|power-event
+ui click|hover|wheel|drag|fill|wait|text|snapshot|screenshot|press|resize|reload|backup-paths|share-paths|export-paths|native-window|power-event
   --window <main|agent-teams|more-feature:功能ID>  选择操作的窗口，默认为 main
   定位：--role <角色> --name <可访问名> | --label | --text | --placeholder
         --dialog 只在最上层弹窗里找；--exact 精确匹配；--nth <序号>
   drag --to-role <目标角色> --to-name <目标可访问名> [--edge top|bottom]
+  wheel --y=600            在目标上滚动鼠标滚轮，负数向上
   fill --value <文本>     wait [--gone]     press <按键，如 Meta+n>
   text [--max 4000]       snapshot [--out <路径>]     screenshot --out <路径>.png
   resize --width <像素> --height <像素>   调整窗口内容区尺寸（验证多宽度布局）

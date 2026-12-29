@@ -207,6 +207,11 @@
   white-space: nowrap;
   cursor: inherit;
 }
+.book-bindings-item-sub {
+  margin-inline-start: 4px;
+  color: var(--text-tertiary);
+  font-size: 0.785714rem;
+}
 .book-bindings-item-tooltip {
   position: fixed;
   z-index: 1600;

@@ -95,5 +95,25 @@ export function useManualRevisionExperience(options: {
     return added;
   }
 
-  return { draft, dirty, busy, save, leave, append, reset };
+  /** Replaces the draft with loaded experience(s) for review before saving. */
+  function replace(
+    sources: readonly ManualRevisionExperienceSource[]
+  ): boolean {
+    const pieces = sources
+      .map(({ content }) => content.replaceAll("\r\n", "\n").trim())
+      .filter(Boolean);
+    if (!pieces.length) return false;
+    const next = pieces.join("\n\n") + "\n";
+    if (next === draft.value) return false;
+    draft.value = next;
+    if (draft.value.length > AGENT_READ_LIMIT)
+      uiMessage.warning(
+        t("experienceTooLong", {
+          limit: AGENT_READ_LIMIT.toLocaleString()
+        })
+      );
+    return true;
+  }
+
+  return { draft, dirty, busy, save, leave, append, replace, reset };
 }

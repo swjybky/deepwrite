@@ -31,6 +31,17 @@ export interface ManualRevisionShareContent {
   recordIds: readonly string[] | null;
 }
 
+/** Parses UTF-8 share text; returns null when empty or invalid. */
+export function parseManualRevisionShareText(
+  name: string,
+  text: string
+): ManualRevisionShareFile | null {
+  if (!text || text.includes("\0")) return null;
+  const content = splitManualRevisionShareFile(text);
+  if (!content.experience.trim() && !content.records.length) return null;
+  return { title: manualRevisionShareFileTitle(name), ...content };
+}
+
 /** Returns null for files that are empty, too large or not UTF-8 text. */
 export async function readManualRevisionShareFile(
   file: File
@@ -44,13 +55,7 @@ export async function readManualRevisionShareFile(
   } catch {
     return null;
   }
-  const content = splitManualRevisionShareFile(text);
-  if (
-    text.includes("\0") ||
-    (!content.experience.trim() && !content.records.length)
-  )
-    return null;
-  return { title: manualRevisionShareFileTitle(file.name), ...content };
+  return parseManualRevisionShareText(file.name, text);
 }
 
 /**

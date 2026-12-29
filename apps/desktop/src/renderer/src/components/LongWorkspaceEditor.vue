@@ -6,6 +6,7 @@ import {
   nextTick,
   onBeforeUnmount,
   onMounted,
+  reactive,
   ref,
   watch
 } from "vue";
@@ -866,35 +867,6 @@ const currentVisibleContent = computed(() => {
   return currentState.value?.content ?? "";
 });
 
-function getReadAloudSelectedText(): string {
-  const input = editorInput.value;
-  if (input) {
-    const start = input.selectionStart ?? 0;
-    const end = input.selectionEnd ?? 0;
-    if (end > start) return input.value.slice(start, end);
-  }
-  const preview = documentPreview.value;
-  const selection =
-    typeof window.getSelection === "function" ? window.getSelection() : null;
-  if (preview && selection && selection.rangeCount > 0) {
-    const anchor = selection.anchorNode;
-    if (anchor && preview.contains(anchor)) return selection.toString();
-  }
-  return "";
-}
-
-const readAloudHasSelection = ref(false);
-function refreshReadAloudSelection(): void {
-  readAloudHasSelection.value =
-    ttsState.settings.value.readSelectionOnly &&
-    Boolean(getReadAloudSelectedText().trim());
-}
-
-watch(
-  () => ttsState.settings.value.readSelectionOnly,
-  refreshReadAloudSelection
-);
-
 const currentDocumentTitle = computed(
   () =>
     (currentIsWorldbuildingList.value &&
@@ -1349,38 +1321,13 @@ const currentReferenceDocumentId = computed(
   () => currentSelectionFile.value?.file.id ?? activeEditorScrollMemoryKey.value
 );
 
-const {
-  status: mainReadAloudStatus,
-  segmentIndex: mainReadAloudSegmentIndex,
-  totalSegments: mainReadAloudTotalSegments,
-  speed: mainReadAloudSpeed,
-  audioLevel: mainReadAloudAudioLevel,
-  start: mainReadAloudStart,
-  togglePause: mainReadAloudTogglePause,
-  stop: mainReadAloudStop,
-  cycleSpeed: mainReadAloudCycleSpeed
-} = useEditorReadAloud({
-  ownerKey: () => `long-main:${activeEditorScrollMemoryKey.value}`,
-  getText: () => currentVisibleContent.value,
-  getSelectedText: getReadAloudSelectedText
-});
-
-const {
-  status: storyPlotReadAloudStatus,
-  segmentIndex: storyPlotReadAloudSegmentIndex,
-  totalSegments: storyPlotReadAloudTotalSegments,
-  speed: storyPlotReadAloudSpeed,
-  audioLevel: storyPlotReadAloudAudioLevel,
-  start: storyPlotReadAloudStart,
-  togglePause: storyPlotReadAloudTogglePause,
-  stop: storyPlotReadAloudStop,
-  cycleSpeed: storyPlotReadAloudCycleSpeed
-} = useEditorReadAloud({
-  ownerKey: () =>
-    `long-story:${currentStoryPlot.value?.id ?? activeEditorScrollMemoryKey.value}`,
-  getText: () => currentVisibleContent.value,
-  getSelectedText: getReadAloudSelectedText
-});
+const readAloud = reactive(
+  useEditorReadAloud({
+    ownerKey: () => `long-main:${activeEditorScrollMemoryKey.value}`,
+    getText: () => currentVisibleContent.value,
+    getEditor: () => editorInput.value ?? documentPreview.value
+  })
+);
 const {
   closeSelectionAction,
   handleEditorContextMenu: handleSelectionEditorContextMenu,
@@ -1839,8 +1786,6 @@ onMounted(() => {
     closeStoryPlotActionMenuOnOutsidePointer,
     true
   );
-  if (typeof document.addEventListener === "function")
-    document.addEventListener("selectionchange", refreshReadAloudSelection);
   void ttsState.ensureLoaded();
   void restoreCurrentEditorScroll();
 });
@@ -1852,8 +1797,6 @@ onBeforeUnmount(() => {
     closeStoryPlotActionMenuOnOutsidePointer,
     true
   );
-  if (typeof document.removeEventListener === "function")
-    document.removeEventListener("selectionchange", refreshReadAloudSelection);
 });
 </script>
 
@@ -2235,16 +2178,18 @@ onBeforeUnmount(() => {
               </EditorTextTools>
               <EditorReadAloudButton
                 v-if="showMainReadAloudTool"
-                :state="mainReadAloudStatus"
-                :segment-index="mainReadAloudSegmentIndex"
-                :total-segments="mainReadAloudTotalSegments"
-                :speed="mainReadAloudSpeed"
-                :audio-level="mainReadAloudAudioLevel"
-                :has-selection="readAloudHasSelection"
-                @start="mainReadAloudStart"
-                @toggle-pause="mainReadAloudTogglePause"
-                @stop="mainReadAloudStop"
-                @cycle-speed="mainReadAloudCycleSpeed"
+                :state="readAloud.status"
+                :segment-index="readAloud.segmentIndex"
+                :total-segments="readAloud.totalSegments"
+                :speed="readAloud.speed"
+                :audio-level="readAloud.audioLevel"
+                :has-selection="readAloud.hasSelection"
+                :follow-paused="readAloud.followPaused"
+                @resume-following="readAloud.resumeFollowing"
+                @start="readAloud.start"
+                @toggle-pause="readAloud.togglePause"
+                @stop="readAloud.stop"
+                @cycle-speed="readAloud.cycleSpeed"
               />
               <PreviewOutlinePopover
                 v-if="showMainOutlineTool"
@@ -2517,16 +2462,18 @@ onBeforeUnmount(() => {
                     </EditorTextTools>
                     <EditorReadAloudButton
                       v-if="showStoryPlotReadAloudTool"
-                      :state="storyPlotReadAloudStatus"
-                      :segment-index="storyPlotReadAloudSegmentIndex"
-                      :total-segments="storyPlotReadAloudTotalSegments"
-                      :speed="storyPlotReadAloudSpeed"
-                      :audio-level="storyPlotReadAloudAudioLevel"
-                      :has-selection="readAloudHasSelection"
-                      @start="storyPlotReadAloudStart"
-                      @toggle-pause="storyPlotReadAloudTogglePause"
-                      @stop="storyPlotReadAloudStop"
-                      @cycle-speed="storyPlotReadAloudCycleSpeed"
+                      :state="readAloud.status"
+                      :segment-index="readAloud.segmentIndex"
+                      :total-segments="readAloud.totalSegments"
+                      :speed="readAloud.speed"
+                      :audio-level="readAloud.audioLevel"
+                      :has-selection="readAloud.hasSelection"
+                      :follow-paused="readAloud.followPaused"
+                      @resume-following="readAloud.resumeFollowing"
+                      @start="readAloud.start"
+                      @toggle-pause="readAloud.togglePause"
+                      @stop="readAloud.stop"
+                      @cycle-speed="readAloud.cycleSpeed"
                     />
                     <PreviewOutlinePopover
                       v-if="showStoryPlotOutlineTool"
@@ -2578,6 +2525,7 @@ onBeforeUnmount(() => {
                   v-if="viewMode === 'edit'"
                   :content="currentVisibleContent"
                   :matches="searchMatches"
+                  :reading-range="readAloud.paragraph"
                   :active-index="currentMatchIndex"
                   :visible="findPanelOpen"
                 >
@@ -2606,7 +2554,6 @@ onBeforeUnmount(() => {
                     @dragover="imageInsertion.handleTransfer"
                     @drop="imageInsertion.handleTransfer"
                     @contextmenu="handleEditorContextMenu"
-                    @select="refreshReadAloudSelection"
                     @scroll="handleEditorScroll"
                   />
                 </EditorSearchHighlight>
@@ -2696,6 +2643,7 @@ onBeforeUnmount(() => {
           :search-matches="searchMatches"
           :active-search-index="currentMatchIndex"
           :search-highlight-visible="findPanelOpen"
+          :reading-range="readAloud.paragraph"
           @title-change="saveStructureTitle"
           @title-keydown="handleStructureTitleKeydown"
           @beforeinput="handleEditorBeforeInput"
@@ -2841,6 +2789,7 @@ onBeforeUnmount(() => {
               v-if="viewMode === 'edit'"
               :content="currentVisibleContent"
               :matches="searchMatches"
+              :reading-range="readAloud.paragraph"
               :active-index="currentMatchIndex"
               :visible="findPanelOpen"
             >
@@ -2878,7 +2827,6 @@ onBeforeUnmount(() => {
                 @dragover="imageInsertion.handleTransfer"
                 @drop="imageInsertion.handleTransfer"
                 @contextmenu="handleEditorContextMenu"
-                @select="refreshReadAloudSelection"
                 @scroll="handleEditorScroll"
               />
             </EditorSearchHighlight>

@@ -1,10 +1,10 @@
 import { expect, it, vi } from "vitest";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdtemp, rm, stat } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, stat } from "node:fs/promises";
 import { createConnection } from "node:net";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { mcpText, openAntigravityMcp } from "./antigravity-mcp";
@@ -149,3 +149,95 @@ it("keeps the second bridge usable when the first run is cancelled in the same d
     await rm(tmp, { recursive: true, force: true });
   }
 });
+
+it.skipIf(process.platform === "win32")(
+  "falls back to a private short socket directory when a Chinese runtime path exceeds the 103-byte Unix socket limit and cleans it up on close",
+  async () => {
+    const base = await mkdtemp(join(tmpdir(), "dw-mcp-cn-"));
+    const longTmp = join(
+      base,
+      "用户写作目录_中文长路径测试环境",
+      "深写应用数据目录",
+      "antigravity",
+      "tmp"
+    );
+    await mkdir(longTmp, { recursive: true });
+    expect(
+      Buffer.byteLength(join(longTmp, `dw-${"0".repeat(16)}`), "utf8")
+    ).toBeGreaterThan(103);
+
+    const controller = new AbortController();
+    const service = await openAntigravityMcp({
+      tmp: longTmp,
+      tools,
+      signal: controller.signal,
+      call: async () => mcpText("cn-ok")
+    });
+    const fallbackDir = dirname(service.endpoint);
+    const bridge = connectBridge(service);
+    try {
+      expect(Buffer.byteLength(service.endpoint, "utf8")).toBeLessThanOrEqual(
+        103
+      );
+      expect(fallbackDir).not.toBe(longTmp);
+      expect((await stat(fallbackDir)).mode & 0o777).toBe(0o700);
+      expect((await stat(service.endpoint)).mode & 0o777).toBe(0o600);
+      await bridge.rpc(1, "initialize", {});
+      expect(await bridge.rpc(2, "tools/call", { name: "read" })).toMatchObject(
+        { result: mcpText("cn-ok") }
+      );
+    } finally {
+      bridge.worker.kill();
+      await service.close();
+    }
+
+    await expect(stat(service.endpoint)).rejects.toMatchObject({
+      code: "ENOENT"
+    });
+    await expect(stat(fallbackDir)).rejects.toMatchObject({
+      code: "ENOENT"
+    });
+    await expect(stat(service.tokenFile)).rejects.toMatchObject({
+      code: "ENOENT"
+    });
+    await rm(base, { recursive: true, force: true });
+  }
+);
+
+it.skipIf(process.platform === "win32")(
+  "still allocates a <=103-byte private socket directory when TMPDIR itself is a long Chinese path",
+  async () => {
+    const base = await mkdtemp(join(tmpdir(), "dw-mcp-tmpdir-"));
+    const longTmp = join(
+      base,
+      "超长中文临时目录路径_模拟环境变量覆盖",
+      "深写应用临时目录",
+      "tmp"
+    );
+    await mkdir(longTmp, { recursive: true });
+    vi.stubEnv("TMPDIR", longTmp);
+    let fallbackDir: string | undefined;
+    try {
+      const service = await openAntigravityMcp({
+        tmp: longTmp,
+        tools,
+        signal: new AbortController().signal,
+        call: async () => mcpText("ok")
+      });
+      fallbackDir = dirname(service.endpoint);
+      try {
+        expect(Buffer.byteLength(service.endpoint, "utf8")).toBeLessThanOrEqual(
+          103
+        );
+        expect(fallbackDir).not.toBe(longTmp);
+        expect((await stat(fallbackDir)).mode & 0o777).toBe(0o700);
+      } finally {
+        await service.close();
+      }
+      await expect(stat(fallbackDir)).rejects.toMatchObject({ code: "ENOENT" });
+    } finally {
+      vi.unstubAllEnvs();
+      await rm(base, { recursive: true, force: true });
+    }
+  }
+);

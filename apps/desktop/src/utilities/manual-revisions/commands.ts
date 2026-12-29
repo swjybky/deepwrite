@@ -44,6 +44,9 @@ export function withManualRevisionCommands(
         case "manualRevisions.delete":
           payload = await store.delete(command.payload);
           break;
+        case "manualRevisions.clear":
+          payload = await store.clear(command.payload);
+          break;
         case "manualRevisions.readExperience":
           payload = await store.readExperience(command.payload);
           break;

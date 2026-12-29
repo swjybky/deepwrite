@@ -236,6 +236,8 @@ interface DwPresetMessage {
 interface DwPresetCompileOptions {
   locale?: DwPresetLocale;
   dialogueMode?: "messages" | "system";
+  /** Claude refuses requests to write out reasoning, so it only gets <交付>. */
+  deliveryOnly?: boolean;
 }
 
 export interface CompiledDwPresetFixed {
@@ -273,9 +275,15 @@ const TEXT = {
     },
     boundary: [
       "调用你的是共创者的代理，不是读者；你只能看到它交给你的世界包。",
-      "世界包里已经写明的事实不得改写，只能在此基础上推进。",
+      "世界包里已经写明的事实不得改写，只能在此基础上推进。"
+    ],
+    output: [
       "必须且只能按下面两段格式输出，不要输出其他内容：",
       "<推演>用你自己的口吻写：判断世界下一步怎么走，为什么，取舍与顾虑。</推演>",
+      "<交付>本次要求的成品。</交付>"
+    ],
+    deliveryOnly: [
+      "必须且只能按下面的格式输出，前面提到的其他段落都不用写：",
       "<交付>本次要求的成品。</交付>"
     ]
   },
@@ -301,9 +309,15 @@ const TEXT = {
     },
     boundary: [
       "Your caller is the co-creator's agent, not a reader; you only see the world pack it hands you.",
-      "Facts already stated in the world pack must not be rewritten; you may only move them forward.",
+      "Facts already stated in the world pack must not be rewritten; you may only move them forward."
+    ],
+    output: [
       "You must output exactly the two segments below, and nothing else. Keep the Chinese tags as written:",
       "<推演>In your own voice: your judgment of where the world goes next, why, the trade-offs and concerns.</推演>",
+      "<交付>The finished piece this task asks for.</交付>"
+    ],
+    deliveryOnly: [
+      "Output only the segment below and leave out any other segment mentioned earlier. Keep the Chinese tags as written:",
       "<交付>The finished piece this task asks for.</交付>"
     ]
   }
@@ -407,7 +421,7 @@ export function compileDwPresetFixed(
   add(
     "boundary",
     DW_PRESET_BOUNDARY_TITLE,
-    `${options.locale === "en-US" ? "[DW Preset Runtime Boundary]" : DW_PRESET_BOUNDARY_TITLE}\n${text.boundary.join("\n")}`
+    `${options.locale === "en-US" ? "[DW Preset Runtime Boundary]" : DW_PRESET_BOUNDARY_TITLE}\n${[...text.boundary, ...(options.deliveryOnly ? text.deliveryOnly : text.output)].join("\n")}`
   );
 
   const system = sections.join("\n\n");

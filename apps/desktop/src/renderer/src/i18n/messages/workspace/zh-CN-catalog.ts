@@ -129,7 +129,11 @@ export default {
   },
   candidates: {
     linkedMaterialLibraryDoesNotExist: "绑定的素材库“{libraryId}”不存在。",
-    linkedSkillLibraryDoesNotExist: "绑定的技能库“{libraryId}”不存在。"
+    linkedSkillLibraryDoesNotExist: "绑定的技能库“{libraryId}”不存在。",
+    linkedMaterialEntryDoesNotExist:
+      "绑定的素材条目“{libraryTitle} / {entryId}”不存在。",
+    linkedSkillEntryDoesNotExist:
+      "绑定的技能条目“{libraryTitle} / {entryId}”不存在。"
   },
   creativeBookCreation: {
     theBrowserPreviewCannotSaveProjectsCreateProjectsIn:

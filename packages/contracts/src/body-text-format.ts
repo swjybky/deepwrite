@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-const BodyTextFormatSchema = z.enum([
+export const BodyTextFormatSchema = z.enum([
   "flush-compact",
   "flush-spaced",
   "indent-compact",

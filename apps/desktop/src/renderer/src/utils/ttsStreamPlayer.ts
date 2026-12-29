@@ -1,13 +1,23 @@
+import { stretchSpeech } from "./ttsTempo";
+
 export interface TtsStreamPlayerOptions {
   onLevel?: (level: number) => void;
-  onSegment?: (segmentIndex: number) => void;
+  onSegment?: (segmentIndex: number, paragraphStart: number) => void;
   onEnded?: () => void;
+  /** Called whenever upstream synthesis should pause (true) or resume (false). */
+  onBackpressureChange?: (paused: boolean) => void;
+  /** Buffered playback duration threshold (seconds) above which upstream pauses. */
+  highWaterSeconds?: number;
+  /** Buffered playback duration threshold (seconds) at or below which upstream resumes. */
+  lowWaterSeconds?: number;
   /** Test hook: supply a lightweight AudioContext implementation. */
   createContext?: () => AudioContext;
 }
 
 interface PlaybackChunk {
-  buffer: AudioBuffer;
+  samples: Float32Array;
+  sampleRate: number;
+  paragraphStart: number;
   offset: number;
   segmentIndex: number;
 }
@@ -26,9 +36,12 @@ export interface TtsStreamPlayer {
   enqueuePcm16Base64(
     base64: string,
     sampleRate: number,
-    segmentIndex?: number
+    segmentIndex?: number,
+    paragraphStart?: number
   ): void;
+  markSegmentComplete(): void;
   getPosition(firstIncompleteSegment: number): TtsPlaybackPosition;
+  getBufferedSeconds(): number;
   markStreamComplete(): void;
   pause(): void;
   resume(): void;
@@ -41,6 +54,8 @@ const MIN_RATE = 0.5;
 const MAX_RATE = 2;
 const DEFAULT_RATE = 1;
 const SCHEDULE_AHEAD_SECONDS = 0.02;
+const DEFAULT_HIGH_WATER_SECONDS = 30;
+const DEFAULT_LOW_WATER_SECONDS = 12;
 // RMS rarely approaches 1 for speech. A modest visual boost keeps the
 // equalizer bars lively without ever exceeding the documented 0..1 range.
 const LEVEL_VISUAL_GAIN = 3.2;
@@ -87,9 +102,26 @@ export function createTtsStreamPlayer(
   let nextStartTime = 0;
   let streamFinished = false;
   let paused = false;
+  let highWaterReached = false;
+  let upstreamPaused = false;
   let endedNotified = false;
   let disposed = false;
   let lastLevel = 0;
+  const highWaterSeconds =
+    options.highWaterSeconds &&
+    Number.isFinite(options.highWaterSeconds) &&
+    options.highWaterSeconds > 0
+      ? options.highWaterSeconds
+      : DEFAULT_HIGH_WATER_SECONDS;
+  const rawLowWater =
+    options.lowWaterSeconds !== undefined &&
+    Number.isFinite(options.lowWaterSeconds) &&
+    options.lowWaterSeconds >= 0
+      ? options.lowWaterSeconds
+      : DEFAULT_LOW_WATER_SECONDS;
+  const lowWaterSeconds = Math.min(rawLowWater, highWaterSeconds * 0.8);
+  const queue: PlaybackChunk[] = [];
+  let pending: PlaybackChunk | undefined;
   const activeSources = new Map<AudioBufferSourceNode, ScheduledChunk>();
 
   function getContext(): AudioContext {
@@ -131,12 +163,40 @@ export function createTtsStreamPlayer(
   function clearSources(): void {
     for (const source of activeSources.keys()) detachSource(source);
     activeSources.clear();
+    queue.length = 0;
+    pending = undefined;
+  }
+
+  function getBufferedSeconds(): number {
+    let total = 0;
+    for (const chunk of remainingChunks()) {
+      const remaining = chunk.samples.length / chunk.sampleRate - chunk.offset;
+      if (remaining > 0) total += remaining / currentRate;
+    }
+    return total;
+  }
+
+  function syncBackpressure(): void {
+    if (disposed || streamFinished) return;
+    const buffered = getBufferedSeconds();
+    if (!highWaterReached && buffered >= highWaterSeconds) {
+      highWaterReached = true;
+    } else if (highWaterReached && buffered <= lowWaterSeconds) {
+      highWaterReached = false;
+    }
+    const nextUpstreamPaused = paused || highWaterReached;
+    if (nextUpstreamPaused !== upstreamPaused) {
+      upstreamPaused = nextUpstreamPaused;
+      options.onBackpressureChange?.(upstreamPaused);
+    }
   }
 
   function finishSource(source: AudioBufferSourceNode): void {
     if (!activeSources.delete(source)) return;
     const next = activeSources.values().next().value;
-    if (next) options.onSegment?.(next.segmentIndex);
+    if (next) options.onSegment?.(next.segmentIndex, next.paragraphStart);
+    scheduleQueued();
+    syncBackpressure();
     if (streamFinished && activeSources.size === 0) notifyEnded();
   }
 
@@ -147,6 +207,8 @@ export function createTtsStreamPlayer(
     nextStartTime = 0;
     streamFinished = false;
     paused = false;
+    highWaterReached = false;
+    upstreamPaused = false;
     endedNotified = false;
     lastLevel = 0;
     options.onLevel?.(0);
@@ -154,54 +216,97 @@ export function createTtsStreamPlayer(
     if (audioContext.state === "suspended") {
       void audioContext.resume().catch(() => undefined);
     }
-    for (const chunk of position?.remainder ?? []) schedule(chunk);
+    if (position) queue.push(...position.remainder);
+    scheduleQueued();
+    syncBackpressure();
   }
 
   function enqueuePcm16Base64(
     base64: string,
     sampleRate: number,
-    segmentIndex = 0
+    segmentIndex = 0,
+    paragraphStart = 0
   ): void {
     if (disposed || !Number.isFinite(sampleRate) || sampleRate <= 0) return;
     const samples = decodePcm16Base64(base64);
     if (samples.length === 0) return;
-    emitLevel(computeRmsLevel(samples));
-    const audioContext = getContext();
-    const buffer = audioContext.createBuffer(1, samples.length, sampleRate);
-    buffer.getChannelData(0).set(samples);
-    schedule({ buffer, offset: 0, segmentIndex });
+    if (!paused) emitLevel(computeRmsLevel(samples));
+    if (
+      pending &&
+      (pending.segmentIndex !== segmentIndex ||
+        pending.sampleRate !== sampleRate)
+    )
+      flushPending();
+    // Network packets can be shorter than one analysis window.
+    if (pending) {
+      const joined = new Float32Array(pending.samples.length + samples.length);
+      joined.set(pending.samples);
+      joined.set(samples, pending.samples.length);
+      pending.samples = joined;
+    } else {
+      pending = {
+        samples,
+        sampleRate,
+        segmentIndex,
+        paragraphStart,
+        offset: 0
+      };
+    }
+    if (currentRate === 1 || pending.samples.length >= 0.12 * sampleRate)
+      flushPending();
+    syncBackpressure();
+  }
+
+  function flushPending(): void {
+    if (!pending) return;
+    queue.push(pending);
+    pending = undefined;
+    scheduleQueued();
+  }
+
+  function scheduleQueued(): void {
+    // Bound DSP work when a whole chapter arrives before playback or the
+    // user changes speed. Always keep the following source ready to play.
+    while (
+      queue.length &&
+      (activeSources.size < 2 ||
+        nextStartTime < getContext().currentTime + 0.25)
+    ) {
+      schedule(queue.shift()!);
+    }
   }
 
   function schedule(chunk: PlaybackChunk): void {
-    const { buffer, offset, segmentIndex } = chunk;
+    const { samples, sampleRate, offset, segmentIndex, paragraphStart } = chunk;
     const audioContext = getContext();
+    const rendered = stretchSpeech(samples, sampleRate, currentRate);
+    const buffer = audioContext.createBuffer(1, rendered.length, sampleRate);
+    buffer.getChannelData(0).set(rendered);
     const source = audioContext.createBufferSource();
     source.buffer = buffer;
-    source.playbackRate.value = currentRate;
     source.connect(audioContext.destination);
     const startAt = Math.max(
       audioContext.currentTime + SCHEDULE_AHEAD_SECONDS,
       nextStartTime
     );
     source.onended = () => finishSource(source);
-    if (activeSources.size === 0) options.onSegment?.(segmentIndex);
-    activeSources.set(source, { buffer, offset, segmentIndex, startAt });
-    source.start(startAt, offset);
-    nextStartTime = startAt + (buffer.duration - offset) / currentRate;
+    if (activeSources.size === 0)
+      options.onSegment?.(segmentIndex, paragraphStart);
+    activeSources.set(source, { ...chunk, startAt });
+    const playbackOffset = offset / currentRate;
+    source.start(startAt, playbackOffset);
+    nextStartTime = startAt + buffer.duration - playbackOffset;
   }
 
   function* remainingChunks(): Generator<PlaybackChunk> {
     const now = context?.currentTime ?? 0;
-    for (const chunk of activeSources.values()) {
-      const offset =
-        chunk.offset + Math.max(0, now - chunk.startAt) * currentRate;
-      if (offset < chunk.buffer.duration)
-        yield {
-          buffer: chunk.buffer,
-          offset,
-          segmentIndex: chunk.segmentIndex
-        };
+    for (const { startAt, ...chunk } of activeSources.values()) {
+      const offset = chunk.offset + Math.max(0, now - startAt) * currentRate;
+      if (offset < chunk.samples.length / chunk.sampleRate)
+        yield { ...chunk, offset };
     }
+    yield* queue;
+    if (pending) yield pending;
   }
 
   function getPosition(firstIncompleteSegment: number): TtsPlaybackPosition {
@@ -222,6 +327,7 @@ export function createTtsStreamPlayer(
 
   function markStreamComplete(): void {
     if (disposed) return;
+    flushPending();
     streamFinished = true;
     if (activeSources.size === 0) notifyEnded();
   }
@@ -232,12 +338,14 @@ export function createTtsStreamPlayer(
     options.onLevel?.(0);
     lastLevel = 0;
     if (context) void context.suspend().catch(() => undefined);
+    syncBackpressure();
   }
 
   function resume(): void {
     if (disposed) return;
     paused = false;
     if (context) void context.resume().catch(() => undefined);
+    syncBackpressure();
     if (streamFinished && activeSources.size === 0) notifyEnded();
   }
 
@@ -251,7 +359,9 @@ export function createTtsStreamPlayer(
     clearSources();
     nextStartTime = 0;
     currentRate = nextRate;
-    for (const chunk of remaining) schedule(chunk);
+    for (const chunk of remaining) queue.push(chunk);
+    scheduleQueued();
+    syncBackpressure();
     if (streamFinished && activeSources.size === 0) notifyEnded();
   }
 
@@ -260,6 +370,8 @@ export function createTtsStreamPlayer(
     nextStartTime = 0;
     streamFinished = false;
     paused = false;
+    highWaterReached = false;
+    upstreamPaused = false;
     endedNotified = false;
     lastLevel = 0;
     options.onLevel?.(0);
@@ -272,6 +384,8 @@ export function createTtsStreamPlayer(
     nextStartTime = 0;
     streamFinished = false;
     paused = false;
+    highWaterReached = false;
+    upstreamPaused = false;
     options.onLevel?.(0);
     const audioContext = context;
     context = undefined;
@@ -282,6 +396,8 @@ export function createTtsStreamPlayer(
     start,
     enqueuePcm16Base64,
     getPosition,
+    getBufferedSeconds,
+    markSegmentComplete: flushPending,
     markStreamComplete,
     pause,
     resume,

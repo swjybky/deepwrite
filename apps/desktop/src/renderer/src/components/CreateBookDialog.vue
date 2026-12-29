@@ -31,6 +31,7 @@ import {
 import type {
   CreativePlotStage,
   LinkedMaterialIdsByKind,
+  LinkedResourceEntriesByLibrary,
   LinkedSkillIdsByKind,
   MaterialLibrary,
   MaterialLibraryGroup,
@@ -190,6 +191,8 @@ const bindings = ref<{
   linkedSkillIdsByKind: LinkedSkillIdsByKind;
   linkedMaterialIds: string[];
   linkedSkillIds: string[];
+  linkedMaterialEntries?: LinkedResourceEntriesByLibrary | undefined;
+  linkedSkillEntries?: LinkedResourceEntriesByLibrary | undefined;
 }>();
 const agentTeamIds = ref<string[]>([]);
 function workspaceTypeLabel(): string {
@@ -259,6 +262,14 @@ function submit(): void {
   }
   const linkedMaterialIdsByKind = bindings.value?.linkedMaterialIdsByKind;
   const linkedSkillIdsByKind = bindings.value?.linkedSkillIdsByKind;
+  const entryBindings = {
+    ...(bindings.value?.linkedMaterialEntries
+      ? { linkedMaterialEntries: bindings.value.linkedMaterialEntries }
+      : {}),
+    ...(bindings.value?.linkedSkillEntries
+      ? { linkedSkillEntries: bindings.value.linkedSkillEntries }
+      : {})
+  };
   const teamChoice = agentTeamIds.value.length
     ? { linkedAgentTeamIds: agentTeamIds.value }
     : {};
@@ -269,6 +280,7 @@ function submit(): void {
       genre: WeMediaBookGenreSchema.parse(genre.value),
       linkedMaterialIdsByKind,
       linkedSkillIdsByKind,
+      ...entryBindings,
       ...teamChoice
     });
     return;
@@ -286,6 +298,7 @@ function submit(): void {
       defaultFrameworkStageIds: [...academicStageIds.value],
       linkedMaterialIds: bindings.value?.linkedMaterialIds ?? [],
       linkedSkillIds: bindings.value?.linkedSkillIds ?? [],
+      ...entryBindings,
       ...teamChoice
     });
     return;
@@ -302,6 +315,7 @@ function submit(): void {
       genre: LongBookGenreSchema.parse(genre.value),
       linkedMaterialIdsByKind,
       linkedSkillIdsByKind,
+      ...entryBindings,
       ...teamChoice
     });
     return;
@@ -330,6 +344,7 @@ function submit(): void {
       },
       linkedMaterialIds,
       linkedSkillIds,
+      ...entryBindings,
       ...teamChoice
     });
     return;
@@ -341,6 +356,7 @@ function submit(): void {
       genre: ScriptBookGenreSchema.parse(genre.value),
       linkedMaterialIdsByKind,
       linkedSkillIdsByKind,
+      ...entryBindings,
       ...teamChoice
     });
     return;
@@ -351,6 +367,7 @@ function submit(): void {
     genre: ShortBookGenreSchema.parse(genre.value),
     linkedMaterialIdsByKind,
     linkedSkillIdsByKind,
+    ...entryBindings,
     ...teamChoice
   });
 }

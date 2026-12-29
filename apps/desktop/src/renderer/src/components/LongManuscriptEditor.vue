@@ -27,6 +27,7 @@ defineProps<{
   searchMatches: readonly { start: number; end: number }[];
   activeSearchIndex: number;
   searchHighlightVisible: boolean;
+  readingRange?: { start: number; end: number } | undefined;
 }>();
 
 const emit = defineEmits<{
@@ -118,6 +119,7 @@ function updateTitle(event: Event): void {
       v-if="viewMode === 'edit'"
       :content="content"
       :matches="searchMatches"
+      :reading-range="readingRange"
       :active-index="activeSearchIndex"
       :visible="searchHighlightVisible"
     >

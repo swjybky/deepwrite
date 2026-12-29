@@ -57,6 +57,52 @@ describe("Antigravity dedicated Electron proxy sessions", () => {
     expect(defaultSession.setProxy).not.toHaveBeenCalled();
   });
 
+  it("resolves split PAC routes for Pi independently of Google and honors explicit DIRECT", async () => {
+    const { resolveAntigravityProxy } = await import("./antigravity");
+    const target = fromPartition("antigravity-system-proxy");
+    target.resolveProxy.mockImplementation(async (url: string) => {
+      if (url === "https://registry.npmjs.org/")
+        return "PROXY packages.local:7890";
+      if (url === "https://chatgpt.com/") return "DIRECT";
+      if (url === "https://api.anthropic.com/")
+        return "PROXY anthropic.local:7892";
+      if (url === "https://api.deepseek.com/") return "DIRECT";
+      return "PROXY google.local:9876";
+    });
+    await expect(
+      resolveAntigravityProxy(true, "https://registry.npmjs.org/")
+    ).resolves.toBe("http://packages.local:7890");
+    await expect(
+      resolveAntigravityProxy(true, "https://chatgpt.com/")
+    ).resolves.toBeUndefined();
+    await expect(
+      resolveAntigravityProxy(true, "https://api.anthropic.com/")
+    ).resolves.toBe("http://anthropic.local:7892");
+    await expect(
+      resolveAntigravityProxy(true, "https://api.deepseek.com/")
+    ).resolves.toBeUndefined();
+    await expect(
+      resolveAntigravityProxy(false, "https://registry.npmjs.org/")
+    ).resolves.toBeUndefined();
+    expect(target.resolveProxy).toHaveBeenCalledTimes(4);
+  });
+
+  it("bounds a stalled Pi PAC lookup and falls back to the launch environment", async () => {
+    vi.stubEnv("HTTPS_PROXY", "http://proxy.test:7891");
+    try {
+      const { resolveAntigravityProxy } = await import("./antigravity");
+      const target = fromPartition("antigravity-system-proxy");
+      target.resolveProxy.mockImplementation(() => new Promise(() => {}));
+      vi.useFakeTimers();
+      const pending = resolveAntigravityProxy(true, "https://chatgpt.com/");
+      await vi.advanceTimersByTimeAsync(5_000);
+      await expect(pending).resolves.toBe("http://proxy.test:7891");
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("skips OS system proxy resolution when useSystemProxy is false", async () => {
     const { resolveAntigravityProxy } = await import("./antigravity");
 

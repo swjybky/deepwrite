@@ -18,8 +18,9 @@ import {
   type AntigravityUtilityRequest
 } from "./antigravity";
 import { findLocalProgram, updateLocalProgram } from "./local-agent-program";
-import { PiSetup, PiSetupError } from "./local-pi-setup";
+import { PiSetup, PiSetupError, piChatGPT, piRegistry } from "./local-pi-setup";
 import { LocalCodexAccounts } from "./local-codex-accounts";
+import { UtilityCommandTimeoutError } from "./supervisor";
 
 const settingsSchema = z
   .object({
@@ -45,6 +46,7 @@ export class LocalAgentSetup {
   private state?: LocalAgentState;
   private launch:
     (LocalAgentLaunch & { fingerprint: string; identity: string }) | undefined;
+  private modelProxyTargets: Readonly<Record<string, string>> | undefined;
   private pending: Promise<LocalAgentState> | undefined;
   private starting = 0;
   private pendingScope: string | undefined;
@@ -128,6 +130,8 @@ export class LocalAgentSetup {
       delete config.confirmed;
     }
     const { enabled, useSystemProxy, executable, confirmed } = config;
+    const prepare = () =>
+      prepareLocalAgentDirectories(this.deps.request, this.provider);
     let updateContext:
       | {
           cwd: string;
@@ -137,8 +141,11 @@ export class LocalAgentSetup {
         }
       | undefined;
     if (action === "update") {
-      const context = await prepareLocalAgentDirectories(this.deps.request);
-      const proxyUrl = await resolveAntigravityProxy(useSystemProxy);
+      const context = await prepare();
+      const proxyUrl = await resolveAntigravityProxy(
+        useSystemProxy,
+        this.pi ? piRegistry : undefined
+      );
       updateContext = {
         ...context,
         proxyUrl
@@ -170,6 +177,7 @@ export class LocalAgentSetup {
     this.pendingScope = undefined;
     const previousLaunch = this.launch;
     this.launch = undefined;
+    this.modelProxyTargets = undefined;
     const summary = {
       provider: this.provider,
       enabled,
@@ -180,13 +188,9 @@ export class LocalAgentSetup {
     };
     if (!enabled) return { ...summary, state: "disabled" };
     const previous = this.state;
+    let detectedVersion: string | undefined;
     try {
-      const { cwd, home, tmp } =
-        updateContext ??
-        (await prepareLocalAgentDirectories(this.deps.request));
-      const proxyUrl =
-        updateContext?.proxyUrl ??
-        (await resolveAntigravityProxy(useSystemProxy));
+      const { cwd, home, tmp } = updateContext ?? (await prepare());
       const program = await findLocalProgram(
         this.provider,
         cwd,
@@ -195,6 +199,11 @@ export class LocalAgentSetup {
         executable
       );
       if (typeof program === "string") return { ...summary, state: program };
+      detectedVersion = program.version;
+      const proxyUrl = this.pi
+        ? await resolveAntigravityProxy(useSystemProxy, piChatGPT)
+        : (updateContext?.proxyUrl ??
+          (await resolveAntigravityProxy(useSystemProxy)));
       const launch = {
         provider: this.provider,
         cwd,
@@ -210,7 +219,8 @@ export class LocalAgentSetup {
       await this.pi?.prepare(
         launch,
         action,
-        Boolean(previous?.version && previous.version !== launch.version)
+        Boolean(previous?.version && previous.version !== launch.version),
+        useSystemProxy
       );
       const response = await this.deps.request(
         "agent",
@@ -218,7 +228,7 @@ export class LocalAgentSetup {
         35_000
       );
       if (response.status !== "accepted") throw new LocalAgentUnavailable();
-      const { identity, ...result } = LocalAgentProbeSchema.parse(
+      const { identity, proxyTargets, ...result } = LocalAgentProbeSchema.parse(
         response.payload
       );
       const status = {
@@ -230,7 +240,10 @@ export class LocalAgentSetup {
       };
       await this.accounts?.recordProbe(result, status.checkedAt);
       if (this.accounts) status.accounts = this.accounts.snapshot();
-      if (result.state === "offline") throw new LocalAgentUnavailable();
+      if (result.state === "offline") {
+        if (this.pi) return { ...status, models: previous?.models ?? [] };
+        throw new LocalAgentUnavailable();
+      }
       if (result.state !== "ready") return { ...status, models: [] };
       if (!identity || !result.models.length)
         return { ...status, state: "unavailable", models: [] };
@@ -244,6 +257,7 @@ export class LocalAgentSetup {
       if (confirmed !== scope)
         await writeJsonAtomic(this.file, { ...config, confirmed: scope });
       this.launch = { ...launch, identity, fingerprint: program.fingerprint };
+      this.modelProxyTargets = proxyTargets;
       // A quota-only failure must not invalidate an otherwise verified login.
       // Never carry readings across accounts, CLI replacements or opt-outs.
       if (
@@ -259,7 +273,22 @@ export class LocalAgentSetup {
           staleLimitsAt: previous.staleLimitsAt ?? previous.checkedAt
         };
       return status;
-    } catch {
+    } catch (error) {
+      if (this.pi) {
+        return {
+          ...summary,
+          state:
+            error instanceof UtilityCommandTimeoutError
+              ? "timeout"
+              : "unavailable",
+          ...(detectedVersion
+            ? {
+                version: detectedVersion,
+                pi: await this.pi.describe([])
+              }
+            : {})
+        };
+      }
       return {
         ...(previous?.enabled ? previous : {}),
         ...summary,
@@ -326,6 +355,7 @@ export class LocalAgentSetup {
     delete config.confirmed;
     await writeJsonAtomic(this.file, config);
     this.launch = undefined;
+    this.modelProxyTargets = undefined;
     return this.update("detect");
   }
 
@@ -363,14 +393,20 @@ export class LocalAgentSetup {
       );
       if (typeof program === "string" || program.fingerprint !== fingerprint)
         throw new LocalAgentUnavailable();
-      const proxyUrl = await resolveAntigravityProxy(
-        this.state?.useSystemProxy
-      );
+      const useSystemProxy = this.state?.useSystemProxy ?? true;
+      const targetUrl = this.pi
+        ? await this.pi.resolveProxyTarget(
+            selection.model,
+            this.modelProxyTargets?.[selection.model]
+          )
+        : undefined;
+      const proxyUrl = await resolveAntigravityProxy(useSystemProxy, targetUrl);
       const verified = { ...launch, proxyUrl };
       return {
         release,
         launch: verified,
-        preparePiTeam: () => this.pi?.prepare(verified, "state", false)
+        preparePiTeam: () =>
+          this.pi?.prepare(verified, "state", false, useSystemProxy)
       };
     } catch (error) {
       release();

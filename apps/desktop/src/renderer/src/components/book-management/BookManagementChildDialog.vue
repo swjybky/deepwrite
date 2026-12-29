@@ -51,6 +51,14 @@ const t = createScopedTranslator("components.plotStructureDialog");
 </template>
 
 <style scoped>
+.dialog-backdrop.book-management-child {
+  z-index: 2250;
+  background: transparent;
+  backdrop-filter: none;
+}
+.dialog-content {
+  min-height: 0;
+}
 .dialog-actions {
   flex: none;
   margin: 0;

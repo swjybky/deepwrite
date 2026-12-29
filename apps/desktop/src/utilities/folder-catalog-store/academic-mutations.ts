@@ -23,6 +23,7 @@ import {
   isBuiltinAcademicFrameworkStageId,
   parseAcademicCardDocumentId,
   parseAcademicSectionDocumentId,
+  withOptionalResourceEntryBindings,
   type AcademicBook,
   type BookProjectDocumentManifest,
   type CreateAcademicReferenceCardInput,
@@ -1405,17 +1406,52 @@ export async function scrubAcademicBookLibraryBindings(params: {
       const nextSkills = manifest.linkedSkillIds.filter(
         (id) => !removedSkillIds.has(id)
       );
+      const filterEntries = (
+        raw: Record<string, string[]> | undefined,
+        removed: ReadonlySet<string>
+      ) => {
+        if (!raw) return { changed: false, next: undefined };
+        const kept = Object.entries(raw).filter(
+          ([libId]) => !removed.has(libId)
+        );
+        if (kept.length === Object.keys(raw).length) {
+          return { changed: false, next: raw };
+        }
+        return {
+          changed: true,
+          next: kept.length > 0 ? Object.fromEntries(kept) : undefined
+        };
+      };
+      const nextMatEntries = filterEntries(
+        manifest.linkedMaterialEntries,
+        removedMaterialIds
+      );
+      const nextSkillEntries = filterEntries(
+        manifest.linkedSkillEntries,
+        removedSkillIds
+      );
       if (
         nextMaterials.length === manifest.linkedMaterialIds.length &&
-        nextSkills.length === manifest.linkedSkillIds.length
+        nextSkills.length === manifest.linkedSkillIds.length &&
+        !nextMatEntries.changed &&
+        !nextSkillEntries.changed
       ) {
         continue;
       }
+      const {
+        linkedMaterialEntries: _oldMatEntries,
+        linkedSkillEntries: _oldSkillEntries,
+        ...baseManifest
+      } = manifest;
       const nextManifest = CurrentAcademicBookProjectManifestSchema.parse({
-        ...manifest,
+        ...baseManifest,
         revision: manifest.revision + 1,
         linkedMaterialIds: nextMaterials,
         linkedSkillIds: nextSkills,
+        ...withOptionalResourceEntryBindings(
+          nextMatEntries.next,
+          nextSkillEntries.next
+        ),
         updatedAt: now
       });
       await writeBoundedProjectJson(

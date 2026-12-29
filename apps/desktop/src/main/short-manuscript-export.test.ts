@@ -153,6 +153,89 @@ describe("short manuscript file builders", () => {
     expect(text).toContain("\n\n第一节\n\n她打开了门。");
   });
 
+  it.each([
+    [
+      "flush-compact",
+      "雨落下来。\n门外有人。",
+      "她打开了门。\n风吹进来。",
+      "\ufeff《雨夜<&来信》\n\n导语\n雨落下来。\n门外有人。\n\n第一节\n她打开了门。\n风吹进来。\n",
+      "# 雨夜<&来信\n\n## 导语\n雨落下来。\n门外有人。\n\n## 第一节\n她打开了门。\n风吹进来。\n"
+    ],
+    [
+      "flush-spaced",
+      "雨落下来。\n\n门外有人。",
+      "她打开了门。\n\n风吹进来。",
+      "\ufeff《雨夜<&来信》\n\n导语\n\n雨落下来。\n\n门外有人。\n\n第一节\n\n她打开了门。\n\n风吹进来。\n",
+      "# 雨夜<&来信\n\n## 导语\n\n雨落下来。\n\n门外有人。\n\n## 第一节\n\n她打开了门。\n\n风吹进来。\n"
+    ],
+    [
+      "indent-compact",
+      "　　雨落下来。\n　　门外有人。",
+      "　　她打开了门。\n　　风吹进来。",
+      "\ufeff《雨夜<&来信》\n\n导语\n雨落下来。\n　　门外有人。\n\n第一节\n她打开了门。\n　　风吹进来。\n",
+      "# 雨夜<&来信\n\n## 导语\n　　雨落下来。\n　　门外有人。\n\n## 第一节\n　　她打开了门。\n　　风吹进来。\n"
+    ],
+    [
+      "indent-spaced",
+      "　　雨落下来。\n\n　　门外有人。",
+      "　　她打开了门。\n\n　　风吹进来。",
+      "\ufeff《雨夜<&来信》\n\n导语\n\n雨落下来。\n\n　　门外有人。\n\n第一节\n\n她打开了门。\n\n　　风吹进来。\n",
+      "# 雨夜<&来信\n\n## 导语\n\n　　雨落下来。\n\n　　门外有人。\n\n## 第一节\n\n　　她打开了门。\n\n　　风吹进来。\n"
+    ]
+  ] as const)(
+    "formats short TXT and Markdown heading spacing for %s",
+    (bodyTextFormat, introContent, firstContent, expectedTxt, expectedMd) => {
+      const base = {
+        book: { projectType: "short" as const, projectId: "book-export" },
+        title: "雨夜<&来信",
+        bodyTextFormat,
+        sections: [
+          { title: "导语", content: introContent },
+          { title: "第一节", content: firstContent }
+        ]
+      };
+      expect(buildTxt({ ...base, format: "txt" }).toString("utf8")).toBe(
+        expectedTxt
+      );
+      expect(
+        buildShortManuscriptFile({ ...base, format: "md" }).toString("utf8")
+      ).toBe(expectedMd.replace("雨夜<&来信", "雨夜\\<\\&来信"));
+    }
+  );
+
+  it("handles empty sections and leading blank lines in compact short export without affecting scripts", () => {
+    const compactShort = {
+      book: { projectType: "short" as const, projectId: "book-export" },
+      title: "雨夜来信",
+      bodyTextFormat: "flush-compact" as const,
+      sections: [
+        { title: "导语", content: "   \n  " },
+        { title: "第一节", content: "\n\n她打开了门。" }
+      ]
+    };
+    expect(buildTxt({ ...compactShort, format: "txt" }).toString("utf8")).toBe(
+      "\ufeff《雨夜来信》\n\n导语\n\n第一节\n她打开了门。\n"
+    );
+    expect(
+      buildShortManuscriptFile({ ...compactShort, format: "md" }).toString(
+        "utf8"
+      )
+    ).toBe("# 雨夜来信\n\n## 导语\n\n## 第一节\n她打开了门。\n");
+
+    const script = {
+      book: { projectType: "script" as const, projectId: "script-export" },
+      title: "雨夜剧本",
+      bodyTextFormat: "flush-compact" as const,
+      sections: [{ title: "第一集", content: "场景一。" }]
+    };
+    expect(buildTxt({ ...script, format: "txt" }).toString("utf8")).toBe(
+      "\ufeff《雨夜剧本》\n\n第一集\n\n场景一。\n"
+    );
+    expect(
+      buildShortManuscriptFile({ ...script, format: "md" }).toString("utf8")
+    ).toBe("# 雨夜剧本\n\n## 第一集\n\n场景一。\n");
+  });
+
   it("removes path separators and Windows-reserved filename characters", () => {
     expect(safeManuscriptFileName('  雨夜:/\\*?<>|" 来信...  ')).toBe(
       "雨夜 来信"

@@ -28,6 +28,7 @@ const props = withDefaults(
     audioLevel: number;
     disabled?: boolean;
     hasSelection?: boolean;
+    followPaused?: boolean;
     previewLabel?: string;
   }>(),
   {
@@ -40,6 +41,7 @@ const emit = defineEmits<{
   togglePause: [];
   stop: [];
   cycleSpeed: [];
+  resumeFollowing: [];
 }>();
 
 const trigger = ref<HTMLButtonElement | null>(null);
@@ -154,6 +156,7 @@ watch(
     statusLabel,
     () => props.segmentIndex,
     () => props.totalSegments,
+    () => props.followPaused,
     () => props.speed
   ],
   () => {
@@ -268,6 +271,16 @@ onBeforeUnmount(() => {
             {{ segmentIndex + 1 }}/{{ totalSegments }}
           </span>
         </span>
+        <button
+          v-if="followPaused"
+          class="read-aloud-main"
+          type="button"
+          :title="t('returnToReading')"
+          :aria-label="t('returnToReading')"
+          @click.stop="emit('resumeFollowing')"
+        >
+          <AppIcon name="fit-view" :size="16" />
+        </button>
         <button
           class="read-aloud-speed"
           type="button"

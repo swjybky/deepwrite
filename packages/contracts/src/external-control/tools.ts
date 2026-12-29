@@ -20,6 +20,13 @@ import {
   ExternalUpdateWorkBindingsInputSchema
 } from "./book-settings-tools";
 import {
+  ExternalDeleteManualRevisionsInputSchema,
+  ExternalGetManualRevisionsInputSchema,
+  ExternalImportManualRevisionsInputSchema,
+  ExternalRunManualRevisionOptimizeInputSchema,
+  ExternalWriteManualExperienceInputSchema
+} from "./manual-revision-tools";
+import {
   ExternalGetLibraryInputSchema,
   ExternalGetWorkInputSchema,
   ExternalListAgentTeamsInputSchema,
@@ -426,6 +433,46 @@ export const EXTERNAL_CONTROL_TOOLS: readonly ExternalControlToolDefinition[] =
       description:
         "Cleanly restarts DeepWrite and reconnects the MCP bridge automatically once the new instance is ready. Refuses by default while agent runs, storage migration or local backup are active; pass force: true to restart an active run or an unresponsive app. Never interrupts an installing update.",
       inputSchema: ExternalRestartAppInputSchema,
+      annotations: WRITE
+    },
+    {
+      name: "get_manual_revisions",
+      title: "Get manual revision records and experience",
+      description:
+        "Reads a work's distilled-experience.md (with revision) and manual revision records. By default returns record summaries from index-cache.json; set includeRecords: true for full mr_*.md change details.",
+      inputSchema: ExternalGetManualRevisionsInputSchema,
+      annotations: READ_ONLY
+    },
+    {
+      name: "write_manual_experience",
+      title: "Write manual revision experience",
+      description:
+        "Atomically writes a work's manual-revisions/distilled-experience.md and notifies the window to refresh immediately. Optionally pass baseRevision from get_manual_revisions to guard against concurrent edits.",
+      inputSchema: ExternalWriteManualExperienceInputSchema,
+      annotations: WRITE
+    },
+    {
+      name: "import_manual_revisions",
+      title: "Import manual revision records and experience",
+      description:
+        "Imports manual revision records and distilled experience into a work from either standard bundleMarkdown (distilled experience + <!-- dw:record=... -->) or structured JSON payload. Computes hashes, line numbers, context and stats, rebuilds index-cache.json, and refreshes the window. mode='replace' backs up existing data to the external trash before replacing.",
+      inputSchema: ExternalImportManualRevisionsInputSchema,
+      annotations: WRITE
+    },
+    {
+      name: "delete_manual_revisions",
+      title: "Delete manual revision records or experience",
+      description:
+        "Deletes selected mr_* manual revision records, clears all records, and/or clears distilled-experience.md for a work. Backs up removed content to the external trash, rebuilds index-cache.json, and refreshes the window.",
+      inputSchema: ExternalDeleteManualRevisionsInputSchema,
+      annotations: WRITE
+    },
+    {
+      name: "run_manual_revision_optimize",
+      title: "Refine manuscript using manual revision experience",
+      description:
+        "Triggers DeepWrite's native manual-revision manuscript refinement workflow for the specified documentIds of a work, returning a runId to poll with get_agent_run.",
+      inputSchema: ExternalRunManualRevisionOptimizeInputSchema,
       annotations: WRITE
     },
     {

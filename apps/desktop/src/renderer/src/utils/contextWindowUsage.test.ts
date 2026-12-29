@@ -200,6 +200,29 @@ describe("context window usage", () => {
     }
   );
 
+  it.each([
+    [0, 1000, "0%"],
+    [1, 128000, "<0.1%"],
+    [1, 3, "33.3%"],
+    [1000, 1000, "100%"],
+    [1250, 1000, "125%"]
+  ] as const)("labels %i of %i tokens as %s", (used, limit, label) => {
+    const measurement = createContextWindowMeasurement(used, limit)!;
+    expect(formatContextPercentage(measurement.usedPercentage)).toBe(label);
+  });
+
+  it.each([
+    [undefined, 1000],
+    [1, undefined],
+    [1, 0],
+    [1, -100],
+    [-1, 1000],
+    [Number.NaN, 1000],
+    [1, Infinity]
+  ])("hides an unknown or invalid measurement (%s / %s)", (used, limit) => {
+    expect(createContextWindowMeasurement(used, limit)).toBeUndefined();
+  });
+
   it("clamps only the ring drawing when usage exceeds the context window", () => {
     expect(createContextWindowMeasurement(300_000, 272_000)).toEqual({
       usedTokens: 300_000,

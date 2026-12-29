@@ -64,6 +64,14 @@ export async function handleVoiceCommands(
         await ttsService.cancel(command.payload.requestId, ownerId);
         payload = {};
         break;
+      case "voice.tts.setPaused":
+        ttsService.setPaused(
+          command.payload.requestId,
+          command.payload.paused,
+          ownerId
+        );
+        payload = {};
+        break;
       case "voice.tts.getLocalStatus":
         payload = VoiceTtsLocalStatusSchema.parse(
           await ttsService.getLocalStatus()

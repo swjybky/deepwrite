@@ -102,7 +102,9 @@ export function createContextWindowMeasurement(
   if (
     usedTokens === undefined ||
     contextWindow === undefined ||
-    usedTokens <= 0 ||
+    !Number.isFinite(usedTokens) ||
+    !Number.isFinite(contextWindow) ||
+    usedTokens < 0 ||
     contextWindow <= 0
   ) {
     return undefined;

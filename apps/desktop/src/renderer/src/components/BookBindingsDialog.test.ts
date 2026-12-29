@@ -140,7 +140,12 @@ function mount(initial: Partial<BookBindingsTarget> = {}) {
     return node;
   }
   function checkbox(title: string) {
-    const row = element("title", title).parent?.parent;
+    const labelOrParent = element("title", title).parent;
+    const direct = labelOrParent
+      ? find(labelOrParent, (candidate) => candidate.props.type === "checkbox")
+      : undefined;
+    if (direct) return direct;
+    const row = labelOrParent?.parent;
     if (!row) throw new Error(`Missing row for ${title}`);
     return element("type", "checkbox", row);
   }
@@ -367,9 +372,12 @@ it("lists groups, whole skill libraries and loose skills separately", async () =
     element("title", "写作预设", groups);
     element("title", "剧情技能库", libraries);
     element("title", "独立校对技能", individuals);
-    expect(
-      find(individuals, (node) => node.props.type === "checkbox")
-    ).toBeUndefined();
+    const looseCheckbox = find(
+      individuals,
+      (node) => node.props.type === "checkbox"
+    );
+    expect(looseCheckbox).toBeDefined();
+    expect(looseCheckbox?.props.checked).toBe(false);
     expect(
       find(body, (node) => node.props.title === "未绑定收纳区")
     ).toBeUndefined();
@@ -506,6 +514,68 @@ it("keeps a failed section dirty and retries it without saving the successful on
       "material"
     ]);
     expect(bookBindingsTarget.value).toBeNull();
+  } finally {
+    app.unmount();
+  }
+});
+
+it("supports expanding libraries to pick single entries, three-state transitions, search auto-expand, and loose entry binding", async () => {
+  snapshot.value = {
+    skills: [
+      {
+        ...skill,
+        id: "lib-multi",
+        title: "多条目技能库",
+        entries: [
+          { id: "e-1", title: "冲突设计" },
+          { id: "e-2", title: "悬念收尾" }
+        ]
+      },
+      {
+        ...skill,
+        id: "loose",
+        title: "未绑定收纳区",
+        isUnbound: true,
+        entries: [{ id: "loose-e1", title: "独立审校" }]
+      }
+    ]
+  };
+  const { app, saveLibrary, element, checkbox } = mount({});
+  try {
+    // Expand the unbound/unselected library and select one entry -> indeterminate
+    const expandBtn = element("aria-label", "展开「多条目技能库」");
+    invoke(expandBtn, "onClick");
+    await nextTick();
+    invoke(checkbox("冲突设计"), "onChange");
+    await nextTick();
+    expect(checkbox("多条目技能库").props.indeterminate).toBe(true);
+    expect(checkbox("多条目技能库").props.checked).toBe(false);
+
+    // Selecting the remaining entry auto-upgrades to whole library
+    invoke(checkbox("悬念收尾"), "onChange");
+    await nextTick();
+    expect(checkbox("多条目技能库").props.checked).toBe(true);
+    expect(checkbox("多条目技能库").props.indeterminate).toBe(false);
+
+    // Unchecking one entry downgrades back to single-entry selection
+    invoke(checkbox("悬念收尾"), "onChange");
+    await nextTick();
+    expect(checkbox("多条目技能库").props.indeterminate).toBe(true);
+
+    // Also select the loose (isUnbound) skill entry (must stay as entry binding)
+    invoke(checkbox("独立审校"), "onChange");
+    await nextTick();
+
+    await invoke(element("class", "book-bindings-form"), "onSubmit");
+    expect(saveLibrary).toHaveBeenCalledExactlyOnceWith({
+      domain: "skill",
+      ids: [],
+      linksByKind: { general: [], plot: [], style: [], other: [] },
+      entries: {
+        "lib-multi": ["e-1"],
+        loose: ["loose-e1"]
+      }
+    });
   } finally {
     app.unmount();
   }

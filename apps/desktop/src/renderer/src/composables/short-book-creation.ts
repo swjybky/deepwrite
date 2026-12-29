@@ -67,7 +67,13 @@ export function createShortBookCreator<Lease>(
                 genre: input.genre,
                 stages: input.stages,
                 linkedMaterialIdsByKind: input.linkedMaterialIdsByKind,
-                linkedSkillIdsByKind: input.linkedSkillIdsByKind
+                linkedSkillIdsByKind: input.linkedSkillIdsByKind,
+                ...(input.linkedMaterialEntries
+                  ? { linkedMaterialEntries: input.linkedMaterialEntries }
+                  : {}),
+                ...(input.linkedSkillEntries
+                  ? { linkedSkillEntries: input.linkedSkillEntries }
+                  : {})
               })
             : input.workspaceType === "academic"
               ? await api.createAcademicBook({
@@ -76,7 +82,13 @@ export function createShortBookCreator<Lease>(
                   citationStyle: input.citationStyle,
                   defaultFrameworkStageIds: input.defaultFrameworkStageIds,
                   linkedMaterialIds: input.linkedMaterialIds,
-                  linkedSkillIds: input.linkedSkillIds
+                  linkedSkillIds: input.linkedSkillIds,
+                  ...(input.linkedMaterialEntries
+                    ? { linkedMaterialEntries: input.linkedMaterialEntries }
+                    : {}),
+                  ...(input.linkedSkillEntries
+                    ? { linkedSkillEntries: input.linkedSkillEntries }
+                    : {})
                 })
               : input.workspaceType === "script"
                 ? await api.createScriptBook({
@@ -85,7 +97,13 @@ export function createShortBookCreator<Lease>(
                     genre: input.genre,
                     characterFormat: input.characterFormat,
                     linkedMaterialIdsByKind: input.linkedMaterialIdsByKind,
-                    linkedSkillIdsByKind: input.linkedSkillIdsByKind
+                    linkedSkillIdsByKind: input.linkedSkillIdsByKind,
+                    ...(input.linkedMaterialEntries
+                      ? { linkedMaterialEntries: input.linkedMaterialEntries }
+                      : {}),
+                    ...(input.linkedSkillEntries
+                      ? { linkedSkillEntries: input.linkedSkillEntries }
+                      : {})
                   })
                 : await api.createShortBook({
                     title: input.title,
@@ -93,7 +111,13 @@ export function createShortBookCreator<Lease>(
                     characterFormat: input.characterFormat,
                     defaultPlotStageIds: input.defaultPlotStageIds,
                     linkedMaterialIdsByKind: input.linkedMaterialIdsByKind,
-                    linkedSkillIdsByKind: input.linkedSkillIdsByKind
+                    linkedSkillIdsByKind: input.linkedSkillIdsByKind,
+                    ...(input.linkedMaterialEntries
+                      ? { linkedMaterialEntries: input.linkedMaterialEntries }
+                      : {}),
+                    ...(input.linkedSkillEntries
+                      ? { linkedSkillEntries: input.linkedSkillEntries }
+                      : {})
                   });
         if (created) {
           await bindCreatedBookAgentTeams(

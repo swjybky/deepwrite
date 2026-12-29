@@ -1,4 +1,5 @@
 import type {
+  BodyTextFormat,
   ExportShortManuscriptInput,
   Book,
   ShortManuscriptExportFormat
@@ -17,7 +18,8 @@ export function createShortManuscriptExportInput(
   book: Book,
   documents: readonly WorkspaceDocument[],
   editorDrafts: Readonly<Record<string, EditorDraftState>>,
-  format: ShortManuscriptExportFormat
+  format: ShortManuscriptExportFormat,
+  bodyTextFormat?: BodyTextFormat
 ): ExportShortManuscriptInput {
   if (book.bookType === "wemedia") {
     const body = documents.find(
@@ -54,6 +56,7 @@ export function createShortManuscriptExportInput(
     book: { projectType: book.bookType, projectId: book.id },
     title: book.title,
     format,
+    ...(book.bookType === "short" && bodyTextFormat ? { bodyTextFormat } : {}),
     sections: book.draft.sections.map((section) => {
       const document = bodyDocuments.get(section.body.id);
       const live = document ? editorDrafts[document.id] : undefined;
@@ -73,12 +76,18 @@ export function createShortManuscriptClipboardText(
   input: ExportShortManuscriptInput
 ): string {
   if (input.book.projectType === "wemedia") return input.sections[0]!.content;
+  const compact =
+    input.book.projectType === "short" &&
+    (input.bodyTextFormat === "flush-compact" ||
+      input.bodyTextFormat === "indent-compact");
   const content = [
     `《${input.title}》`,
-    ...input.sections.flatMap((section) => [
-      section.title,
-      section.content.replace(/\r\n?/gu, "\n").trim()
-    ])
+    ...input.sections.flatMap((section) => {
+      const body = section.content.replace(/\r\n?/gu, "\n").trim();
+      return compact
+        ? [body ? `${section.title}\n${body}` : section.title]
+        : [section.title, body];
+    })
   ].join("\n\n");
   return `${content}\n`;
 }

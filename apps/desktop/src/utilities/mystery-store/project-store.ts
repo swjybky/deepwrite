@@ -27,7 +27,9 @@ import {
   MysteryWriteDocumentInputSchema,
   MysteryWriteDocumentResultSchema,
   createDefaultMysteryTruthDocuments,
+  canonicalizeResourceEntryBindings,
   isMysteryPlayerVisibleTarget,
+  withOptionalResourceEntryBindings,
   mysteryCharCount,
   mysteryDocumentExistsInManifest,
   mysteryDocumentRelativePath,
@@ -39,6 +41,7 @@ import {
   summarizeMysteryBook,
   type CreateMysteryBookInput,
   type DocumentVersionOrigin,
+  type LinkedResourceEntriesByLibraryInput,
   type MysteryApplyOperationsInput,
   type MysteryApplyOperationsResult,
   type MysteryBookManifest,
@@ -460,6 +463,16 @@ export class MysteryProjectStore {
         order: index + 1
       })
     );
+    const linkedMaterialIds = input.linkedMaterialIds ?? [];
+    const linkedSkillIds = input.linkedSkillIds ?? [];
+    const linkedMaterialEntries = canonicalizeResourceEntryBindings(
+      linkedMaterialIds,
+      input.linkedMaterialEntries
+    );
+    const linkedSkillEntries = canonicalizeResourceEntryBindings(
+      linkedSkillIds,
+      input.linkedSkillEntries
+    );
     const manifest = MysteryBookManifestSchema.parse({
       kind: "deepwrite.mystery-book",
       schemaVersion: 1,
@@ -468,8 +481,12 @@ export class MysteryProjectStore {
       genre: input.genre,
       status: "editing",
       boardSpec,
-      linkedMaterialIds: input.linkedMaterialIds ?? [],
-      linkedSkillIds: input.linkedSkillIds ?? [],
+      linkedMaterialIds,
+      linkedSkillIds,
+      ...withOptionalResourceEntryBindings(
+        linkedMaterialEntries,
+        linkedSkillEntries
+      ),
       truthDocuments: createDefaultMysteryTruthDocuments(),
       roles,
       acts,
@@ -800,7 +817,11 @@ export class MysteryProjectStore {
     bookId: string,
     linkedMaterialIds: string[],
     linkedSkillIds: string[],
-    expectedRevision?: number
+    expectedRevision?: number,
+    entryBindings?: {
+      linkedMaterialEntries?: LinkedResourceEntriesByLibraryInput | undefined;
+      linkedSkillEntries?: LinkedResourceEntriesByLibraryInput | undefined;
+    }
   ): Promise<MysteryOpenBookResult> {
     const root = await secureDirectory(projectDirectory, "剧本杀项目目录");
     await this.runExclusive(root, async () => {
@@ -814,10 +835,31 @@ export class MysteryProjectStore {
       ) {
         throw new MysteryDocumentConflictError();
       }
+      const nextMaterialEntries = canonicalizeResourceEntryBindings(
+        linkedMaterialIds,
+        entryBindings?.linkedMaterialEntries === undefined
+          ? manifest.linkedMaterialEntries
+          : entryBindings.linkedMaterialEntries
+      );
+      const nextSkillEntries = canonicalizeResourceEntryBindings(
+        linkedSkillIds,
+        entryBindings?.linkedSkillEntries === undefined
+          ? manifest.linkedSkillEntries
+          : entryBindings.linkedSkillEntries
+      );
+      const {
+        linkedMaterialEntries: _oldMatEntries,
+        linkedSkillEntries: _oldSkillEntries,
+        ...baseManifest
+      } = manifest;
       const nextManifest = MysteryBookManifestSchema.parse({
-        ...manifest,
+        ...baseManifest,
         linkedMaterialIds,
         linkedSkillIds,
+        ...withOptionalResourceEntryBindings(
+          nextMaterialEntries,
+          nextSkillEntries
+        ),
         revision: manifest.revision + 1,
         updatedAt: this.timestamp()
       });

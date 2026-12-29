@@ -140,6 +140,10 @@ export const AntigravitySetupStateSchema = z.object({
         "verify",
         "busy",
         "disk",
+        "space",
+        "permission",
+        "locked",
+        "path",
         "unsupported",
         "other"
       ])
@@ -614,7 +618,7 @@ export const AntigravityCommandSchemas = [
   }),
   EnvelopeBaseSchema.extend({
     type: z.literal("core.antigravity_prepare_runtime"),
-    payload: EmptyPayload
+    payload: z.strictObject({ agent: mappedAgent })
   }),
   EnvelopeBaseSchema.extend({
     type: z.literal("agent.antigravity_catalog"),

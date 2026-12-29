@@ -65,5 +65,6 @@ export default {
   kindEntry: "Entry",
   kindTeam: "Team",
   kindProject: "Work or library",
+  kindManualRevisions: "Revision records & experience",
   loadFailed: "Could not read external agent details."
 };

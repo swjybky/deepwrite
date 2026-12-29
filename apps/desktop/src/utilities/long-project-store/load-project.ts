@@ -4,6 +4,7 @@ import {
   LongWorkspaceIndexSnapshotSchema,
   assertLongProjectIndexMetadata,
   createLongBookSummary,
+  withOptionalResourceEntryBindings,
   type LongBook
 } from "@deepwrite/contracts";
 import { recoverProjectTransaction } from "../project-transaction";
@@ -202,7 +203,13 @@ export async function loadProject(
     status: manifest.status,
     linkedMaterialIdsByKind: manifest.linkedMaterialIdsByKind,
     linkedSkillIdsByKind: manifest.linkedSkillIdsByKind,
-    linkedResourceStageScopes: manifest.linkedResourceStageScopes,
+    ...withOptionalResourceEntryBindings(
+      manifest.linkedMaterialEntries,
+      manifest.linkedSkillEntries
+    ),
+    ...(manifest.linkedResourceStageScopes
+      ? { linkedResourceStageScopes: manifest.linkedResourceStageScopes }
+      : {}),
     createdAt: manifest.createdAt,
     updatedAt: manifest.updatedAt,
     workspaceIndex: index

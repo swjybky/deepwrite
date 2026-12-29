@@ -188,8 +188,10 @@ async function handleCatalogCommand(
       };
     }
     if (command.type === "core.antigravity_prepare_runtime") {
-      const { cwd, home, tmp } =
-        await prepareAntigravityDirectories(resolvedUserDataPath);
+      const { cwd, home, tmp } = await prepareAntigravityDirectories(
+        resolvedUserDataPath,
+        command.payload.agent
+      );
       return {
         status: "accepted",
         requestId: command.id,
@@ -462,7 +464,15 @@ async function handleCatalogCommand(
       return {
         status: "accepted",
         requestId: command.id,
-        payload: await catalogStore.applyLibraryStructure(command.payload)
+        payload: await catalogStore.applyLibraryStructure(command.payload, {
+          onEntriesMoved: async (domain, moves) => {
+            await longWorkspaceService.migrateMovedEntryBindings(domain, moves);
+            await mysteryWorkspaceService.migrateMovedEntryBindings(
+              domain,
+              moves
+            );
+          }
+        })
       };
     }
     if (command.type === "catalog.createUnboundEntry") {
@@ -837,7 +847,18 @@ async function handleCatalogCommand(
         status: "accepted",
         requestId: command.id,
         payload: MoveLibraryEntryResultSchema.parse(
-          await catalogStore.moveLibraryEntry(command.payload)
+          await catalogStore.moveLibraryEntry(command.payload, {
+            onEntriesMoved: async (domain, moves) => {
+              await longWorkspaceService.migrateMovedEntryBindings(
+                domain,
+                moves
+              );
+              await mysteryWorkspaceService.migrateMovedEntryBindings(
+                domain,
+                moves
+              );
+            }
+          })
         )
       };
     }

@@ -1,4 +1,7 @@
-import type { LinkedMaterialIdsByKind } from "@deepwrite/contracts/renderer";
+import type {
+  LinkedMaterialIdsByKind,
+  LinkedResourceEntriesByLibrary
+} from "@deepwrite/contracts/renderer";
 
 /** Writing runs hydrate skills locally; Main supplies a Core material catalog. */
 export function withoutMaterialBodies<T extends { domain: string }>(
@@ -12,17 +15,24 @@ export function withoutMaterialBindings<
     | {
         bookType?: "short" | "script" | "long" | "wemedia";
         linkedMaterialIdsByKind: LinkedMaterialIdsByKind;
+        linkedMaterialEntries?: LinkedResourceEntriesByLibrary | undefined;
       }
-    | { bookType: "academic"; linkedMaterialIds: readonly string[] }
+    | {
+        bookType: "academic";
+        linkedMaterialIds: readonly string[];
+        linkedMaterialEntries?: LinkedResourceEntriesByLibrary | undefined;
+      }
 >(book: T): T {
-  if ("bookType" in book && book.bookType === "academic") {
+  const copy = { ...book };
+  delete copy.linkedMaterialEntries;
+  if ("bookType" in copy && copy.bookType === "academic") {
     return {
-      ...book,
+      ...copy,
       linkedMaterialIds: []
     };
   }
   return {
-    ...book,
+    ...copy,
     linkedMaterialIdsByKind: {
       character: [],
       gimmick: [],

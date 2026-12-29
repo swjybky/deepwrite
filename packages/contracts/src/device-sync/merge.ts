@@ -1,3 +1,4 @@
+import { canonicalizeResourceEntryBindings } from "../catalog/resource-bindings";
 import { isAgentSyncItem } from "./agent-items";
 import type { SyncItem } from "./schemas";
 import { mergeSyncText } from "./merge-text";
@@ -76,6 +77,59 @@ function mergeArrays(
   }
   return result;
 }
+const ENTRY_BINDING_FIELDS = new Set([
+  "linkedMaterialEntries",
+  "linkedSkillEntries"
+]);
+
+function extractWholeIds(
+  manifest: Record<string, unknown>,
+  flatField: string,
+  byKindField: string
+): string[] {
+  const result: string[] = [];
+  const flat = manifest[flatField];
+  if (Array.isArray(flat)) {
+    for (const id of flat) if (typeof id === "string") result.push(id);
+  }
+  const byKind = manifest[byKindField];
+  if (isRecord(byKind)) {
+    for (const values of Object.values(byKind)) {
+      if (Array.isArray(values)) {
+        for (const id of values) if (typeof id === "string") result.push(id);
+      }
+    }
+  }
+  return result;
+}
+
+function normalizeMergedManifestEntryBindings(value: unknown): unknown {
+  if (!isRecord(value)) return value;
+  if (!("linkedMaterialEntries" in value) && !("linkedSkillEntries" in value)) {
+    return value;
+  }
+  const next = { ...value };
+  for (const [entryField, flatField, byKindField] of [
+    ["linkedMaterialEntries", "linkedMaterialIds", "linkedMaterialIdsByKind"],
+    ["linkedSkillEntries", "linkedSkillIds", "linkedSkillIdsByKind"]
+  ] as const) {
+    if (!(entryField in next)) continue;
+    const raw = next[entryField];
+    if (!isRecord(raw)) {
+      if (raw === undefined) delete next[entryField];
+      continue;
+    }
+    const wholeIds = extractWholeIds(next, flatField, byKindField);
+    const cleaned = canonicalizeResourceEntryBindings(
+      wholeIds,
+      raw as Record<string, readonly string[]>
+    );
+    if (cleaned) next[entryField] = cleaned;
+    else delete next[entryField];
+  }
+  return next;
+}
+
 function mergeValue(
   base: unknown,
   a: unknown,
@@ -98,12 +152,33 @@ function mergeValue(
         result[key] = a[key];
         continue;
       }
-      const value = mergeValue(
-        base[key],
-        a[key],
-        b[key],
-        isRecord(preferred) ? preferred[key] : CONFLICT
-      );
+      const baseChild = base[key];
+      const aChild = a[key];
+      const bChild = b[key];
+      const preferredChild = isRecord(preferred) ? preferred[key] : CONFLICT;
+      if (
+        ENTRY_BINDING_FIELDS.has(key) &&
+        (baseChild === undefined || isRecord(baseChild)) &&
+        (aChild === undefined || isRecord(aChild)) &&
+        (bChild === undefined || isRecord(bChild))
+      ) {
+        const mergedEntries = mergeValue(
+          baseChild ?? {},
+          aChild ?? {},
+          bChild ?? {},
+          preferredChild === undefined
+            ? {}
+            : isRecord(preferredChild)
+              ? preferredChild
+              : CONFLICT
+        );
+        if (mergedEntries === CONFLICT) return CONFLICT;
+        if (isRecord(mergedEntries) && Object.keys(mergedEntries).length > 0) {
+          result[key] = mergedEntries;
+        }
+        continue;
+      }
+      const value = mergeValue(baseChild, aChild, bChild, preferredChild);
       if (value === CONFLICT) return CONFLICT;
       if (value !== undefined) result[key] = value;
     }
@@ -165,7 +240,14 @@ export function mergeSyncItems(
             ? JSON.parse(resolution.preferred.files[path])
             : CONFLICT
         );
-        value = merged === CONFLICT ? CONFLICT : `${stableSyncJson(merged)}\n`;
+        const finalized =
+          merged === CONFLICT
+            ? CONFLICT
+            : path === "deepwrite.json"
+              ? normalizeMergedManifestEntryBindings(merged)
+              : merged;
+        value =
+          finalized === CONFLICT ? CONFLICT : `${stableSyncJson(finalized)}\n`;
       }
     }
     if (value === CONFLICT && resolution)

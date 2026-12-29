@@ -135,7 +135,8 @@ const summary = z.strictObject({
   startedAt: z.iso.datetime(),
   savedAt: z.iso.datetime(),
   stats: ManualRevisionStatsSchema,
-  analysisLinks: z.array(ManualRevisionAnalysisLinkSchema)
+  analysisLinks: z.array(ManualRevisionAnalysisLinkSchema),
+  contentVersion: z.string().min(1).optional()
 });
 export const ManualRevisionRecordSummarySchema = summary.refine(
   (record) =>
@@ -246,6 +247,26 @@ const recordInput = z.strictObject({
   ...book,
   recordId: ManualRevisionRecordIdSchema
 });
+const singleImportSource = z.discriminatedUnion("kind", [
+  z.strictObject({
+    kind: z.literal("book"),
+    ...book,
+    recordIds: z.array(ManualRevisionRecordIdSchema).optional()
+  }),
+  z.strictObject({
+    kind: z.literal("texts"),
+    texts: z.array(z.string())
+  }),
+  z.strictObject({
+    kind: z.literal("published"),
+    records: z.array(PublicManualRevisionRecordSchema)
+  }),
+  z.strictObject({
+    kind: z.literal("native"),
+    records: z.array(ManualRevisionRecordSchema)
+  })
+]);
+
 export const ManualRevisionInputs = {
   getActive: documentInput,
   start: documentInput.safeExtend({
@@ -280,6 +301,13 @@ export const ManualRevisionInputs = {
     appendAnalysisLink: ManualRevisionAnalysisLinkSchema.optional()
   }),
   delete: recordInput,
+  clear: z.strictObject({
+    ...book,
+    recordIds: z.array(ManualRevisionRecordIdSchema).optional(),
+    clearAllRecords: z.boolean().optional(),
+    clearExperience: z.boolean().optional()
+  }),
+  pickShareFiles: z.strictObject({}),
   readExperience: z.strictObject(book),
   writeExperience: z.strictObject({
     ...book,
@@ -302,19 +330,19 @@ export const ManualRevisionInputs = {
   importRecords: z.strictObject({
     ...book,
     sourceTitle,
+    replace: z.boolean().optional(),
     source: z.discriminatedUnion("kind", [
+      ...singleImportSource.options,
       z.strictObject({
-        kind: z.literal("book"),
-        ...book,
-        recordIds: z.array(ManualRevisionRecordIdSchema).optional()
-      }),
-      z.strictObject({
-        kind: z.literal("texts"),
-        texts: z.array(z.string())
-      }),
-      z.strictObject({
-        kind: z.literal("published"),
-        records: z.array(PublicManualRevisionRecordSchema)
+        kind: z.literal("batch"),
+        sources: z
+          .array(
+            z.strictObject({
+              sourceTitle,
+              source: singleImportSource
+            })
+          )
+          .min(1)
       })
     ])
   })
@@ -328,6 +356,21 @@ export const ManualRevisionResults = {
   read: ManualRevisionRecordSchema,
   updateMeta: ManualRevisionRecordSummarySchema,
   delete: z.strictObject({ deleted: z.boolean() }),
+  clear: z.strictObject({
+    deletedRecordIds: z.array(ManualRevisionRecordIdSchema),
+    deletedRecords: count,
+    clearedExperience: z.boolean()
+  }),
+  pickShareFiles: z.strictObject({
+    canceled: z.boolean(),
+    files: z.array(
+      z.strictObject({
+        name: z.string().min(1),
+        content: z.string().optional(),
+        invalid: z.boolean().optional()
+      })
+    )
+  }),
   readExperience: ManualRevisionExperienceDocumentSchema,
   writeExperience: ManualRevisionExperienceDocumentSchema,
   /** Books that cannot be read are left out. */
@@ -373,6 +416,10 @@ export interface ManualRevisionsApi {
   read: RevisionMethod<"read">;
   updateMeta: RevisionMethod<"updateMeta">;
   delete: RevisionMethod<"delete">;
+  clear: RevisionMethod<"clear">;
+  pickShareFiles: () => Promise<
+    z.infer<typeof ManualRevisionResults.pickShareFiles>
+  >;
   readExperience: RevisionMethod<"readExperience">;
   writeExperience: RevisionMethod<"writeExperience">;
   summarizeBooks: RevisionMethod<"summarizeBooks">;
@@ -396,6 +443,8 @@ export const ManualRevisionCommandSchemas = [
   command("read"),
   command("updateMeta"),
   command("delete"),
+  command("clear"),
+  command("pickShareFiles"),
   command("readExperience"),
   command("writeExperience"),
   command("summarizeBooks"),

@@ -26,6 +26,9 @@ import {
   SKILL_KINDS,
   VoiceSettingsSchema,
   VoiceTtsSettingsSchema,
+  canonicalizeResourceEntryBindings,
+  flattenMaterialIdsByKind,
+  flattenSkillIdsByKind,
   isBuiltinAgentTeamId,
   type AgentTeamProfile,
   type AppearanceCustomFont,
@@ -1271,6 +1274,41 @@ function remapBookTemplateReferences(
       );
     }
   }
+  const remapEntryMap = (
+    raw: Record<string, string[]> | undefined,
+    wholeIds: readonly string[],
+    table: Record<string, string>
+  ): Record<string, string[]> | undefined => {
+    if (!raw) return undefined;
+    const merged: Record<string, string[]> = {};
+    for (const [libId, entryIds] of Object.entries(raw)) {
+      const mapped = table[libId] ?? libId;
+      merged[mapped] = [...(merged[mapped] ?? []), ...entryIds];
+    }
+    return canonicalizeResourceEntryBindings(wholeIds, merged);
+  };
+  const wholeMat =
+    cfg.workspaceType === "academic"
+      ? cfg.linkedMaterialIds
+      : flattenMaterialIdsByKind(cfg.linkedMaterialIdsByKind);
+  const wholeSkill =
+    cfg.workspaceType === "academic"
+      ? cfg.linkedSkillIds
+      : flattenSkillIdsByKind(cfg.linkedSkillIdsByKind);
+  const nextMatEntries = remapEntryMap(
+    cfg.linkedMaterialEntries,
+    wholeMat,
+    maps.materials
+  );
+  if (nextMatEntries) cfg.linkedMaterialEntries = nextMatEntries;
+  else delete cfg.linkedMaterialEntries;
+  const nextSkillEntries = remapEntryMap(
+    cfg.linkedSkillEntries,
+    wholeSkill,
+    maps.skills
+  );
+  if (nextSkillEntries) cfg.linkedSkillEntries = nextSkillEntries;
+  else delete cfg.linkedSkillEntries;
   return cloned;
 }
 

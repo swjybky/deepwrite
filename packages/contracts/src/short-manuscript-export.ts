@@ -1,3 +1,4 @@
+import { BodyTextFormatSchema } from "./body-text-format";
 import { ChatAssistantProjectRefSchema } from "./chat-assistant-base";
 import { z } from "zod";
 import { EnvelopeBaseSchema } from "./envelope";
@@ -23,6 +24,7 @@ export const ExportShortManuscriptInputSchema = z
     book: ChatAssistantProjectRefSchema,
     title: z.string().trim().min(1).max(256),
     format: ShortManuscriptExportFormatSchema,
+    bodyTextFormat: BodyTextFormatSchema.optional(),
     sections: z.array(ShortManuscriptExportSectionSchema).min(1).max(100)
   })
   .superRefine((value, context) => {

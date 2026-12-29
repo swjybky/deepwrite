@@ -21,6 +21,7 @@ DeepWrite is a desktop writing app. These tools operate the user's running copy.
 - App and agent: `get_app_status`, `open_in_app`, `run_agent`, `get_agent_run`, `answer_agent_question`, `stop_agent_run`, `restart_app`.
 - Work structure: `get_catalog_structure`, `manage_catalog_structure`, `create_catalog_item`, `get_long_structure`, `preview_long_structure`, `manage_long_structure`, `create_long_item`, `restore_long_structure`.
 - Work settings: `get_work_context`, `update_work_context`, `get_work_bindings`, `update_work_bindings`.
+- Manual revisions & experience: `get_manual_revisions`, `write_manual_experience`, `import_manual_revisions` (`mode: "append" | "replace"`, accepts `bundleMarkdown` or structured `payload`), `delete_manual_revisions`, `run_manual_revision_optimize`.
 - DW presets: `list_presets` (pass `presetId` for full content and `revision`), `save_preset`, `manage_preset`, `preset_test`, `manage_team_preset_member`.
 
 ## Choose how to do the work

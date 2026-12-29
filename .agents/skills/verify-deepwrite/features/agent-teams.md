@@ -35,7 +35,7 @@ Preconditions:
 - **打开团队页并新建。** 运行 `pnpm -s dwtest ui click --role button --name 智能体团队 --exact`、`pnpm -s dwtest ui click --role button --name 新建团队`。弹窗「新建智能体团队」中运行 `pnpm -s dwtest ui fill --dialog --role textbox --name 团队名称 --value 测试验证团队`（默认类型「短篇」），截图保存至 `<日期>-agent-teams/1-new-team-dialog.png`。
 - **确认创建。** 运行 `pnpm -s dwtest ui click --dialog --role button --name 确认 --exact`、`pnpm -s dwtest ui wait --role dialog --name 新建智能体团队 --gone`。界面自动进入「测试验证团队」详情页。
 - **填写团队使用说明。** 核对页首「团队使用说明」初始为空，右侧是并行开关，字段下方没有提示小字。运行 `pnpm -s dwtest ui fill --role textbox --name 团队使用说明 --exact --value '讨论创意时直接回答。收到「蓝笺」标记的稿件时，请审阅助手核对时间线，再由你汇总。'`，确认出现「有未保存的更改」。
-- **核对按预设添加（可选）。** 点 `pnpm -s dwtest ui click --role button --name 按预设添加` 可打开 `dialog "按预设添加"`，查看「选择预设」下拉后按 `Escape` 关闭。选中预设后「可用搭配」区平铺列出全部搭配，每个是可切换的 `button [pressed]`；取消勾选默认搭配时默认自动移到第一个勾选项，最后一个勾选项不可取消。保存后成员的 `dwPreset.enabledModes` 写入 `profile/config/agent-team-profiles.json`，没勾选的搭配不出现在主智能体的成员说明里，调用会报「没有在这个成员里启用」。
+- **核对按预设添加（可选）。** 点 `pnpm -s dwtest ui click --role button --name 按预设添加` 可打开 `dialog "按预设添加"`，查看「选择预设」下拉后按 `Escape` 关闭。选中预设后「可用搭配」区平铺列出全部搭配，每个是可切换的 `button [pressed]`；取消勾选默认搭配时默认自动移到第一个勾选项，最后一个勾选项不可取消。保存后成员的 `dwPreset.enabledModes` 写入 `profile/config/agent-team-profiles.json`，没勾选的搭配不出现在主智能体的成员说明里，调用会报「没有在这个成员里启用」。Antigravity、Claude Code、Codex、Pi 和云端智能体按名字选搭配：默认搭配用成员名，其他已启用搭配各有一个「成员名·搭配名」成员，点名未启用的搭配时主智能体会说明并列出可用搭配。
 - **新增子智能体并保存。** 运行 `pnpm -s dwtest ui click --role button --name 新增子智能体`，依次填写：
   - `pnpm -s dwtest ui fill --role textbox --name 名称 --exact --value 审阅助手`
   - `pnpm -s dwtest ui fill --role textbox --name 能力说明 --value 负责检查剧情连续性`

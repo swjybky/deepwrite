@@ -17,7 +17,7 @@ import {
   type TtsLocalManagerApi
 } from "./tts-local-manager";
 import { VoiceTtsPersistence, type TtsSecureStorage } from "./tts-persistence";
-import { prepareTextForTts, splitTtsSegments } from "./tts-text-chunker";
+import { splitTtsSegments, type TtsSegment } from "./tts-text-chunker";
 import {
   streamCloudTtsSegment,
   type TtsCloudProviderConfig
@@ -40,6 +40,8 @@ interface PlaybackSession {
   requestId: string;
   startSegmentIndex: number;
   controller: AbortController;
+  paused: boolean;
+  resumeWaiters: Set<() => void>;
 }
 
 type SynthesisResult =
@@ -100,7 +102,7 @@ export class VoiceTtsService {
       throw new Error("朗读请求无效，请重新选择正文后重试。");
     if (parsed.data.text.length > VOICE_TTS_MAX_TEXT_LENGTH)
       throw new Error("朗读文本过长，请分段朗读。");
-    const segments = splitTtsSegments(prepareTextForTts(parsed.data.text));
+    const segments = splitTtsSegments(parsed.data.text);
     if (segments.length === 0)
       throw new Error("没有可朗读的正文内容，请重新选择后重试。");
     const startSegmentIndex = parsed.data.startSegmentIndex ?? 0;
@@ -110,7 +112,9 @@ export class VoiceTtsService {
     const session: PlaybackSession = {
       requestId: parsed.data.requestId,
       startSegmentIndex,
-      controller: new AbortController()
+      controller: new AbortController(),
+      paused: false,
+      resumeWaiters: new Set()
     };
     this.sessions.set(ownerId, session);
     void this.run(parsed.data, segments, session, ownerId);
@@ -122,7 +126,7 @@ export class VoiceTtsService {
 
   private async run(
     input: VoiceTtsSpeakStreamInput,
-    segments: string[],
+    segments: TtsSegment[],
     session: PlaybackSession,
     ownerId: number
   ): Promise<void> {
@@ -157,7 +161,6 @@ export class VoiceTtsService {
         config = await this.persistence.resolve(profileId);
       }
       signal.throwIfAborted();
-      const speed = input.speed ?? settings.speed;
       emit({
         kind: "tts-start",
         requestId,
@@ -165,15 +168,7 @@ export class VoiceTtsService {
         sampleRate: profileId === "local-kokoro" ? LOCAL_SAMPLE_RATE : 24_000
       });
       if (config) {
-        await this.runCloud(
-          segments,
-          config,
-          voice,
-          speed,
-          session,
-          emit,
-          signal
-        );
+        await this.runCloud(segments, config, voice, session, emit, signal);
       } else {
         await this.runLocal(
           segments,
@@ -198,15 +193,48 @@ export class VoiceTtsService {
           : { message: errorMessage(error) })
       });
     } finally {
+      session.resumeWaiters.clear();
       if (this.sessions.get(ownerId) === session) this.sessions.delete(ownerId);
     }
   }
 
+  private waitUntilResumed(
+    session: PlaybackSession,
+    signal: AbortSignal
+  ): Promise<void> {
+    signal.throwIfAborted();
+    if (!session.paused) return Promise.resolve();
+    return new Promise<void>((resolve, reject) => {
+      const cleanup = () => {
+        session.resumeWaiters.delete(onResume);
+        signal.removeEventListener("abort", onAbort);
+      };
+      const onResume = () => {
+        cleanup();
+        if (signal.aborted) {
+          reject(signal.reason);
+          return;
+        }
+        resolve();
+      };
+      const onAbort = () => {
+        cleanup();
+        reject(signal.reason);
+      };
+      session.resumeWaiters.add(onResume);
+      signal.addEventListener("abort", onAbort, { once: true });
+      if (signal.aborted) {
+        onAbort();
+      } else if (!session.paused) {
+        onResume();
+      }
+    });
+  }
+
   private async runCloud(
-    segments: string[],
+    segments: TtsSegment[],
     config: TtsCloudProviderConfig,
     voice: string,
-    speed: number,
     session: PlaybackSession,
     emit: (event: VoiceTtsStreamEvent) => void,
     signal: AbortSignal
@@ -217,18 +245,21 @@ export class VoiceTtsService {
       segmentIndex < segments.length;
       segmentIndex += 1
     ) {
+      await this.waitUntilResumed(session, signal);
       signal.throwIfAborted();
       await streamCloudTtsSegment({
         config,
-        text: segments[segmentIndex]!,
+        text: segments[segmentIndex]!.text,
         voice,
-        speed,
+        // The renderer applies tempo once, including changes during playback.
+        speed: 1,
         signal,
         fetcher: this.fetcher,
         onChunk: (pcm, sampleRate) => {
           if (signal.aborted) return;
           emit({
             kind: "tts-chunk",
+            paragraphStart: segments[segmentIndex]!.paragraphStart,
             requestId,
             segmentIndex,
             totalSegments: segments.length,
@@ -248,7 +279,7 @@ export class VoiceTtsService {
   }
 
   private async runLocal(
-    segments: string[],
+    segments: TtsSegment[],
     voice: string,
     customDir: string,
     session: PlaybackSession,
@@ -258,7 +289,7 @@ export class VoiceTtsService {
     const synthesize = (index: number): Promise<SynthesisResult> =>
       this.localManager
         .synthesizeSegment({
-          text: segments[index]!,
+          text: segments[index]!.text,
           voice,
           customDir,
           signal: controller.signal
@@ -271,16 +302,18 @@ export class VoiceTtsService {
           }),
           (error: unknown) => ({ ok: false as const, error })
         );
-    let pending: Promise<SynthesisResult> | undefined = synthesize(
-      session.startSegmentIndex
-    );
+    let pending: Promise<SynthesisResult> | undefined;
     for (
       let index = session.startSegmentIndex;
       index < segments.length;
       index += 1
     ) {
-      const current = pending!;
-      pending = index + 1 < segments.length ? synthesize(index + 1) : undefined;
+      await this.waitUntilResumed(session, controller.signal);
+      const current = pending ?? synthesize(index);
+      pending =
+        !session.paused && index + 1 < segments.length
+          ? synthesize(index + 1)
+          : undefined;
       const result = await current;
       controller.signal.throwIfAborted();
       if (!result.ok) throw result.error;
@@ -291,6 +324,7 @@ export class VoiceTtsService {
         if (evenEnd <= offset) continue;
         emit({
           kind: "tts-chunk",
+          paragraphStart: segments[index]!.paragraphStart,
           requestId,
           segmentIndex: index,
           totalSegments: segments.length,
@@ -306,6 +340,17 @@ export class VoiceTtsService {
         totalSegments: segments.length
       });
     }
+  }
+
+  setPaused(requestId: string, paused: boolean, ownerId: number): boolean {
+    const session = this.sessions.get(ownerId);
+    if (!session || session.requestId !== requestId) return false;
+    if (session.paused === paused) return true;
+    session.paused = paused;
+    if (!paused) {
+      for (const wake of Array.from(session.resumeWaiters)) wake();
+    }
+    return true;
   }
 
   cancel(requestId: string, ownerId: number): boolean {

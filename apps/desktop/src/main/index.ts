@@ -12,6 +12,8 @@ import {
   isVirtualDirectoryCommand
 } from "./ipc/virtual-directory-commands";
 import { handleManualRevisionCommands } from "./ipc/manual-revision-commands";
+import { createManualRevisionWatcher } from "./manual-revision-watcher";
+import { ExternalControlLocateProjectResultSchema } from "@deepwrite/contracts/external-control";
 import { handleWorkGraphCommands } from "./ipc/work-graph-commands";
 import {
   installBookImageProtocolHandler,
@@ -446,6 +448,41 @@ let officialAgentStore: OfficialAgentStore | undefined;
 let officialAgentStoreDir: string | undefined;
 let unsubscribeOfficialAgentStore: (() => void) | undefined;
 const officialAgentTokenCache = new OfficialAgentSessionTokenCache();
+const manualRevisionWatcher = createManualRevisionWatcher({
+  async resolveProjectDir(workspace, bookId) {
+    const source: "catalog" | "long" | "mystery" =
+      workspace === "mystery"
+        ? "mystery"
+        : workspace === "long"
+          ? "long"
+          : "catalog";
+    const result = await supervisor.requestCommand(
+      "core",
+      createEnvelope(
+        "externalControl.locateProject",
+        { source, projectId: bookId },
+        { id: createId("cmd_mr_locate") }
+      ),
+      10_000
+    );
+    if (result.status !== "accepted") return null;
+    const parsed = ExternalControlLocateProjectResultSchema.safeParse(
+      result.payload
+    );
+    return parsed.success ? parsed.data.projectDirectory : null;
+  },
+  onChanged(bookId) {
+    broadcastEvent(
+      SystemEventEnvelopeSchema.parse(
+        createEnvelope(
+          "externalControl.resource_changed",
+          { domain: "manual_revisions", resourceId: bookId },
+          { id: createId("evt_mr_watch") }
+        )
+      )
+    );
+  }
+});
 
 function isLoopbackHttpUrl(rawUrl: string): boolean {
   try {
@@ -1012,6 +1049,14 @@ const gracefulShutdown = createGracefulShutdown({
         "external-relay",
         2300,
         () => externalRelay.shutdown(!installUpdate && externalRestartPending),
+        logShutdownStep
+      ),
+      runShutdownStep(
+        "manual-revision-watcher",
+        1_000,
+        () => {
+          manualRevisionWatcher.closeAll();
+        },
         logShutdownStep
       ),
       runShutdownStep(
@@ -2504,7 +2549,22 @@ function registerIpc(): void {
       );
       if (versionResult) return versionResult;
       const manualRevisionResult = await handleManualRevisionCommands(
-        { supervisor },
+        {
+          supervisor,
+          dialog,
+          window: BrowserWindow.fromWebContents(event.sender) ?? mainWindow,
+          documentsPath: app.getPath("documents"),
+          userDataPath: app.getPath("userData"),
+          watcher: manualRevisionWatcher,
+          broadcastResourceChanged: (change) =>
+            broadcastEvent(
+              SystemEventEnvelopeSchema.parse(
+                createEnvelope("externalControl.resource_changed", change, {
+                  id: createId("evt_manual_revision_changed")
+                })
+              )
+            )
+        },
         command
       );
       if (manualRevisionResult) return manualRevisionResult;
@@ -3586,9 +3646,72 @@ function registerIpc(): void {
             case "catalog.previewLibraryStructure":
               payload = LibraryStructurePlanSchema.parse(result.payload);
               break;
-            case "catalog.applyLibraryStructure":
+            case "catalog.applyLibraryStructure": {
               payload = LibraryStructureResultSchema.parse(result.payload);
+              const rawMoves = command.payload.operations.flatMap((op) => {
+                if (op.action !== "move-entries") return [];
+                return op.entryIds.map((entryId) => ({
+                  sourceLibraryId: op.libraryId,
+                  target: op.target,
+                  entryId
+                }));
+              });
+              if (rawMoves.length > 0) {
+                let unboundId: string | undefined;
+                if (rawMoves.some((item) => item.target.kind === "unbound")) {
+                  try {
+                    const idxRes = await supervisor.requestCommand(
+                      "core",
+                      createEnvelope(
+                        "catalog.index",
+                        {},
+                        { id: createId("catalog-index") }
+                      ),
+                      15_000
+                    );
+                    if (idxRes.status === "accepted") {
+                      const idx = CatalogIndexSnapshotSchema.parse(
+                        idxRes.payload
+                      );
+                      const libs =
+                        command.payload.domain === "material"
+                          ? idx.materials
+                          : idx.skills;
+                      unboundId = libs.find((lib) => lib.isUnbound)?.id;
+                    }
+                  } catch {
+                    // Best-effort lookup for unbound target library id.
+                  }
+                }
+                const resolvedMoves = rawMoves.flatMap((item) => {
+                  const targetLibraryId =
+                    item.target.kind === "library"
+                      ? item.target.libraryId
+                      : unboundId;
+                  return targetLibraryId &&
+                    targetLibraryId !== item.sourceLibraryId
+                    ? [
+                        {
+                          sourceLibraryId: item.sourceLibraryId,
+                          targetLibraryId,
+                          entryId: item.entryId
+                        }
+                      ]
+                    : [];
+                });
+                if (resolvedMoves.length > 0) {
+                  await (bookTemplateStore ??= new BookTemplateStore(
+                    configurationPath
+                  ))
+                    .migrateMovedEntryBindings(
+                      command.payload.domain,
+                      resolvedMoves
+                    )
+                    .catch(() => undefined);
+                }
+              }
               break;
+            }
             case "catalog.index":
               payload = CatalogIndexSnapshotSchema.parse(result.payload);
               break;
@@ -3646,6 +3769,22 @@ function registerIpc(): void {
               break;
             case "catalog.moveLibraryEntry":
               payload = MoveLibraryEntryResultSchema.parse(result.payload);
+              if (
+                command.payload.sourceLibraryId !==
+                command.payload.targetLibraryId
+              ) {
+                await (bookTemplateStore ??= new BookTemplateStore(
+                  configurationPath
+                ))
+                  .migrateMovedEntryBindings(command.payload.domain, [
+                    {
+                      sourceLibraryId: command.payload.sourceLibraryId,
+                      targetLibraryId: command.payload.targetLibraryId,
+                      entryId: command.payload.entryId
+                    }
+                  ])
+                  .catch(() => undefined);
+              }
               break;
             case "catalog.updateLibrary":
               payload = CatalogLibrarySchema.parse(result.payload);

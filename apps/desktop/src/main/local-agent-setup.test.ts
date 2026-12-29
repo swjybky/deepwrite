@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
 import { beforeEach, afterEach, it, expect, vi } from "vitest";
@@ -15,6 +15,8 @@ import {
   localProgramDirectories
 } from "../extras/local-agent-env";
 import { LocalAgentSetup } from "./local-agent-setup";
+import { UtilityCommandTimeoutError } from "./supervisor";
+import { fetchAntigravity, resolveAntigravityProxy } from "./antigravity";
 import { inspectPiSubagents, installPiSubagents } from "./local-pi-subagents";
 import { loginPiChatGPT } from "./local-pi-oauth";
 import {
@@ -29,7 +31,10 @@ vi.mock("./local-pi-subagents", () => ({
   inspectPiSubagents: vi.fn(),
   installPiSubagents: vi.fn()
 }));
-vi.mock("./local-pi-oauth", () => ({ loginPiChatGPT: vi.fn() }));
+vi.mock("./local-pi-oauth", async (original) => ({
+  ...(await original<typeof import("./local-pi-oauth")>()),
+  loginPiChatGPT: vi.fn()
+}));
 vi.mock("./local-agent-program", async (original) => ({
   ...(await original<typeof import("./local-agent-program")>()),
   findLocalProgram: vi.fn(),
@@ -37,7 +42,8 @@ vi.mock("./local-agent-program", async (original) => ({
 }));
 vi.mock("./antigravity", async (original) => ({
   ...(await original<typeof import("./antigravity")>()),
-  resolveAntigravityProxy: async () => undefined
+  fetchAntigravity: vi.fn(async () => new Response("ok")),
+  resolveAntigravityProxy: vi.fn(async () => undefined)
 }));
 
 let directory: string;
@@ -48,6 +54,8 @@ const program = {
 };
 beforeEach(async () => {
   vi.clearAllMocks();
+  vi.mocked(loginPiChatGPT).mockReset();
+  vi.mocked(resolveAntigravityProxy).mockReset().mockResolvedValue(undefined);
   directory = await mkdtemp(join(tmpdir(), "dw-local-config-"));
   vi.stubEnv("PI_CODING_AGENT_DIR", join(directory, "pi"));
   vi.stubEnv("CODEX_HOME", join(directory, "codex"));
@@ -64,7 +72,11 @@ afterEach(async () => {
   vi.unstubAllEnvs();
   await rm(directory, { recursive: true, force: true });
 });
-function fixture(provider: LocalAgentProvider) {
+function fixture(
+  provider: LocalAgentProvider,
+  beforeRequest?: (type: string, payload: unknown) => void,
+  activeCodexDir?: () => Promise<string | undefined>
+) {
   const probe: LocalAgentProbe = {
     state: "ready",
     identity: "private-identity",
@@ -79,10 +91,12 @@ function fixture(provider: LocalAgentProvider) {
   };
   const setup = new LocalAgentSetup(provider, {
     directory,
+    ...(activeCodexDir ? { activeCodexDir } : {}),
     choose: async () => program.executable,
     hasRun: () => false,
     openExternal: vi.fn(async () => {}),
     async request(target, command) {
+      beforeRequest?.(command.type, command.payload);
       if (
         target === "core" &&
         command.type === "core.antigravity_prepare_runtime"
@@ -140,6 +154,284 @@ it.each(["codex", "claude-code", "pi"] as const)(
     expect((await fixture(provider).setup.setup("state")).enabled).toBe(false);
   }
 );
+it("prepares Pi without the Antigravity account and keeps local failures distinct from connectivity", async () => {
+  const { setup } = fixture("pi", (type, payload) => {
+    if (
+      type === "core.antigravity_prepare_runtime" &&
+      (payload as { agent?: string }).agent !== "pi"
+    )
+      throw new Error("Antigravity configuration unavailable");
+  });
+  expect(await setup.setup("enable")).toMatchObject({
+    state: "ready",
+    version: program.version
+  });
+  const broken = fixture("pi", () => {
+    throw new Error("local filesystem");
+  });
+  expect((await broken.setup.setup("enable")).state).toBe("unavailable");
+});
+
+it("keeps Pi login and plugin detection independent of a broken Codex account index", async () => {
+  const { setup } = fixture("pi", undefined, async () => {
+    throw new Error("invalid Codex index");
+  });
+  expect(await setup.setup("enable")).toMatchObject({
+    state: "ready",
+    pi: { codexAuthReuse: "unavailable", subagents: { state: "ready" } }
+  });
+});
+
+it("reports utility timeouts separately from network errors", async () => {
+  const { setup } = fixture("pi", (type) => {
+    if (type === "agent.local_inspect")
+      throw new UtilityCommandTimeoutError("inspect");
+  });
+  expect(await setup.setup("enable")).toMatchObject({
+    version: program.version,
+    state: "timeout",
+    pi: { subagents: { state: "ready" } }
+  });
+});
+
+it("keeps fresh Pi version and plugin state when the first inspection fails, without enabling runs", async () => {
+  const { setup, selection } = fixture("pi", (type) => {
+    if (type === "agent.local_inspect")
+      throw new Error("Invalid local response");
+  });
+  expect(await setup.setup("enable")).toMatchObject({
+    version: program.version,
+    state: "unavailable",
+    pi: { subagents: { state: "ready", version: "0.91.0" } }
+  });
+  expect(() => setup.requireEnabled(selection)).toThrow();
+});
+
+it("keeps the plugin result on a first offline response and lets users retry sign-in", async () => {
+  const { setup, probe } = fixture("pi");
+  probe.state = "offline";
+  expect(await setup.setup("enable")).toMatchObject({
+    state: "offline",
+    version: program.version,
+    pi: { subagents: { state: "ready" } },
+    models: []
+  });
+  probe.state = "ready";
+  expect((await setup.setup("login-chatgpt")).state).toBe("ready");
+});
+
+it("routes Pi, npm and ChatGPT sign-in independently and honors the switch on redetection", async () => {
+  vi.mocked(resolveAntigravityProxy).mockImplementation(async (enabled, url) =>
+    !enabled
+      ? undefined
+      : url === "https://registry.npmjs.org/"
+        ? "http://npm.local:7890"
+        : "socks5h://pi.local:1234"
+  );
+  const launches: unknown[] = [];
+  const { setup } = fixture("pi", (type, payload) => {
+    if (type === "agent.local_inspect") launches.push(payload);
+  });
+  vi.mocked(loginPiChatGPT).mockImplementation(async ({ fetch }) => {
+    await fetch("https://auth.openai.com/oauth/token", {});
+  });
+  for (const enabled of [true, false]) {
+    vi.mocked(inspectPiSubagents).mockResolvedValueOnce({
+      status: { state: "missing" }
+    });
+    await setup.setup(enabled ? "enable" : "proxy-off");
+    expect(launches.at(-1)).toMatchObject({
+      proxyUrl: enabled ? "socks5h://pi.local:1234" : undefined
+    });
+    expect(installPiSubagents).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        proxyUrl: enabled ? "http://npm.local:7890" : undefined
+      })
+    );
+    await setup.setup("login-chatgpt");
+    expect(fetchAntigravity).toHaveBeenLastCalledWith(
+      "https://auth.openai.com/oauth/token",
+      {},
+      enabled
+    );
+    await setup.setup("update");
+    expect(updateLocalProgram).toHaveBeenLastCalledWith(
+      "pi",
+      directory,
+      directory,
+      enabled ? "http://npm.local:7890" : undefined,
+      program.executable
+    );
+  }
+  expect(resolveAntigravityProxy).toHaveBeenCalledWith(
+    true,
+    "https://chatgpt.com/"
+  );
+});
+
+it("resolves Pi writing proxies by the selected model provider and custom baseUrl instead of always querying ChatGPT", async () => {
+  const piDir = join(directory, "pi");
+  await mkdir(piDir, { recursive: true });
+  await writeFile(
+    join(piDir, "models.json"),
+    JSON.stringify({
+      providers: {
+        inhouse: {
+          baseUrl: "https://relay.internal.example:8443/v1",
+          models: [
+            { id: "api/plain" },
+            {
+              id: "special",
+              baseUrl: "https://special.relay.example/v1/chat?token=secret"
+            }
+          ]
+        },
+        openai: {
+          baseUrl: "https://cn-mirror.example/v1"
+        }
+      }
+    })
+  );
+  const { setup, probe } = fixture("pi");
+  probe.models = [
+    { id: "openai-codex/gpt", name: "GPT", thoughtLevels: [] },
+    { id: "deepseek/deepseek-chat", name: "DeepSeek", thoughtLevels: [] },
+    { id: "anthropic/claude-sonnet", name: "Claude", thoughtLevels: [] },
+    { id: "inhouse/api/plain", name: "Inhouse", thoughtLevels: [] },
+    { id: "inhouse/special", name: "Special", thoughtLevels: [] },
+    { id: "openai/gpt-custom", name: "OpenAI Mirror", thoughtLevels: [] },
+    { id: "future-ext/model-a", name: "Future Extension", thoughtLevels: [] },
+    { id: "unknown/model-x", name: "Unknown", thoughtLevels: [] }
+  ];
+  probe.proxyTargets = {
+    "future-ext/model-a": "https://probed.provider.example/"
+  };
+
+  // Policy A: ChatGPT proxied, domestic/internal direct, Anthropic & special on distinct proxies.
+  vi.mocked(resolveAntigravityProxy).mockImplementation(
+    async (enabled, url) => {
+      if (!enabled) return undefined;
+      switch (url) {
+        case "https://chatgpt.com/":
+          return "http://chatgpt-proxy.local:7890";
+        case "https://api.deepseek.com/":
+        case "https://relay.internal.example:8443/":
+        case "https://cn-mirror.example/":
+          return undefined;
+        case "https://api.anthropic.com/":
+          return "socks5h://anthropic-proxy.local:1080";
+        case "https://special.relay.example/":
+          return "http://special-proxy.local:8888";
+        case "https://probed.provider.example/":
+          return "http://probed-proxy.local:9001";
+        default:
+          return "http://unexpected.local:9999";
+      }
+    }
+  );
+
+  const enabledState = await setup.setup("enable");
+  expect(enabledState).not.toHaveProperty("proxyTargets");
+  expect(
+    await readFile(join(directory, "local-pi.json"), "utf8")
+  ).not.toContain("probed.provider.example");
+
+  const cases = [
+    [
+      "openai-codex/gpt",
+      "https://chatgpt.com/",
+      "http://chatgpt-proxy.local:7890"
+    ],
+    ["deepseek/deepseek-chat", "https://api.deepseek.com/", undefined],
+    [
+      "anthropic/claude-sonnet",
+      "https://api.anthropic.com/",
+      "socks5h://anthropic-proxy.local:1080"
+    ],
+    ["inhouse/api/plain", "https://relay.internal.example:8443/", undefined],
+    [
+      "inhouse/special",
+      "https://special.relay.example/",
+      "http://special-proxy.local:8888"
+    ],
+    ["openai/gpt-custom", "https://cn-mirror.example/", undefined],
+    [
+      "future-ext/model-a",
+      "https://probed.provider.example/",
+      "http://probed-proxy.local:9001"
+    ],
+    [
+      "unknown/model-x",
+      "https://chatgpt.com/",
+      "http://chatgpt-proxy.local:7890"
+    ]
+  ] as const;
+
+  for (const [model, expectedUrl, expectedProxy] of cases) {
+    vi.mocked(resolveAntigravityProxy).mockClear();
+    const run = await setup.beginRun({ provider: "pi", model });
+    try {
+      expect(resolveAntigravityProxy).toHaveBeenCalledExactlyOnceWith(
+        true,
+        expectedUrl
+      );
+      expect(run.launch.proxyUrl).toBe(expectedProxy);
+    } finally {
+      run.release();
+    }
+  }
+
+  // Opposite policy B: ChatGPT DIRECT while DeepSeek requires a proxy.
+  vi.mocked(resolveAntigravityProxy).mockImplementation(
+    async (enabled, url) => {
+      if (!enabled) return undefined;
+      if (url === "https://chatgpt.com/") return undefined;
+      if (url === "https://api.deepseek.com/")
+        return "http://deepseek-proxy.local:7891";
+      return undefined;
+    }
+  );
+
+  const deepseekRun = await setup.beginRun({
+    provider: "pi",
+    model: "deepseek/deepseek-chat"
+  });
+  try {
+    expect(deepseekRun.launch.proxyUrl).toBe(
+      "http://deepseek-proxy.local:7891"
+    );
+  } finally {
+    deepseekRun.release();
+  }
+
+  const chatgptRun = await setup.beginRun({
+    provider: "pi",
+    model: "openai-codex/gpt"
+  });
+  try {
+    expect(chatgptRun.launch.proxyUrl).toBeUndefined();
+  } finally {
+    chatgptRun.release();
+  }
+
+  // Respects proxy-off even for a proxied provider.
+  await setup.setup("proxy-off");
+  vi.mocked(resolveAntigravityProxy).mockClear();
+  const directRun = await setup.beginRun({
+    provider: "pi",
+    model: "deepseek/deepseek-chat"
+  });
+  try {
+    expect(resolveAntigravityProxy).toHaveBeenCalledExactlyOnceWith(
+      false,
+      "https://api.deepseek.com/"
+    );
+    expect(directRun.launch.proxyUrl).toBeUndefined();
+  } finally {
+    directRun.release();
+  }
+});
+
 it("prepares a missing Pi extension automatically and keeps it current with CLI upgrades", async () => {
   const { setup } = fixture("pi");
   vi.mocked(inspectPiSubagents).mockResolvedValueOnce({

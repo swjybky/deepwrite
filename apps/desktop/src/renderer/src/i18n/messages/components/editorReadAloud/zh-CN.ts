@@ -8,6 +8,7 @@ export default {
   resumeReading: "继续朗读",
   stopReading: "停止朗读",
   changeSpeed: "切换朗读语速",
+  returnToReading: "回到朗读位置",
   readAloudProgress: "朗读进度 {current}/{total}",
   configureTtsFirst:
     "请先在 设置 → 自定义模型 → 语音朗读 中配置朗读模型，或安装本地离线语音。",

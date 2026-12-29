@@ -5,7 +5,8 @@ import {
   emptyLibraryOrganization,
   isBuiltinCatalogProjectId,
   type CatalogProjectManifest,
-  type LibraryStructureRequest
+  type LibraryStructureRequest,
+  type MovedResourceEntrySpec
 } from "@deepwrite/contracts";
 import { type ProjectTransactionFileOperation } from "../project-transaction";
 import { readNoFollowFile } from "../long-project-store/io";
@@ -52,6 +53,7 @@ export async function createStructurePlanContext(
   const refs = new Map<string, string>();
   const summary: string[] = [];
   const fingerprints: string[] = [];
+  const movedEntries: MovedResourceEntrySpec[] = [];
   const registryText = (
     await readNoFollowFile(
       ctx.registryPath,
@@ -309,6 +311,7 @@ export async function createStructurePlanContext(
     items,
     summary,
     fingerprints,
+    movedEntries,
     registryText,
     baseVersion,
     resolveId,

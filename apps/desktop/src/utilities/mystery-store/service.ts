@@ -17,8 +17,11 @@ import {
   MysteryWorkspaceOperationError,
   MysteryWriteAgentsMdInputSchema,
   MysteryWriteDocumentInputSchema,
+  rewriteMovedEntryBindings,
   type CommandEnvelope,
-  type CommandResult
+  type CommandResult,
+  type LinkedResourceEntriesByLibraryInput,
+  type MovedResourceEntrySpec
 } from "@deepwrite/contracts";
 import { MysteryProjectCatalog } from "./catalog";
 import { MysteryProjectStore } from "./project-store";
@@ -79,6 +82,8 @@ export class MysteryWorkspaceService {
     bookId: string;
     linkedMaterialIds: string[];
     linkedSkillIds: string[];
+    linkedMaterialEntries?: LinkedResourceEntriesByLibraryInput | undefined;
+    linkedSkillEntries?: LinkedResourceEntriesByLibraryInput | undefined;
     expectedRevision?: number | undefined;
   }) {
     const input = MysteryUpdateBindingsInputSchema.parse(rawInput);
@@ -88,10 +93,57 @@ export class MysteryWorkspaceService {
       input.bookId,
       input.linkedMaterialIds,
       input.linkedSkillIds,
-      input.expectedRevision
+      input.expectedRevision,
+      {
+        linkedMaterialEntries: input.linkedMaterialEntries,
+        linkedSkillEntries: input.linkedSkillEntries
+      }
     );
     await this.catalog.updateSummary(input.bookId, opened.summary);
     return opened;
+  }
+
+  async migrateMovedEntryBindings(
+    domain: "material" | "skill",
+    moves: readonly MovedResourceEntrySpec[]
+  ): Promise<void> {
+    if (moves.length === 0) return;
+    const listed = await this.list();
+    for (const summary of listed.books) {
+      try {
+        const opened = await this.open({ bookId: summary.id });
+        const wholeIds =
+          domain === "material"
+            ? opened.book.linkedMaterialIds
+            : opened.book.linkedSkillIds;
+        const rawEntries =
+          domain === "material"
+            ? opened.book.linkedMaterialEntries
+            : opened.book.linkedSkillEntries;
+        const rewritten = rewriteMovedEntryBindings(
+          wholeIds,
+          rawEntries,
+          moves
+        );
+        if (!rewritten.changed) continue;
+        await this.updateBindings({
+          bookId: summary.id,
+          linkedMaterialIds: opened.book.linkedMaterialIds,
+          linkedSkillIds: opened.book.linkedSkillIds,
+          linkedMaterialEntries:
+            domain === "material"
+              ? (rewritten.entryBindings ?? {})
+              : opened.book.linkedMaterialEntries,
+          linkedSkillEntries:
+            domain === "skill"
+              ? (rewritten.entryBindings ?? {})
+              : opened.book.linkedSkillEntries,
+          expectedRevision: opened.book.revision
+        });
+      } catch {
+        // Skip unreadable or concurrently modified mystery books.
+      }
+    }
   }
 
   async getWorkspaceIndex(bookId: string) {

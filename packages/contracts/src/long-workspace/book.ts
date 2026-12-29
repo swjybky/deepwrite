@@ -2,7 +2,9 @@ import { z } from "zod";
 
 import {
   LinkedMaterialIdsByKindSchema,
-  LinkedSkillIdsByKindSchema
+  LinkedResourceEntriesByLibrarySchema,
+  LinkedSkillIdsByKindSchema,
+  withOptionalResourceEntryBindings
 } from "../catalog";
 import {
   LONG_WORKSPACE_INDEX_FILE_ID,
@@ -72,6 +74,8 @@ const LongBookSharedShape = {
   status: z.enum(["editing", "completed"]),
   linkedMaterialIdsByKind: LinkedMaterialIdsByKindSchema,
   linkedSkillIdsByKind: LinkedSkillIdsByKindSchema,
+  linkedMaterialEntries: LinkedResourceEntriesByLibrarySchema.optional(),
+  linkedSkillEntries: LinkedResourceEntriesByLibrarySchema.optional(),
   linkedResourceStageScopes: LongLinkedResourceStageScopesSchema.optional(),
   createdAt: LongTimestampSchema,
   updatedAt: LongTimestampSchema
@@ -142,7 +146,13 @@ export function createLongBookMetadata(book: LongBook): LongBookMetadata {
     status: book.status,
     linkedMaterialIdsByKind: book.linkedMaterialIdsByKind,
     linkedSkillIdsByKind: book.linkedSkillIdsByKind,
-    linkedResourceStageScopes: book.linkedResourceStageScopes,
+    ...withOptionalResourceEntryBindings(
+      book.linkedMaterialEntries,
+      book.linkedSkillEntries
+    ),
+    ...(book.linkedResourceStageScopes
+      ? { linkedResourceStageScopes: book.linkedResourceStageScopes }
+      : {}),
     createdAt: book.createdAt,
     updatedAt: book.updatedAt
   });

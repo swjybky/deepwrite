@@ -10,8 +10,10 @@ import {
   watch
 } from "vue";
 import {
+  canonicalizeResourceEntryBindings,
   flattenMaterialIdsByKind,
-  flattenSkillIdsByKind
+  flattenSkillIdsByKind,
+  type LinkedResourceEntriesByLibrary
 } from "@deepwrite/contracts/renderer";
 import {
   saveBookAgentTeamBinding,
@@ -60,6 +62,8 @@ const selection = reactive(
     initialMaterials: props.target.initialMaterials,
     initialSkillIds: props.target.initialSkillIds,
     initialMaterialIds: props.target.initialMaterialIds,
+    initialSkillEntries: props.target.initialSkillEntries,
+    initialMaterialEntries: props.target.initialMaterialEntries,
     preserveMissing: true
   })
 );
@@ -106,15 +110,32 @@ function showBindingName(event: MouseEvent, key: string): void {
   bindingTitleObserver.observe(title);
 }
 
+const initialSkillIds =
+  props.target.initialSkillIds ??
+  flattenSkillIdsByKind(props.target.initialSkills);
+const initialMaterialIds =
+  props.target.initialMaterialIds ??
+  flattenMaterialIdsByKind(props.target.initialMaterials);
+
 const saved = shallowReactive<Record<Section, readonly string[]>>({
-  skill:
-    props.target.initialSkillIds ??
-    flattenSkillIdsByKind(props.target.initialSkills),
-  material:
-    props.target.initialMaterialIds ??
-    flattenMaterialIdsByKind(props.target.initialMaterials),
+  skill: initialSkillIds,
+  material: initialMaterialIds,
   team: []
 });
+const savedEntries = shallowReactive<{
+  skill: LinkedResourceEntriesByLibrary | undefined;
+  material: LinkedResourceEntriesByLibrary | undefined;
+}>({
+  skill: canonicalizeResourceEntryBindings(
+    initialSkillIds,
+    props.target.initialSkillEntries
+  ),
+  material: canonicalizeResourceEntryBindings(
+    initialMaterialIds,
+    props.target.initialMaterialEntries
+  )
+});
+
 const teamIds = ref<string[]>([]);
 watch(
   [loaded, () => catalog.value?.bookBindings?.[props.target.bookId]],
@@ -144,6 +165,14 @@ function idsFor(section: Section): readonly string[] {
     : selection.selectedFlatMaterialIds();
 }
 
+function entriesFor(
+  section: "skill" | "material"
+): LinkedResourceEntriesByLibrary | undefined {
+  return section === "skill"
+    ? selection.selectedSkillEntriesMap()
+    : selection.selectedMaterialEntriesMap();
+}
+
 function sameOrderedIds(
   left: readonly string[],
   right: readonly string[]
@@ -154,13 +183,21 @@ function sameOrderedIds(
   );
 }
 
+function sameEntryMap(
+  left: LinkedResourceEntriesByLibrary | undefined,
+  right: LinkedResourceEntriesByLibrary | undefined
+): boolean {
+  return JSON.stringify(left ?? null) === JSON.stringify(right ?? null);
+}
+
 function dirty(section: Section): boolean {
   const ids = idsFor(section);
   if (section === "team") return !sameOrderedIds(ids, saved.team);
-  return (
+  const wholeChanged =
     ids.length !== saved[section].length ||
-    ids.some((id) => !saved[section].includes(id))
-  );
+    ids.some((id) => !saved[section].includes(id));
+  if (wholeChanged) return true;
+  return !sameEntryMap(entriesFor(section), savedEntries[section]);
 }
 
 const changed = computed(() => sections.some(({ id }) => dirty(id)));
@@ -170,39 +207,93 @@ function loadingFor(section: Section): boolean {
 }
 
 interface BoundItem {
+  key: string;
+  kind: "whole" | "entry";
   id: string;
+  libraryId?: string;
+  entryId?: string;
   title: string;
+  subtitle?: string;
   missing: boolean;
 }
 
 const bound = computed<Record<Section, BoundItem[]>>(() => {
-  const list = (
-    ids: readonly string[],
-    titles: ReadonlyMap<string, string>,
-    fallback: (id: string) => string
-  ) =>
-    ids.map((id) => {
+  const buildLibraryBoundItems = (
+    wholeIds: readonly string[],
+    entryMap: LinkedResourceEntriesByLibrary | undefined,
+    items: readonly { id: string; title: string }[],
+    allLibraries: ReadonlyMap<
+      string,
+      {
+        id: string;
+        title: string;
+        isUnbound?: boolean | undefined;
+        entries: readonly { id: string; title: string }[];
+      }
+    >
+  ): BoundItem[] => {
+    const titles = new Map(items.map((item) => [item.id, item.title]));
+    const result: BoundItem[] = wholeIds.map((id) => {
       const title = titles.get(id);
-      return { id, title: title ?? fallback(id), missing: title === undefined };
+      return {
+        key: `whole:${id}`,
+        kind: "whole",
+        id,
+        title: title ?? id,
+        missing: title === undefined
+      };
     });
-  const titlesOf = (items: readonly { id: string; title: string }[]) =>
-    new Map(items.map((item) => [item.id, item.title]));
+    for (const [libraryId, entryIds] of Object.entries(entryMap ?? {})) {
+      const lib = allLibraries.get(libraryId);
+      const entryTitles = new Map(
+        (lib?.entries ?? []).map((entry) => [entry.id, entry.title])
+      );
+      for (const entryId of entryIds) {
+        const entryTitle = entryTitles.get(entryId);
+        const missing = !lib || entryTitle === undefined;
+        result.push({
+          key: `entry:${libraryId}:${entryId}`,
+          kind: "entry",
+          id: `${libraryId}\u0000${entryId}`,
+          libraryId,
+          entryId,
+          title: missing
+            ? bindingsT("missingEntryLabel", {
+                library: lib?.title ?? libraryId,
+                entryId
+              })
+            : entryTitle,
+          ...(lib && !lib.isUnbound && !missing ? { subtitle: lib.title } : {}),
+          missing
+        });
+      }
+    }
+    return result;
+  };
+
   return {
-    skill: list(
+    skill: buildLibraryBoundItems(
       selection.selectedSkillLibraryIds,
-      titlesOf(selection.skillItems),
-      (id) => id
+      selection.selectedSkillEntries,
+      selection.skillItems,
+      selection.allSkillById
     ),
-    material: list(
+    material: buildLibraryBoundItems(
       selection.selectedMaterialLibraryIds,
-      titlesOf(selection.materialItems),
-      (id) => id
+      selection.selectedMaterialEntries,
+      selection.materialItems,
+      selection.allMaterialById
     ),
-    team: list(
-      teamIds.value,
-      new Map((catalog.value?.teams ?? []).map((team) => [team.id, team.name])),
-      () => t("unavailableTeam")
-    )
+    team: teamIds.value.map((id) => {
+      const team = (catalog.value?.teams ?? []).find((item) => item.id === id);
+      return {
+        key: `team:${id}`,
+        kind: "whole",
+        id,
+        title: team?.name ?? t("unavailableTeam"),
+        missing: !team
+      };
+    })
   };
 });
 
@@ -225,13 +316,38 @@ function toggle(section: Section, id: string): void {
       : [...teamIds.value, id];
 }
 
+function toggleEntry(
+  section: Section,
+  libraryId: string,
+  entryId: string
+): void {
+  if (section === "skill") selection.toggleSkillEntry(libraryId, entryId);
+  else if (section === "material")
+    selection.toggleMaterialEntry(libraryId, entryId);
+}
+
+function removeBoundItem(section: Section, item: BoundItem): void {
+  if (item.kind === "entry" && item.libraryId && item.entryId) {
+    if (section === "skill") {
+      selection.removeSkillEntry(item.libraryId, item.entryId);
+    } else if (section === "material") {
+      selection.removeMaterialEntry(item.libraryId, item.entryId);
+    }
+    return;
+  }
+  toggle(section, item.id);
+}
+
 function boundFirst<T extends { id: string }>(
   items: readonly T[],
-  ids: readonly string[]
+  wholeIds: readonly string[],
+  entryMap?: LinkedResourceEntriesByLibrary
 ): T[] {
+  const isBound = (id: string) =>
+    wholeIds.includes(id) || Boolean(entryMap?.[id]?.length);
   return [
-    ...items.filter((item) => ids.includes(item.id)),
-    ...items.filter((item) => !ids.includes(item.id))
+    ...items.filter((item) => isBound(item.id)),
+    ...items.filter((item) => !isBound(item.id))
   ];
 }
 
@@ -258,9 +374,9 @@ function libraryPickerSections(
   const isGroupSelected = skill
     ? selection.isSkillGroupSelected
     : selection.isMaterialGroupSelected;
-  const selected = skill
-    ? selection.selectedSkillSet
-    : selection.selectedMaterialSet;
+  const isGroupIndeterminate = skill
+    ? selection.isSkillGroupIndeterminate
+    : selection.isMaterialGroupIndeterminate;
   const taggedLibraryIds = new Set(
     libraryItems.filter((item) => item.tag === tag).map(({ id }) => id)
   );
@@ -271,18 +387,17 @@ function libraryPickerSections(
       (tag && !memberIds.some((id) => taggedLibraryIds.has(id)))
     )
       return [];
-    const checked = isGroupSelected(group);
     return [
       {
         id: group.id,
         title: group.title,
         meta: sharingT("groupMemberCount", { count: memberIds.length }),
-        checked,
-        indeterminate: !checked && memberIds.some((id) => selected.has(id))
+        checked: isGroupSelected(group),
+        indeterminate: isGroupIndeterminate(group)
       }
     ];
   });
-  const sections: BookBindingsPickerSection[] = [
+  const resultSections: BookBindingsPickerSection[] = [
     {
       id: "group",
       label: bindingsT("groups"),
@@ -300,29 +415,31 @@ function libraryPickerSections(
       emptyText: emptyLibraryText
     }
   ];
-  if (!skill) return sections;
 
-  const individualSkills = (index.snapshot?.skills ?? [])
-    .filter((library) => library.isUnbound)
-    .flatMap((library) =>
-      library.entries.map((entry) => ({
-        id: `${library.id}\u0000${entry.id}`,
-        title: entry.title
-      }))
-    );
-  const entries = tag
-    ? []
-    : individualSkills.filter((entry) => matchesName(entry.title));
-  sections.push({
-    id: "entry",
-    label: bindingsT("individualSkills"),
-    ...(entries.length ? { note: bindingsT("individualSkillHint") } : {}),
-    items: entries,
-    emptyText: bindingsT(
-      individualSkills.length ? "noMatches" : "noIndividualSkills"
-    )
-  });
-  return sections;
+  const unboundEntries = skill
+    ? selection.unboundSkillEntries
+    : selection.unboundMaterialEntries;
+  if (unboundEntries.length > 0 && !tag) {
+    const entryMap = skill
+      ? selection.selectedSkillEntries
+      : selection.selectedMaterialEntries;
+    const filteredUnbound = unboundEntries
+      .filter((entry) => matchesName(entry.title))
+      .map<BookBindingsPickerItem>((entry) => ({
+        id: `${entry.libraryId}\u0000${entry.entryId}`,
+        title: entry.title,
+        checked: Boolean(entryMap?.[entry.libraryId]?.includes(entry.entryId)),
+        entryLibraryId: entry.libraryId,
+        entryId: entry.entryId
+      }));
+    resultSections.push({
+      id: "entry",
+      label: bindingsT(skill ? "individualSkills" : "individualMaterials"),
+      items: filteredUnbound,
+      emptyText: bindingsT("noMatches")
+    });
+  }
+  return resultSections;
 }
 
 const picker = computed(() => {
@@ -350,23 +467,51 @@ const picker = computed(() => {
   }
   const skill = section === "skill";
   const all = skill ? selection.skillItems : selection.materialItems;
+  const getMode = skill
+    ? selection.getSkillLibraryMode
+    : selection.getMaterialLibraryMode;
   const items = boundFirst(
     skill ? selection.filteredSkillItems : selection.filteredMaterialItems,
-    saved[section]
-  ).map((item) => ({
-    id: item.id,
-    title: item.title,
-    tag: item.tag,
-    meta: sharingT("entryCount", { count: item.entryCount })
-  }));
+    saved[section],
+    savedEntries[section]
+  ).map<BookBindingsPickerItem>((item) => {
+    const mode = getMode(item.id);
+    const selectedEntries =
+      mode.mode === "entries" ? new Set(mode.entryIds) : undefined;
+    const validSelectedCount =
+      mode.mode === "entries"
+        ? item.entries.filter((entry) => selectedEntries!.has(entry.id)).length
+        : 0;
+    return {
+      id: item.id,
+      title: item.title,
+      tag: item.tag,
+      meta:
+        mode.mode === "entries"
+          ? bindingsT("partialEntryCount", {
+              selected: validSelectedCount,
+              total: item.entryCount
+            })
+          : sharingT("entryCount", { count: item.entryCount }),
+      metaHighlight: mode.mode === "entries",
+      checked: mode.mode === "all",
+      indeterminate: mode.mode === "entries",
+      autoExpand: item.autoExpand,
+      entries: item.visibleEntries.map((entry) => ({
+        id: entry.id,
+        title: entry.title,
+        checked:
+          mode.mode === "all" ||
+          (mode.mode === "entries" && selectedEntries!.has(entry.id))
+      }))
+    };
+  });
   const emptyText = loading
     ? bindingsT("loading")
     : sharingT(all.length ? "noMatchingLibraries" : "noLibrariesAvailable");
   return {
     title: t(skill ? "skillLibrary" : "materialLibrary"),
-    description: skill
-      ? libraryT("linkedSkillsCanBeLoadedAsNeededAtAny")
-      : bindingsT("materialHint"),
+    description: undefined as string | undefined,
     label: skill ? libraryT("linkSkillLibraries") : t("materialLibrary"),
     loading,
     items,
@@ -462,27 +607,33 @@ async function save(): Promise<void> {
   let failed = false;
   const changes = sections
     .filter(({ id }) => dirty(id))
-    .map(({ id }) => ({
-      id,
-      ids: [...idsFor(id)],
-      expectedIds: [...saved[id]],
-      library:
-        id === "skill"
-          ? {
-              domain: id,
-              ids: [...idsFor(id)],
-              linksByKind: selection.selectedSkillLinks()
-            }
-          : id === "material"
+    .map(({ id }) => {
+      const nextEntries = id === "team" ? undefined : entriesFor(id);
+      return {
+        id,
+        ids: [...idsFor(id)],
+        entries: nextEntries,
+        expectedIds: [...saved[id]],
+        library:
+          id === "skill"
             ? {
                 domain: id,
                 ids: [...idsFor(id)],
-                linksByKind: selection.selectedMaterialLinks()
+                linksByKind: selection.selectedSkillLinks(),
+                ...(nextEntries ? { entries: nextEntries } : {})
               }
-            : undefined
-    }));
+            : id === "material"
+              ? {
+                  domain: id,
+                  ids: [...idsFor(id)],
+                  linksByKind: selection.selectedMaterialLinks(),
+                  ...(nextEntries ? { entries: nextEntries } : {})
+                }
+              : undefined
+      };
+    });
   try {
-    for (const { id, ids, expectedIds, library } of changes) {
+    for (const { id, ids, entries, expectedIds, library } of changes) {
       if (bookBindingsTarget.value !== target) return;
       try {
         if (library) {
@@ -497,6 +648,9 @@ async function save(): Promise<void> {
           });
         }
         saved[id] = ids;
+        if (id === "skill" || id === "material") {
+          savedEntries[id] = entries;
+        }
       } catch (error: unknown) {
         failed = true;
         uiMessage.error(formatError(error, t("failedToSaveTheBinding")));
@@ -599,35 +753,51 @@ onBeforeUnmount(() => {
                 <ul v-else-if="bound[id].length" class="book-bindings-items">
                   <li
                     v-for="item in bound[id]"
-                    :key="item.id"
-                    :class="{ 'is-missing': item.missing }"
-                    @mouseenter="showBindingName($event, `${id}:${item.id}`)"
+                    :key="item.key"
+                    :class="{
+                      'is-missing': item.missing,
+                      'is-entry': item.kind === 'entry'
+                    }"
+                    @mouseenter="showBindingName($event, `${id}:${item.key}`)"
                     @mouseleave="hideBindingName"
                   >
                     <AppIcon
                       class="book-bindings-item-icon"
-                      :name="item.missing ? 'close' : 'check'"
+                      :name="
+                        item.missing
+                          ? 'close'
+                          : item.kind === 'entry'
+                            ? 'file'
+                            : 'check'
+                      "
                       :size="13"
                     />
-                    <span class="book-bindings-item-title">{{
-                      item.title
-                    }}</span>
+                    <span class="book-bindings-item-title">
+                      {{ item.title }}
+                      <span v-if="item.subtitle" class="book-bindings-item-sub"
+                        >· {{ item.subtitle }}</span
+                      >
+                    </span>
                     <span v-if="item.missing" class="book-bindings-item-flag">{{
                       bindingsT("unavailable")
                     }}</span>
                     <button
                       type="button"
                       :aria-label="t('unbindValue', { name: item.title })"
-                      @click="toggle(id, item.id)"
+                      @click="removeBoundItem(id, item)"
                     >
                       ×
                     </button>
                     <span
-                      v-if="overflowingBindingKey === `${id}:${item.id}`"
+                      v-if="overflowingBindingKey === `${id}:${item.key}`"
                       class="book-bindings-item-tooltip"
                       aria-hidden="true"
                     >
-                      {{ item.title }}
+                      {{
+                        item.subtitle
+                          ? `${item.title} · ${item.subtitle}`
+                          : item.title
+                      }}
                     </span>
                   </li>
                 </ul>
@@ -645,7 +815,9 @@ onBeforeUnmount(() => {
                 <h3 id="book-bindings-editor-title">
                   {{ picker.title }}
                 </h3>
-                <p aria-live="polite">{{ picker.description }}</p>
+                <p v-if="picker.description" aria-live="polite">
+                  {{ picker.description }}
+                </p>
               </header>
               <BookBindingsPicker
                 :key="active"
@@ -661,6 +833,9 @@ onBeforeUnmount(() => {
                 :tag-options="picker.tagOptions"
                 @toggle="toggle(active, $event)"
                 @toggle-group="toggleGroup"
+                @toggle-entry="
+                  (libId, entryId) => toggleEntry(active, libId, entryId)
+                "
                 @update:search="setSearch"
                 @update:tag="setTag"
               />

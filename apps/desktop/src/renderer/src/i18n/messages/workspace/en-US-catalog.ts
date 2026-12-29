@@ -135,7 +135,11 @@ export default {
     linkedMaterialLibraryDoesNotExist:
       "Linked material library “{libraryId}” does not exist.",
     linkedSkillLibraryDoesNotExist:
-      "Linked skill library “{libraryId}” does not exist."
+      "Linked skill library “{libraryId}” does not exist.",
+    linkedMaterialEntryDoesNotExist:
+      "Linked material entry “{libraryTitle} / {entryId}” does not exist.",
+    linkedSkillEntryDoesNotExist:
+      "Linked skill entry “{libraryTitle} / {entryId}” does not exist."
   },
   creativeBookCreation: {
     theBrowserPreviewCannotSaveProjectsCreateProjectsIn:

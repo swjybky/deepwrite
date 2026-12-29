@@ -618,6 +618,14 @@ export function createRichMarkdownEditor(
   const view = createView();
   const release = registerRichMarkdownEditor(root, {
     selection,
+    textRange(start, end) {
+      const from = view.domAtPos(source.position(view.state.doc, start));
+      const to = view.domAtPos(source.position(view.state.doc, end));
+      const range = root.ownerDocument.createRange();
+      range.setStart(from.node, from.offset);
+      range.setEnd(to.node, to.offset);
+      return range;
+    },
     select(start, end, focus = true) {
       const closest = (offset: number) =>
         view.state.doc.resolve(source.position(view.state.doc, offset));

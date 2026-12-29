@@ -13,6 +13,7 @@ import {
   ShortBookGenreSchema,
   ScriptBookGenreSchema,
   LinkedMaterialIdsByKindSchema,
+  LinkedResourceEntriesByLibrarySchema,
   LinkedSkillIdsByKindSchema
 } from "./catalog";
 import type { Book } from "./catalog";
@@ -30,6 +31,8 @@ const shape = {
     .refine((ids) => new Set(ids).size === ids.length, "剧情阶段不能重复"),
   linkedMaterialIdsByKind: LinkedMaterialIdsByKindSchema,
   linkedSkillIdsByKind: LinkedSkillIdsByKindSchema,
+  linkedMaterialEntries: LinkedResourceEntriesByLibrarySchema.optional(),
+  linkedSkillEntries: LinkedResourceEntriesByLibrarySchema.optional(),
   /** Absent when the template leaves the team choice to the default. */
   linkedAgentTeamIds: LinkedAgentTeamIdsSchema.min(1).optional()
 };
@@ -53,6 +56,8 @@ export const AcademicBookTemplateDraftSchema = z
       ),
     linkedMaterialIds: UniqueTemplateIdListSchema,
     linkedSkillIds: UniqueTemplateIdListSchema,
+    linkedMaterialEntries: LinkedResourceEntriesByLibrarySchema.optional(),
+    linkedSkillEntries: LinkedResourceEntriesByLibrarySchema.optional(),
     linkedAgentTeamIds: LinkedAgentTeamIdsSchema.min(1).optional()
   })
   .strict();
@@ -84,6 +89,8 @@ export const WeMediaBookTemplateDraftSchema = z.strictObject({
   stages: WeMediaStagesSchema,
   linkedMaterialIdsByKind: LinkedMaterialIdsByKindSchema,
   linkedSkillIdsByKind: LinkedSkillIdsByKindSchema,
+  linkedMaterialEntries: LinkedResourceEntriesByLibrarySchema.optional(),
+  linkedSkillEntries: LinkedResourceEntriesByLibrarySchema.optional(),
   linkedAgentTeamIds: LinkedAgentTeamIdsSchema.min(1).optional()
 });
 export const BookTemplateDraftSchema = z.discriminatedUnion("workspaceType", [

@@ -3,6 +3,8 @@ import { AgentTeamWorkspaceTypeSchema } from "../agent-team-catalog";
 import { LinkedAgentTeamIdsSchema } from "../agent-team-book-binding";
 import {
   LinkedMaterialIdsByKindSchema,
+  LinkedResourceEntriesByLibraryInputSchema,
+  LinkedResourceEntriesByLibrarySchema,
   LinkedSkillIdsByKindSchema,
   UniqueIdListSchema
 } from "../catalog";
@@ -57,19 +59,35 @@ export const ExternalUpdateWorkBindingsInputSchema = WorkInputSchema.extend({
   linkedSkillLibraryIds: UniqueIdListSchema.optional().describe(
     "Complete replacement skill library IDs; empty clears all skills. Omit to preserve current bindings."
   ),
+  linkedMaterialEntries:
+    LinkedResourceEntriesByLibraryInputSchema.optional().describe(
+      "Complete replacement per-library material entry IDs; empty clears all single-entry material bindings. Omit to preserve current bindings."
+    ),
+  linkedSkillEntries:
+    LinkedResourceEntriesByLibraryInputSchema.optional().describe(
+      "Complete replacement per-library skill entry IDs; empty clears all single-entry skill bindings. Omit to preserve current bindings."
+    ),
   teamIds: LinkedAgentTeamIdsSchema.optional().describe(
     "Complete ordered list of explicitly bound teams; empty restores the default enabled team. Update separately from library bindings."
   )
 })
   .strict()
   .refine(
-    ({ linkedMaterialLibraryIds, linkedSkillLibraryIds, teamIds }) =>
-      teamIds === undefined
-        ? linkedMaterialLibraryIds !== undefined ||
-          linkedSkillLibraryIds !== undefined
-        : linkedMaterialLibraryIds === undefined &&
-          linkedSkillLibraryIds === undefined,
-    "Provide material and/or skill libraries, or teamIds alone."
+    ({
+      linkedMaterialLibraryIds,
+      linkedSkillLibraryIds,
+      linkedMaterialEntries,
+      linkedSkillEntries,
+      teamIds
+    }) => {
+      const hasResourcePatch =
+        linkedMaterialLibraryIds !== undefined ||
+        linkedSkillLibraryIds !== undefined ||
+        linkedMaterialEntries !== undefined ||
+        linkedSkillEntries !== undefined;
+      return teamIds === undefined ? hasResourcePatch : !hasResourcePatch;
+    },
+    "Provide material and/or skill bindings, or teamIds alone."
   );
 export type ExternalUpdateWorkBindingsInput = z.infer<
   typeof ExternalUpdateWorkBindingsInputSchema
@@ -83,6 +101,8 @@ export const ExternalWorkBindingsSchema = z
     linkedSkillLibraryIds: UniqueIdListSchema,
     linkedMaterialIdsByKind: LinkedMaterialIdsByKindSchema.optional(),
     linkedSkillIdsByKind: LinkedSkillIdsByKindSchema.optional(),
+    linkedMaterialEntries: LinkedResourceEntriesByLibrarySchema.optional(),
+    linkedSkillEntries: LinkedResourceEntriesByLibrarySchema.optional(),
     linkedResourceStageScopes: LongLinkedResourceStageScopesSchema.optional(),
     teamIds: LinkedAgentTeamIdsSchema,
     effectiveTeamIds: LinkedAgentTeamIdsSchema,

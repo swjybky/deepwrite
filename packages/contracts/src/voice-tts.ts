@@ -266,6 +266,16 @@ export const VoiceTtsCancelInputSchema = z
   .object({ requestId: TtsRequestIdSchema })
   .strict();
 
+export const VoiceTtsSetPausedInputSchema = z
+  .object({
+    requestId: TtsRequestIdSchema,
+    paused: z.boolean()
+  })
+  .strict();
+export type VoiceTtsSetPausedInput = z.infer<
+  typeof VoiceTtsSetPausedInputSchema
+>;
+
 export const VoiceTtsLocalProgressSchema = z
   .object({
     phase: z.enum([
@@ -314,6 +324,8 @@ export type VoiceTtsStreamEvent =
     }
   | {
       kind: "tts-chunk";
+      /** UTF-16 offset in the trimmed request text. */
+      paragraphStart: number;
       requestId: string;
       segmentIndex: number;
       totalSegments: number;
@@ -348,6 +360,10 @@ export const VoiceTtsCommandSchemas = [
     payload: VoiceTtsCancelInputSchema
   }),
   EnvelopeBaseSchema.extend({
+    type: z.literal("voice.tts.setPaused"),
+    payload: VoiceTtsSetPausedInputSchema
+  }),
+  EnvelopeBaseSchema.extend({
     type: z.literal("voice.tts.getLocalStatus"),
     payload: z.object({}).strict()
   }),
@@ -376,6 +392,7 @@ export interface VoiceTtsApi {
     input: VoiceTtsSpeakStreamInput
   ): Promise<VoiceTtsSpeakStreamResult>;
   cancel(input: { requestId: string }): Promise<void>;
+  setPaused?(input: VoiceTtsSetPausedInput): Promise<void>;
   getLocalStatus(): Promise<VoiceTtsLocalStatus>;
   installLocal(input?: VoiceTtsInstallLocalInput): Promise<VoiceTtsLocalStatus>;
   cancelLocalInstall(): Promise<VoiceTtsLocalStatus>;

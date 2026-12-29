@@ -26,6 +26,8 @@ const session = useManualRevisionBookSession(props.bridge, () => history.value);
     :load-record="session.loadRecord"
     :update-record-meta="session.updateRecordMeta"
     :delete-record="session.deleteRecord"
+    :clear-data="session.clearData"
+    :refresh="session.refreshBookData"
     :save-experience="session.saveExperience"
     @close="history = null"
     @fill-chat="bridge.send(history, $event, false)"

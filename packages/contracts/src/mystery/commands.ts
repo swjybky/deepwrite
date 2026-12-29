@@ -4,6 +4,7 @@ import {
   CatalogTitleSchema,
   TimestampSchema
 } from "../catalog/kinds";
+import { LinkedResourceEntriesByLibraryInputSchema } from "../catalog/resource-bindings";
 import { DocumentVersionOriginSchema } from "../document-version-origin";
 import { EnvelopeBaseSchema } from "../envelope";
 import {
@@ -39,7 +40,9 @@ export const CreateMysteryBookInputSchema = z
     genre: MysteryBookGenreSchema,
     boardSpec: MysteryBoardSpecSchema.partial().optional(),
     linkedMaterialIds: UniqueLibraryIdListSchema.optional(),
-    linkedSkillIds: UniqueLibraryIdListSchema.optional()
+    linkedSkillIds: UniqueLibraryIdListSchema.optional(),
+    linkedMaterialEntries: LinkedResourceEntriesByLibraryInputSchema.optional(),
+    linkedSkillEntries: LinkedResourceEntriesByLibraryInputSchema.optional()
   })
   .strict();
 export type CreateMysteryBookInput = z.infer<
@@ -77,6 +80,8 @@ export const MysteryUpdateBindingsInputSchema = z
     bookId: MysteryBookIdSchema,
     linkedMaterialIds: UniqueLibraryIdListSchema,
     linkedSkillIds: UniqueLibraryIdListSchema,
+    linkedMaterialEntries: LinkedResourceEntriesByLibraryInputSchema.optional(),
+    linkedSkillEntries: LinkedResourceEntriesByLibraryInputSchema.optional(),
     expectedRevision: z.number().int().nonnegative().optional()
   })
   .strict();

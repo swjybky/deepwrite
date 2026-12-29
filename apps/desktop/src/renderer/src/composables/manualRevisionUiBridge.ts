@@ -126,6 +126,7 @@ export function provideManualRevisionUi(
   ) => inConversation(book, (chat) => chat.merge(sources));
   function openHistory(book: Book, options: HistoryOptions) {
     history.value = { ...book, ...options };
+    void refreshBookData(book);
   }
   async function beforeExternalWrite(
     targetKey: string,
@@ -193,6 +194,34 @@ export function provideManualRevisionUi(
       reset: () => gate.reset?.(write?.content ?? proposal.proposedText)
     };
   }
+  async function refreshBookData(book: Book) {
+    const open = [...bookSessions].filter((item) => {
+      const current = item.book();
+      return (
+        current?.bookId === book.bookId && current.workspace === book.workspace
+      );
+    });
+    const sessions = new Set(
+      [sessionFor(book), ...open.map((item) => item.session)].filter(Boolean)
+    );
+    await Promise.all(
+      [...sessions].map((session) => session?.refreshBookData())
+    );
+  }
+  async function refreshBookById(bookId: string) {
+    const active = editor.value?.book();
+    const editorSession =
+      active?.bookId === bookId && editor.value?.session.targetKey.value
+        ? editor.value.session
+        : undefined;
+    const open = [...bookSessions]
+      .filter((item) => item.book()?.bookId === bookId)
+      .map((item) => item.session);
+    const sessions = new Set([editorSession, ...open].filter(Boolean));
+    await Promise.all(
+      [...sessions].map((session) => session?.refreshBookData())
+    );
+  }
   const bridge = {
     rememberAttachment,
     attachmentSources,
@@ -212,20 +241,8 @@ export function provideManualRevisionUi(
     sessionFor,
     navigate,
     beforeExternalWrite,
-    async refreshBookData(book: Book) {
-      const open = [...bookSessions].filter((item) => {
-        const current = item.book();
-        return (
-          current?.bookId === book.bookId &&
-          current.workspace === book.workspace
-        );
-      });
-      await Promise.all(
-        [sessionFor(book), ...open.map((item) => item.session)].map((session) =>
-          session?.refreshBookData()
-        )
-      );
-    }
+    refreshBookData,
+    refreshBookById
   };
   provide(manualRevisionUiKey, bridge);
   return bridge;

@@ -124,5 +124,33 @@ export default {
   fileInvalid: "“{name}” is empty, over 5 MB, or not a text file",
   experienceConflict:
     "This book’s experience changed elsewhere, so it was not overwritten. Copy your edits, then reopen it.",
-  quotedTitle: "“{title}” "
+  quotedTitle: "“{title}” ",
+  clear: "Clear",
+  clearTitle: "Clear Revision Data",
+  clearRecordsOnly: "Clear revision records only ({count})",
+  clearExperienceOnly: "Clear distilled experience only",
+  clearAll: "Clear all (records and experience)",
+  clearWarning:
+    "Selected records or distilled experience for this book will be permanently removed.",
+  confirmClear: "Clear",
+  clearedRecords: "Cleared revision records",
+  clearedExperience: "Cleared distilled experience",
+  clearedAll: "Cleared all revision records and experience",
+  replaceExisting: "Replace existing records",
+  replaceRecords: "Replace existing records",
+  replaceExperience: "Replace existing experience",
+  confirmReplaceRecords:
+    "This will replace all {count} existing revision records in this book. This cannot be undone.",
+  confirmReplaceAction: "Replace",
+  confirmReplaceExperience:
+    "This will replace the current distilled experience draft. Changes take effect after saving.",
+  confirmReplaceUnsavedExperience:
+    "You have unsaved edits to distilled experience. Replacing will overwrite your unsaved draft. Continue?",
+  confirmReplaceExperienceAction: "Replace experience",
+  replaceInvalid:
+    "Some records could not be read. Replacement was aborted and existing records were kept.",
+  replaceEmpty:
+    "No valid records to import. Replacement was aborted and existing records were kept.",
+  recordsReplaced: "Replaced with {count} records",
+  dropToImport: "Drop .md files to import"
 };

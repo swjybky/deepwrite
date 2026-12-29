@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from "vue";
+import { computed, nextTick, ref, shallowRef, watch } from "vue";
 import {
   manualRevisionSourceTitle,
   type ManualRevisionChange,
@@ -15,11 +15,16 @@ import { createScopedTranslator, locale } from "../i18n";
 import { uiConfirm } from "../ui-confirm";
 import { uiMessage } from "../ui-feedback";
 import AppIcon from "./AppIcon.vue";
+import BookManagementChildDialog from "./book-management/BookManagementChildDialog.vue";
 import ManualRevisionExperiencePanel from "./ManualRevisionExperiencePanel.vue";
 import { ManualRevisionChangeCard } from "./ManualRevisionSaveDialog.vue";
 import ManualRevisionTransferDialog, {
   type ManualRevisionTransferRequest
 } from "./ManualRevisionTransferDialog.vue";
+import {
+  readManualRevisionShareFile,
+  type ManualRevisionShareFile
+} from "../utils/manualRevisionTransfer";
 import "./manual-revisions.css";
 
 const t = createScopedTranslator("components.manualRevisions");
@@ -40,6 +45,12 @@ const props = defineProps<{
     patch: ManualRevisionMetaPatch
   ): Promise<ManualRevisionRecordSummary>;
   deleteRecord(recordId: string): Promise<unknown>;
+  clearData(input: {
+    recordIds?: string[];
+    clearAllRecords?: boolean;
+    clearExperience?: boolean;
+  }): Promise<unknown>;
+  refresh?(): Promise<void>;
   saveExperience(
     content: string,
     expectedUpdatedAt?: string | null
@@ -50,6 +61,8 @@ const emit = defineEmits<{
   fillChat: [records: ManualRevisionRecord[]];
   distillExperience: [records: ManualRevisionRecord[]];
 }>();
+const historyTabs = ["records", "experience"] as const;
+const filterScopes = ["document", "book"] as const;
 const dialog = ref<HTMLElement | null>(null);
 const activeTab = ref(props.initialTab);
 const scope = ref<"document" | "book">("book");
@@ -61,14 +74,23 @@ const {
   save,
   leave,
   append,
+  replace,
   reset
 } = useManualRevisionExperience({
   doc: () => props.experience,
   write: (content, expected) => props.saveExperience(content, expected)
 });
-const transfer = ref<ManualRevisionTransferRequest | null>(null);
+const transfer = shallowRef<ManualRevisionTransferRequest | null>(null);
+const clearOpen = ref(false);
+const clearScope = ref<"records" | "experience" | "all">("all");
+const dragDepth = ref(0);
 const working = ref(false);
 const busy = computed(() => working.value || saving.value);
+const hasRecords = computed(() => props.records.length > 0);
+const hasExperience = computed(() =>
+  Boolean(props.experience?.exists || draft.value.trim())
+);
+const canClear = computed(() => hasRecords.value || hasExperience.value);
 const checked = ref<string[]>([]);
 const focusedId = ref<string | null>(null);
 const record = ref<ManualRevisionRecord | null>(null);
@@ -100,9 +122,14 @@ const allChecked = computed(
 );
 // Closing the transfer dialog or disabling the clicked button drops the focus,
 // and with it this dialog's keyboard handling.
-watch([transfer, busy], async ([request, working]) => {
+watch([transfer, clearOpen, busy], async ([request, clearing, working]) => {
   await nextTick();
-  if (!request && !working && document.activeElement === document.body)
+  if (
+    !request &&
+    !clearing &&
+    !working &&
+    document.activeElement === document.body
+  )
     dialog.value?.focus();
 });
 function toggleAll() {
@@ -129,6 +156,8 @@ watch(
     session++;
     working.value = false;
     transfer.value = null;
+    clearOpen.value = false;
+    dragDepth.value = 0;
     record.value = null;
     if (!open) return;
     activeTab.value = props.initialTab;
@@ -137,8 +166,21 @@ watch(
     focusedId.value = props.initialRecordId ?? null;
     checked.value = [];
     mode.value = "compare";
+    void props.refresh?.();
   },
   { immediate: true }
+);
+watch(activeTab, () => {
+  if (props.open) void props.refresh?.();
+});
+watch(
+  () => props.records,
+  (list) => {
+    const valid = new Set(list.map(({ id }) => id));
+    if (checked.value.some((id) => !valid.has(id))) {
+      checked.value = checked.value.filter((id) => valid.has(id));
+    }
+  }
 );
 // Ticks only ever refer to rows the user can see.
 watch(scope, () => {
@@ -150,22 +192,41 @@ watch(
     mode.value = "compare";
   }
 );
+const selectedVersionKey = computed(() => {
+  const item = selected.value;
+  if (!item) return undefined;
+  return `${item.id}|${item.contentVersion ?? ""}|${item.savedAt}|${item.title}|${item.overallNote}|${item.stats.changeCount}|${item.stats.includedCount}|${item.analysisLinks.length}`;
+});
 watch(
   [
     () =>
       props.open && activeTab.value === "records"
-        ? selected.value?.id
+        ? selectedVersionKey.value
         : undefined,
     mode
   ],
-  async ([id, view], _, cleanup) => {
+  async ([key, view], previous, cleanup) => {
     let stale = false;
     cleanup(() => {
       stale = true;
     });
-    record.value = null;
-    if (!id) return;
-    loading.value = true;
+    const id = key ? key.slice(0, key.indexOf("|")) : undefined;
+    const prevKey = previous?.[0];
+    const prevId = prevKey ? prevKey.slice(0, prevKey.indexOf("|")) : undefined;
+    const prevView = previous?.[1];
+    const isInPlaceRefresh =
+      Boolean(id) &&
+      id === prevId &&
+      view === prevView &&
+      record.value?.id === id;
+    if (!id) {
+      record.value = null;
+      return;
+    }
+    if (!isInPlaceRefresh) {
+      record.value = null;
+      loading.value = true;
+    }
     try {
       const loaded = await props.loadRecord(id, view === "full");
       if (!stale) record.value = loaded;
@@ -252,6 +313,90 @@ async function send(distill: boolean) {
     if (current === session) working.value = false;
   }
 }
+function openClearDialog() {
+  if (busy.value || !canClear.value) return;
+  clearScope.value =
+    hasRecords.value && hasExperience.value
+      ? "all"
+      : hasRecords.value
+        ? "records"
+        : "experience";
+  clearOpen.value = true;
+}
+async function confirmClear() {
+  if (busy.value || !clearOpen.value) return;
+  const target = clearScope.value;
+  const clearAllRecords = target === "records" || target === "all";
+  const clearExperience = target === "experience" || target === "all";
+  const current = session;
+  working.value = true;
+  try {
+    await props.clearData({ clearAllRecords, clearExperience });
+    if (current !== session) return;
+    if (clearAllRecords) {
+      checked.value = [];
+      focusedId.value = null;
+      record.value = null;
+    }
+    if (clearExperience) {
+      reset({
+        workspace: props.book.workspace,
+        bookId: props.book.bookId,
+        fileName: "manual-revisions/distilled-experience.md",
+        exists: false,
+        content: ""
+      });
+    }
+    clearOpen.value = false;
+    uiMessage.success(
+      t(
+        target === "all"
+          ? "clearedAll"
+          : target === "records"
+            ? "clearedRecords"
+            : "clearedExperience"
+      )
+    );
+  } catch {
+    if (current === session) uiMessage.error(t("writeFailed"));
+  } finally {
+    if (current === session) working.value = false;
+  }
+}
+function hasDraggedFiles(event: DragEvent): boolean {
+  return Boolean(event.dataTransfer?.types.includes("Files"));
+}
+function onDialogDragEnter(event: DragEvent) {
+  if (transfer.value || clearOpen.value || !hasDraggedFiles(event)) return;
+  dragDepth.value += 1;
+}
+function onDialogDragOver(event: DragEvent) {
+  if (transfer.value || clearOpen.value || !hasDraggedFiles(event)) return;
+  event.preventDefault();
+  if (event.dataTransfer) event.dataTransfer.dropEffect = "copy";
+}
+function onDialogDragLeave(event: DragEvent) {
+  if (!hasDraggedFiles(event)) return;
+  dragDepth.value = Math.max(0, dragDepth.value - 1);
+}
+async function onDialogDrop(event: DragEvent) {
+  if (transfer.value || clearOpen.value || !hasDraggedFiles(event)) return;
+  event.preventDefault();
+  dragDepth.value = 0;
+  const dropped = [...(event.dataTransfer?.files ?? [])];
+  if (!dropped.length) return;
+  const parsed: ManualRevisionShareFile[] = [];
+  for (const file of dropped) {
+    const read = await readManualRevisionShareFile(file);
+    if (!read) {
+      uiMessage.error(t("fileInvalid", { name: file.name }));
+      continue;
+    }
+    parsed.push(read);
+  }
+  if (!parsed.length) return;
+  transfer.value = { mode: "load", from: activeTab.value, files: parsed };
+}
 async function close() {
   if (!working.value && (await leave())) emit("close");
 }
@@ -268,18 +413,26 @@ async function close() {
       <section
         ref="dialog"
         class="workspace-dialog manual-revision-dialog is-history"
-        :inert="Boolean(transfer)"
+        :class="{ 'is-drag-over': dragDepth > 0 }"
+        :inert="Boolean(transfer || clearOpen)"
         tabindex="-1"
         role="dialog"
         aria-modal="true"
         :aria-label="t('toolbar')"
+        @dragenter="onDialogDragEnter"
+        @dragover="onDialogDragOver"
+        @dragleave="onDialogDragLeave"
+        @drop="onDialogDrop"
       >
+        <div v-if="dragDepth > 0" class="manual-revision-drop-overlay">
+          <span>{{ t("dropToImport") }}</span>
+        </div>
         <header>
           <div class="dialog-header-main">
             <h2>{{ t("toolbar") }}</h2>
             <div class="view-tabs" role="tablist" :aria-label="t('toolbar')">
               <button
-                v-for="tab in ['records', 'experience'] as const"
+                v-for="tab in historyTabs"
                 :key="tab"
                 type="button"
                 role="tab"
@@ -312,6 +465,14 @@ async function close() {
             >
               <AppIcon name="external" :size="13" />{{ t("share") }}
             </button>
+            <button
+              type="button"
+              class="inline-mini-btn is-danger"
+              :disabled="busy || !canClear"
+              @click="openClearDialog"
+            >
+              <AppIcon name="trash" :size="13" />{{ t("clear") }}
+            </button>
           </div>
           <button
             type="button"
@@ -330,7 +491,7 @@ async function close() {
               <div class="history-filter-bar">
                 <div class="view-tabs">
                   <button
-                    v-for="filter in ['document', 'book'] as const"
+                    v-for="filter in filterScopes"
                     :key="filter"
                     type="button"
                     :class="{ 'is-active': scope === filter }"
@@ -383,7 +544,9 @@ async function close() {
                         v-if="manualRevisionSourceTitle(item)"
                         class="analyzed-pill is-shared"
                         >{{
-                          t("from", { title: manualRevisionSourceTitle(item)! })
+                          t("from", {
+                            title: manualRevisionSourceTitle(item) || ""
+                          })
                         }}</span
                       ></span
                     >
@@ -528,10 +691,78 @@ async function close() {
     :request="transfer"
     :book="book"
     :experience="draft"
+    :experience-dirty="dirty"
     :record-ids="shareIds"
+    :existing-record-count="records.length"
     :save-experience="save"
     :append-experience="append"
+    :replace-experience="replace"
     @close="transfer = null"
     @loaded-experience="activeTab = 'experience'"
   />
+  <BookManagementChildDialog
+    v-if="open && clearOpen"
+    :title="t('clearTitle')"
+    :pending="busy"
+    @close="clearOpen = false"
+    @submit="confirmClear"
+  >
+    <div
+      class="clear-options-list"
+      role="radiogroup"
+      :aria-label="t('clearTitle')"
+    >
+      <label class="clear-option-row" :class="{ 'is-disabled': !hasRecords }">
+        <input
+          v-model="clearScope"
+          type="radio"
+          name="manual-revision-clear-scope"
+          value="records"
+          :disabled="!hasRecords || busy"
+        />
+        <span>{{ t("clearRecordsOnly", { count: records.length }) }}</span>
+      </label>
+      <label
+        class="clear-option-row"
+        :class="{ 'is-disabled': !hasExperience }"
+      >
+        <input
+          v-model="clearScope"
+          type="radio"
+          name="manual-revision-clear-scope"
+          value="experience"
+          :disabled="!hasExperience || busy"
+        />
+        <span>{{ t("clearExperienceOnly") }}</span>
+      </label>
+      <label class="clear-option-row">
+        <input
+          v-model="clearScope"
+          type="radio"
+          name="manual-revision-clear-scope"
+          value="all"
+          :disabled="!canClear || busy"
+        />
+        <span>{{ t("clearAll") }}</span>
+      </label>
+    </div>
+    <p class="clear-warning-text">{{ t("clearWarning") }}</p>
+    <template #actions>
+      <button
+        type="button"
+        class="dialog-secondary-button"
+        :disabled="busy"
+        @click="clearOpen = false"
+      >
+        {{ t("cancel") }}
+      </button>
+      <button
+        type="submit"
+        class="dialog-primary-button is-danger"
+        :disabled="busy"
+      >
+        {{ t("confirmClear") }}
+      </button>
+    </template>
+  </BookManagementChildDialog>
 </template>

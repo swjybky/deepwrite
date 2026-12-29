@@ -8,6 +8,7 @@ export default {
   resumeReading: "Resume reading",
   stopReading: "Stop reading",
   changeSpeed: "Change reading speed",
+  returnToReading: "Return to current paragraph",
   readAloudProgress: "Read-aloud progress {current}/{total}",
   configureTtsFirst:
     "Configure a read-aloud model in Settings → Custom models → Read aloud, or install the local offline voice first.",

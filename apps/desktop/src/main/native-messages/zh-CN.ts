@@ -125,6 +125,9 @@ export default {
   chooseBookShareArchive: "选择作品迁移分享包",
   bookShareArchive: "DeepWrite 作品压缩包",
   bookShareBundleSuffix: "完整分享包",
+  chooseManualRevisionFiles: "选择改稿经验或记录文件",
+  manualRevisionShareFiles: "Markdown 与文本文件",
+  allFiles: "所有文件",
   windowUnresponsiveTitle: "DeepWrite 页面无响应",
   windowUnresponsiveDetail:
     "当前窗口已停止响应。你可以继续等待恢复、重新加载窗口，或强制退出应用（未保存的编辑可能会丢失）。",

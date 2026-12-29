@@ -3,6 +3,8 @@ import {
   mkdtemp,
   readFile,
   readdir,
+  realpath,
+  rename,
   rm,
   symlink,
   unlink,
@@ -53,7 +55,9 @@ const save = {
 let root: string, local: string, formal: string, store: ManualRevisionStore;
 
 beforeEach(async () => {
-  root = await mkdtemp(join(tmpdir(), "dw-revisions-"));
+  // The store works on real paths; Windows CI hands out an 8.3 short temp path,
+  // which would never match the paths the store passes to an injected rename.
+  root = await realpath(await mkdtemp(join(tmpdir(), "dw-revisions-")));
   local = join(root, ".deepwrite", "manual-revisions");
   formal = join(root, "manual-revisions");
   store = new ManualRevisionStore(async (ref) => {
@@ -339,6 +343,270 @@ describe("manual revision files", () => {
     ).toMatchObject({ reason: { code: "manual_revisions.limit_reached" } });
     expect(await store.list(book)).toHaveLength(
       MANUAL_REVISION_MAX_RECORDS_PER_BOOK
+    );
+  });
+
+  it("clears selected or all records and experience and rebuilds index-cache.json", async () => {
+    const first = await store.save({ ...save, title: "一" });
+    const second = await store.save({ ...save, title: "二" });
+    await store.writeExperience({ ...book, content: "经验正文" });
+
+    expect(await store.clear({ ...book, recordIds: [first.id] })).toEqual({
+      deletedRecordIds: [first.id],
+      deletedRecords: 1,
+      clearedExperience: false
+    });
+    expect((await store.list(book)).map((r) => r.id)).toEqual([second.id]);
+    expect(
+      Object.keys(
+        JSON.parse(await readFile(join(local, "index-cache.json"), "utf8"))
+      )
+    ).toEqual([second.id]);
+
+    expect(
+      await store.clear({
+        ...book,
+        clearAllRecords: true,
+        clearExperience: true
+      })
+    ).toEqual({
+      deletedRecordIds: [second.id],
+      deletedRecords: 1,
+      clearedExperience: true
+    });
+    expect(await store.list(book)).toEqual([]);
+    expect(await store.readExperience(book)).toMatchObject({
+      exists: false,
+      content: ""
+    });
+    expect(
+      JSON.parse(await readFile(join(local, "index-cache.json"), "utf8"))
+    ).toEqual({});
+  });
+
+  it("replaces existing records when importRecords is called with replace=true", async () => {
+    const oldOne = await store.save({ ...save, title: "旧记录" });
+    const exported = await store.exportRecords({
+      ...book,
+      sourceTitle: "来源",
+      recordIds: [oldOne.id]
+    });
+    const replacedText = exported.records[0]!.text.replaceAll(
+      oldOne.id,
+      "mr_replaced_0001"
+    ).replace("旧记录", "新记录");
+
+    expect(
+      await store.importRecords({
+        ...book,
+        sourceTitle: "外部导入",
+        replace: true,
+        source: { kind: "texts", texts: [replacedText] }
+      })
+    ).toEqual({ added: 1, skipped: 0, invalid: 0 });
+    expect((await store.list(book)).map((r) => r.id)).toEqual([
+      "mr_replaced_0001"
+    ]);
+    expect(
+      Object.keys(
+        JSON.parse(await readFile(join(local, "index-cache.json"), "utf8"))
+      )
+    ).toEqual(["mr_replaced_0001"]);
+  });
+
+  it("aborts replace import when all, some, or zero records are valid and preserves existing history and snapshots", async () => {
+    const original = await store.save({ ...save, title: "原始记录" });
+    const exported = await store.exportRecords({
+      ...book,
+      sourceTitle: "来源",
+      recordIds: [original.id]
+    });
+    const validNew = exported.records[0]!.text.replaceAll(
+      original.id,
+      "mr_valid_replacement_1"
+    ).replace("原始记录", "新有效记录");
+
+    // All corrupted
+    await expect(
+      store.importRecords({
+        ...book,
+        sourceTitle: "损坏文件",
+        replace: true,
+        source: { kind: "texts", texts: ["完全损坏的内容", "另一条损坏"] }
+      })
+    ).rejects.toMatchObject({ code: "manual_revisions.replace_invalid" });
+
+    // Partially corrupted (one valid, one broken)
+    await expect(
+      store.importRecords({
+        ...book,
+        sourceTitle: "部分损坏",
+        replace: true,
+        source: { kind: "texts", texts: [validNew, "部分损坏记录"] }
+      })
+    ).rejects.toMatchObject({ code: "manual_revisions.replace_invalid" });
+
+    // Empty source
+    await expect(
+      store.importRecords({
+        ...book,
+        sourceTitle: "空文件",
+        replace: true,
+        source: { kind: "texts", texts: [] }
+      })
+    ).rejects.toMatchObject({ code: "manual_revisions.replace_empty" });
+
+    // Original record AND full-text snapshot must remain untouched
+    expect((await store.list(book)).map((r) => r.id)).toEqual([original.id]);
+    const restored = await store.read({
+      ...book,
+      recordId: original.id,
+      includeFullText: true
+    });
+    expect(restored.fullTextAvailable).toBe(true);
+    expect(restored.beforeText).toBe(beforeText);
+    expect(restored.afterText).toBe(afterText);
+  });
+
+  it("validates total capacity across multi-source batch replace before modifying existing history", async () => {
+    const original = await store.save({ ...save, title: "原始记录" });
+    const exported = await store.exportRecords({
+      ...book,
+      sourceTitle: "来源",
+      recordIds: [original.id]
+    });
+    const template = exported.records[0]!.text;
+    const half = Math.ceil((MANUAL_REVISION_MAX_RECORDS_PER_BOOK + 1) / 2);
+    const batchOne = Array.from({ length: half }, (_, i) =>
+      template.replaceAll(
+        original.id,
+        `mr_batch1_${String(i).padStart(3, "0")}`
+      )
+    );
+    const batchTwo = Array.from(
+      { length: MANUAL_REVISION_MAX_RECORDS_PER_BOOK + 1 - half },
+      (_, i) =>
+        template.replaceAll(
+          original.id,
+          `mr_batch2_${String(i).padStart(3, "0")}`
+        )
+    );
+
+    await expect(
+      store.importRecords({
+        ...book,
+        sourceTitle: "批次一",
+        replace: true,
+        source: {
+          kind: "batch",
+          sources: [
+            {
+              sourceTitle: "文件一",
+              source: { kind: "texts", texts: batchOne }
+            },
+            {
+              sourceTitle: "文件二",
+              source: { kind: "texts", texts: batchTwo }
+            }
+          ]
+        }
+      })
+    ).rejects.toMatchObject({ code: "manual_revisions.limit_reached" });
+
+    expect((await store.list(book)).map((r) => r.id)).toEqual([original.id]);
+    expect(
+      (
+        await store.read({
+          ...book,
+          recordId: original.id,
+          includeFullText: true
+        })
+      ).beforeText
+    ).toBe(beforeText);
+  });
+
+  it("rolls back original records and snapshots when replace commit fails mid-write", async () => {
+    const first = await store.save({ ...save, title: "保留记录一" });
+    const second = await store.save({ ...save, title: "保留记录二" });
+    const exported = await store.exportRecords({
+      ...book,
+      sourceTitle: "来源",
+      recordIds: [first.id]
+    });
+    const template = exported.records[0]!.text;
+    const incomingOne = template
+      .replaceAll(first.id, "mr_incoming_01")
+      .replace("保留记录一", "导入一");
+    const incomingTwo = template
+      .replaceAll(first.id, "mr_incoming_02")
+      .replace("保留记录一", "导入二");
+
+    let commitMoves = 0;
+    const failingStore = new ManualRevisionStore(async () => root, {
+      rename: async (from, to) => {
+        if (to.startsWith(formal)) {
+          commitMoves += 1;
+          if (commitMoves === 2) {
+            throw new Error("Simulated disk write interruption");
+          }
+        }
+        await rename(from, to);
+      }
+    });
+
+    await expect(
+      failingStore.importRecords({
+        ...book,
+        sourceTitle: "中断导入",
+        replace: true,
+        source: { kind: "texts", texts: [incomingOne, incomingTwo] }
+      })
+    ).rejects.toThrow("Simulated disk write interruption");
+
+    // Both original records and snapshots must be restored cleanly
+    expect((await store.list(book)).map((r) => r.id).sort()).toEqual(
+      [first.id, second.id].sort()
+    );
+    for (const id of [first.id, second.id]) {
+      const readBack = await store.read({
+        ...book,
+        recordId: id,
+        includeFullText: true
+      });
+      expect(readBack.fullTextAvailable).toBe(true);
+      expect(readBack.beforeText).toBe(beforeText);
+      expect(readBack.afterText).toBe(afterText);
+    }
+    // Staging directory must be cleaned up
+    const localEntries = await readdir(local);
+    expect(localEntries.filter((name) => name.startsWith(".replace-"))).toEqual(
+      []
+    );
+  });
+
+  it("changes summary contentVersion when only a change reason is updated", async () => {
+    const saved = await store.save({ ...save, title: "仅改理由" });
+    const changeId = save.changes[0]!.id;
+    const firstUpdate = await store.updateMeta({
+      ...book,
+      recordId: saved.id,
+      changesPatch: [{ id: changeId, reason: "原因甲" }]
+    });
+    const secondUpdate = await store.updateMeta({
+      ...book,
+      recordId: saved.id,
+      changesPatch: [{ id: changeId, reason: "原因乙" }]
+    });
+
+    expect(firstUpdate.title).toBe(secondUpdate.title);
+    expect(firstUpdate.overallNote).toBe(secondUpdate.overallNote);
+    expect(firstUpdate.savedAt).toBe(secondUpdate.savedAt);
+    expect(firstUpdate.stats).toEqual(secondUpdate.stats);
+    expect(firstUpdate.contentVersion).toBeTruthy();
+    expect(secondUpdate.contentVersion).toBeTruthy();
+    expect(secondUpdate.contentVersion).not.toBe(firstUpdate.contentVersion);
+    expect((await store.list(book))[0]!.contentVersion).toBe(
+      secondUpdate.contentVersion
     );
   });
 });

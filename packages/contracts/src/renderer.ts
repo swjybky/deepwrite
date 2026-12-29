@@ -361,6 +361,21 @@ export {
   skillIdsToByKind
 } from "./catalog/kinds";
 export {
+  MAX_LINKED_RESOURCE_ENTRIES_PER_LIBRARY,
+  MAX_LINKED_RESOURCE_ENTRY_LIBRARIES,
+  MAX_LINKED_RESOURCE_TOTAL_ENTRIES,
+  canonicalizeResourceEntryBindings,
+  collectAllBoundLibraryIds,
+  getLibraryBindingMode,
+  removeEntrySelection,
+  resolveResourceBindings,
+  rewriteMovedEntryBindings,
+  setLibrariesWholeSelection,
+  toggleEntrySelection,
+  toggleWholeLibrarySelection,
+  withOptionalResourceEntryBindings
+} from "./catalog/resource-bindings";
+export {
   CatalogIndexSnapshotSchema,
   CatalogSnapshotSchema
 } from "./catalog/snapshot";

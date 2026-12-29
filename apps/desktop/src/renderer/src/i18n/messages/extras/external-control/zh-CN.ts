@@ -61,5 +61,6 @@ export default {
   kindEntry: "条目",
   kindTeam: "团队",
   kindProject: "作品或资料库",
+  kindManualRevisions: "手搓修改记录与经验",
   loadFailed: "无法读取外部智能体信息。"
 };

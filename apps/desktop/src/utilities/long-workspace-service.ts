@@ -2,7 +2,12 @@ import { createHash } from "node:crypto";
 import { dirname } from "node:path";
 import {
   createLongBookMetadata,
+  canonicalizeResourceEntryBindings,
+  flattenMaterialIdsByKind,
+  flattenSkillIdsByKind,
   listLongWorkspaceFiles,
+  rewriteMovedEntryBindings,
+  withOptionalResourceEntryBindings,
   LongApplyOperationsInputSchema,
   LongApplyOperationsResultSchema,
   LongRestoreOperationsInputSchema,
@@ -76,7 +81,8 @@ import {
   type LongWriteDocumentInput,
   type LongWriteDocumentResult,
   type LongWriteAgentsMdInput,
-  type LongWriteAgentsMdResult
+  type LongWriteAgentsMdResult,
+  type MovedResourceEntrySpec
 } from "@deepwrite/contracts";
 import {
   LongProjectCatalog,
@@ -344,6 +350,12 @@ export class LongWorkspaceService {
         style: [...(parsed.linkedSkillIdsByKind.style ?? [])],
         other: [...(parsed.linkedSkillIdsByKind.other ?? [])]
       },
+      ...(parsed.linkedMaterialEntries !== undefined
+        ? { linkedMaterialEntries: parsed.linkedMaterialEntries }
+        : {}),
+      ...(parsed.linkedSkillEntries !== undefined
+        ? { linkedSkillEntries: parsed.linkedSkillEntries }
+        : {}),
       linkedResourceStageScopes: parsed.linkedResourceStageScopes,
       expectedUpdatedAt: parsed.expectedUpdatedAt
     });
@@ -353,6 +365,57 @@ export class LongWorkspaceService {
       "update-bindings"
     );
     return LongOpenBookResultSchema.parse(updated);
+  }
+
+  async migrateMovedEntryBindings(
+    domain: "material" | "skill",
+    moves: readonly MovedResourceEntrySpec[]
+  ): Promise<void> {
+    if (moves.length === 0) return;
+    const listed = await this.list();
+    for (const summary of listed.books) {
+      try {
+        const opened = await this.openProject({ bookId: summary.id });
+        const wholeIds =
+          domain === "material"
+            ? flattenMaterialIdsByKind(opened.book.linkedMaterialIdsByKind)
+            : flattenSkillIdsByKind(opened.book.linkedSkillIdsByKind);
+        const rawEntries =
+          domain === "material"
+            ? opened.book.linkedMaterialEntries
+            : opened.book.linkedSkillEntries;
+        const rewritten = rewriteMovedEntryBindings(
+          wholeIds,
+          rawEntries,
+          moves
+        );
+        if (!rewritten.changed) continue;
+        const updated = await this.store.updateBindings(
+          opened.projectDirectory,
+          {
+            linkedMaterialIdsByKind: opened.book.linkedMaterialIdsByKind,
+            linkedSkillIdsByKind: opened.book.linkedSkillIdsByKind,
+            linkedMaterialEntries:
+              domain === "material"
+                ? (rewritten.entryBindings ?? {})
+                : opened.book.linkedMaterialEntries,
+            linkedSkillEntries:
+              domain === "skill"
+                ? (rewritten.entryBindings ?? {})
+                : opened.book.linkedSkillEntries,
+            linkedResourceStageScopes: opened.book.linkedResourceStageScopes,
+            expectedUpdatedAt: opened.book.updatedAt
+          }
+        );
+        await this.updateCatalogSummaryBestEffort(
+          summary.id,
+          updated.summary,
+          "update-bindings"
+        );
+      } catch {
+        // Skip unreadable or concurrently modified long books.
+      }
+    }
   }
 
   async renameBook(input: LongRenameBookInput): Promise<LongOpenBookResult> {
@@ -729,22 +792,36 @@ function parseOpenResult(opened: OpenLongProject): LongOpenBookResult {
 function normalizeCreateInput(
   input: CreateLongBookInput
 ): StoreCreateLongBookInput {
+  const linkedMaterialIdsByKind = {
+    character: [...(input.linkedMaterialIdsByKind?.character ?? [])],
+    gimmick: [...(input.linkedMaterialIdsByKind?.gimmick ?? [])],
+    plot: [...(input.linkedMaterialIdsByKind?.plot ?? [])],
+    draft: [...(input.linkedMaterialIdsByKind?.draft ?? [])],
+    other: [...(input.linkedMaterialIdsByKind?.other ?? [])]
+  };
+  const linkedSkillIdsByKind = {
+    general: [...(input.linkedSkillIdsByKind?.general ?? [])],
+    plot: [...(input.linkedSkillIdsByKind?.plot ?? [])],
+    style: [...(input.linkedSkillIdsByKind?.style ?? [])],
+    other: [...(input.linkedSkillIdsByKind?.other ?? [])]
+  };
+  const linkedMaterialEntries = canonicalizeResourceEntryBindings(
+    flattenMaterialIdsByKind(linkedMaterialIdsByKind),
+    input.linkedMaterialEntries
+  );
+  const linkedSkillEntries = canonicalizeResourceEntryBindings(
+    flattenSkillIdsByKind(linkedSkillIdsByKind),
+    input.linkedSkillEntries
+  );
   return {
     title: input.title,
     genre: input.genre,
-    linkedMaterialIdsByKind: {
-      character: [...(input.linkedMaterialIdsByKind?.character ?? [])],
-      gimmick: [...(input.linkedMaterialIdsByKind?.gimmick ?? [])],
-      plot: [...(input.linkedMaterialIdsByKind?.plot ?? [])],
-      draft: [...(input.linkedMaterialIdsByKind?.draft ?? [])],
-      other: [...(input.linkedMaterialIdsByKind?.other ?? [])]
-    },
-    linkedSkillIdsByKind: {
-      general: [...(input.linkedSkillIdsByKind?.general ?? [])],
-      plot: [...(input.linkedSkillIdsByKind?.plot ?? [])],
-      style: [...(input.linkedSkillIdsByKind?.style ?? [])],
-      other: [...(input.linkedSkillIdsByKind?.other ?? [])]
-    }
+    linkedMaterialIdsByKind,
+    linkedSkillIdsByKind,
+    ...withOptionalResourceEntryBindings(
+      linkedMaterialEntries,
+      linkedSkillEntries
+    )
   };
 }
 

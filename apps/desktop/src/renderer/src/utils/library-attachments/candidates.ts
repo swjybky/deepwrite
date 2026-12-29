@@ -3,6 +3,7 @@ import {
   MATERIAL_KINDS,
   SKILL_KINDS,
   resolveMaterialMetadata,
+  resolveResourceBindings,
   isOnDemandMaterial,
   type CatalogSnapshot,
   type MaterialKind,
@@ -29,32 +30,95 @@ export function collectMaterialCandidates(
   );
   const candidates: AttachmentCandidate<MaterialKind>[] = [];
   const usedAttachmentIds = new Set<string>();
-  const seenLibraries = new Set<string>();
 
-  const entriesToVisit: Array<{
-    libraryId: string;
-    expectedKind?: MaterialKind;
-  }> =
+  const expectedKindByLib = new Map<string, MaterialKind>();
+  const wholeLibraryIds =
     book.bookType === "academic"
-      ? book.linkedMaterialIds.map((libraryId) => ({ libraryId }))
+      ? [...book.linkedMaterialIds]
       : MATERIAL_KINDS.flatMap((selectedKind) =>
-          book.linkedMaterialIdsByKind[selectedKind].map((libraryId) => ({
-            libraryId,
-            expectedKind: selectedKind
-          }))
+          book.linkedMaterialIdsByKind[selectedKind].map((libraryId) => {
+            if (!expectedKindByLib.has(libraryId)) {
+              expectedKindByLib.set(libraryId, selectedKind);
+            }
+            return libraryId;
+          })
         );
 
-  for (const { libraryId, expectedKind } of entriesToVisit) {
-    if (seenLibraries.has(libraryId)) continue;
-    seenLibraries.add(libraryId);
+  const spec = resolveResourceBindings(
+    wholeLibraryIds,
+    book.linkedMaterialEntries
+  );
+
+  const pushEntry = (
+    library: CatalogSnapshot["materials"][number],
+    entry: CatalogSnapshot["materials"][number]["entries"][number],
+    pinned: boolean
+  ) => {
+    if (!entry.body.trim() || (!pinned && isOnDemandMaterial(entry.body))) {
+      return;
+    }
+    const entryKind = MATERIAL_STAGE_KINDS[entry.stageId];
+    const baseId = `material:${library.id}:${entry.id}`;
+    candidates.push({
+      domain: "material",
+      libraryId: library.id,
+      entryId: entry.id,
+      attachmentId: uniqueAttachmentId(baseId, usedAttachmentIds),
+      title: attachmentTitle(library.title, entry.title, entry.id),
+      content: entry.body,
+      metadata: resolveMaterialMetadata({
+        id: entry.id,
+        title: entry.title,
+        content: entry.body
+      }),
+      kind: entryKind
+    });
+  };
+
+  // Prioritize hand-picked single entries ahead of whole-library entries within the 64-item budget.
+  for (const [libraryId, selectedIds] of spec.entryIdsByLibrary.entries()) {
     const library = libraries.get(libraryId);
     if (!library) {
       diagnostics.push({
         code: "library-not-found",
         domain: "material",
-        message: t("linkedMaterialLibraryDoesNotExist", {
-          libraryId: libraryId
-        }),
+        message: t("linkedMaterialLibraryDoesNotExist", { libraryId }),
+        bookId: book.id,
+        libraryId
+      });
+      continue;
+    }
+    const entriesById = new Map(
+      library.entries.map((entry) => [entry.id, entry])
+    );
+    for (const entryId of selectedIds) {
+      const entry = entriesById.get(entryId);
+      if (!entry) {
+        diagnostics.push({
+          code: "entry-not-found",
+          domain: "material",
+          message: t("linkedMaterialEntryDoesNotExist", {
+            libraryTitle: library.title,
+            entryId
+          }),
+          bookId: book.id,
+          libraryId,
+          entryId
+        });
+        continue;
+      }
+      pushEntry(library, entry, true);
+    }
+  }
+
+  for (const libraryId of spec.wholeLibraryIds) {
+    const expectedKind = expectedKindByLib.get(libraryId);
+    const library = libraries.get(libraryId);
+    if (!library) {
+      diagnostics.push({
+        code: "library-not-found",
+        domain: "material",
+        message: t("linkedMaterialLibraryDoesNotExist", { libraryId }),
         bookId: book.id,
         libraryId,
         ...(expectedKind ? { expectedKind } : {})
@@ -62,25 +126,7 @@ export function collectMaterialCandidates(
       continue;
     }
     for (const entry of library.entries) {
-      if (!entry.body.trim() || isOnDemandMaterial(entry.body)) {
-        continue;
-      }
-      const entryKind = MATERIAL_STAGE_KINDS[entry.stageId];
-      const baseId = `material:${library.id}:${entry.id}`;
-      candidates.push({
-        domain: "material",
-        libraryId: library.id,
-        entryId: entry.id,
-        attachmentId: uniqueAttachmentId(baseId, usedAttachmentIds),
-        title: attachmentTitle(library.title, entry.title, entry.id),
-        content: entry.body,
-        metadata: resolveMaterialMetadata({
-          id: entry.id,
-          title: entry.title,
-          content: entry.body
-        }),
-        kind: entryKind
-      });
+      pushEntry(library, entry, false);
     }
   }
   return candidates;
@@ -96,32 +142,86 @@ export function collectSkillCandidates(
   );
   const candidates: AttachmentCandidate<SkillKind>[] = [];
   const usedAttachmentIds = new Set<string>();
-  const seenLibraries = new Set<string>();
 
-  const entriesToVisit: Array<{
-    libraryId: string;
-    expectedKind?: SkillKind;
-  }> =
+  const expectedKindByLib = new Map<string, SkillKind>();
+  const wholeLibraryIds =
     book.bookType === "academic"
-      ? book.linkedSkillIds.map((libraryId) => ({ libraryId }))
+      ? [...book.linkedSkillIds]
       : SKILL_KINDS.flatMap((selectedKind) =>
-          book.linkedSkillIdsByKind[selectedKind].map((libraryId) => ({
-            libraryId,
-            expectedKind: selectedKind
-          }))
+          book.linkedSkillIdsByKind[selectedKind].map((libraryId) => {
+            if (!expectedKindByLib.has(libraryId)) {
+              expectedKindByLib.set(libraryId, selectedKind);
+            }
+            return libraryId;
+          })
         );
 
-  for (const { libraryId, expectedKind } of entriesToVisit) {
-    if (seenLibraries.has(libraryId)) continue;
-    seenLibraries.add(libraryId);
+  const spec = resolveResourceBindings(
+    wholeLibraryIds,
+    book.linkedSkillEntries
+  );
+
+  const pushEntry = (
+    library: CatalogSnapshot["skills"][number],
+    entry: CatalogSnapshot["skills"][number]["entries"][number]
+  ) => {
+    if (!entry.body.trim()) return;
+    const baseId = `skill:${library.id}:${entry.id}`;
+    candidates.push({
+      domain: "skill",
+      libraryId: library.id,
+      entryId: entry.id,
+      attachmentId: uniqueAttachmentId(baseId, usedAttachmentIds),
+      title: attachmentTitle(library.title, entry.title, entry.id),
+      content: entry.body,
+      kind: library.skillKind
+    });
+  };
+
+  // Prioritize hand-picked single entries ahead of whole-library entries within the 64-item budget.
+  for (const [libraryId, selectedIds] of spec.entryIdsByLibrary.entries()) {
     const library = libraries.get(libraryId);
     if (!library) {
       diagnostics.push({
         code: "library-not-found",
         domain: "skill",
-        message: t("linkedSkillLibraryDoesNotExist", {
-          libraryId: libraryId
-        }),
+        message: t("linkedSkillLibraryDoesNotExist", { libraryId }),
+        bookId: book.id,
+        libraryId
+      });
+      continue;
+    }
+    const entriesById = new Map(
+      library.entries.map((entry) => [entry.id, entry])
+    );
+    for (const entryId of selectedIds) {
+      const entry = entriesById.get(entryId);
+      if (!entry) {
+        diagnostics.push({
+          code: "entry-not-found",
+          domain: "skill",
+          message: t("linkedSkillEntryDoesNotExist", {
+            libraryTitle: library.title,
+            entryId
+          }),
+          bookId: book.id,
+          libraryId,
+          entryId
+        });
+        continue;
+      }
+      pushEntry(library, entry);
+    }
+  }
+
+  for (const libraryId of spec.wholeLibraryIds) {
+    const expectedKind = expectedKindByLib.get(libraryId);
+    const library = libraries.get(libraryId);
+    if (!library) {
+      diagnostics.push({
+        code: "library-not-found",
+        domain: "skill",
+        message: t("linkedSkillLibraryDoesNotExist", { libraryId }),
         bookId: book.id,
         libraryId,
         ...(expectedKind ? { expectedKind } : {})
@@ -129,19 +229,7 @@ export function collectSkillCandidates(
       continue;
     }
     for (const entry of library.entries) {
-      if (!entry.body.trim()) {
-        continue;
-      }
-      const baseId = `skill:${library.id}:${entry.id}`;
-      candidates.push({
-        domain: "skill",
-        libraryId: library.id,
-        entryId: entry.id,
-        attachmentId: uniqueAttachmentId(baseId, usedAttachmentIds),
-        title: attachmentTitle(library.title, entry.title, entry.id),
-        content: entry.body,
-        kind: library.skillKind
-      });
+      pushEntry(library, entry);
     }
   }
   return candidates;

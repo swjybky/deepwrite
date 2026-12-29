@@ -76,3 +76,13 @@ it("asks before leaving unsaved text", async () => {
   expect(await discard).toBe(true);
   expect(experience.draft.value).toBe("本书");
 });
+
+it("replaces draft experience cleanly when overwrite mode is used", () => {
+  const { current, experience } = setup();
+  current.value = doc("旧经验");
+  expect(
+    experience.replace([{ title: "新书", content: "# 新经验\n\n- 简洁" }])
+  ).toBe(true);
+  expect(experience.draft.value).toBe("# 新经验\n\n- 简洁\n");
+  expect(experience.dirty.value).toBe(true);
+});

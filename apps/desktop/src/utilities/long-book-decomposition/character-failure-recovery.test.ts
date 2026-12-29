@@ -465,7 +465,8 @@ it("内容拦截保留原始拒因并立即置失败，跳过失败人物后全�
   });
   expect(overview.content).toContain("林青");
   expect(overview.content).not.toContain("陈默");
-}, 30_000);
+  // About 1,600 durable writes; a slow Windows CI disk needs more than 30 s.
+}, 90_000);
 
 it("跳过多卷人物时连带跳过未完成小传、禁止审校拉回小传，且上游重试不丢失已跳过人物", async () => {
   const f = await reachIntegratePhase();

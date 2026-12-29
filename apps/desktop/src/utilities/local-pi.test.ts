@@ -5,10 +5,11 @@ import {
   readFile,
   rm,
   rmdir,
+  stat,
   utimes,
   writeFile
 } from "node:fs/promises";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { mcpText } from "./antigravity-mcp";
@@ -102,6 +103,10 @@ it("discovers provider/model ids and per-model reasoning levels with no global e
     state: "ready",
     account: "t***@e***",
     auth: "openai-codex",
+    proxyTargets: {
+      "openai-codex/gpt": "https://chatgpt.com/",
+      "inhouse/api/plain": "https://relay.inhouse.example:8443/"
+    },
     models: [
       {
         id: "openai-codex/gpt",
@@ -152,6 +157,42 @@ it("runs an OAuth provider from a runtime directory as long as the one on macOS"
   expect(run.text).toHaveBeenCalled();
   expect(await readdir(run.tmp)).toEqual([]);
 });
+it.skipIf(process.platform === "win32")(
+  "falls back to a short private socket directory for long Chinese runtime paths and cleans up after the run",
+  async () => {
+    const run = await fixture();
+    const socketLog = join(ctx.tmp, "sockets.json");
+    run.env.SOCKET_LOG = socketLog;
+    run.tmp = join(
+      ctx.tmp,
+      "用户写作目录_中文长用户名路径测试",
+      "深写桌面端配置目录",
+      "antigravity",
+      "tmp"
+    );
+    await mkdir(run.tmp, { recursive: true });
+    expect(
+      Buffer.byteLength(join(run.tmp, `dw-${"0".repeat(16)}`), "utf8")
+    ).toBeGreaterThan(103);
+
+    await runPi(run);
+    expect(run.text).toHaveBeenCalled();
+
+    const sockets = JSON.parse(await readFile(socketLog, "utf8")) as {
+      auth: string;
+      work: string;
+    };
+    for (const endpoint of [sockets.auth, sockets.work]) {
+      expect(Buffer.byteLength(endpoint, "utf8")).toBeLessThanOrEqual(103);
+      expect(dirname(endpoint)).not.toBe(run.tmp);
+      await expect(stat(endpoint)).rejects.toMatchObject({ code: "ENOENT" });
+      await expect(stat(dirname(endpoint))).rejects.toMatchObject({
+        code: "ENOENT"
+      });
+    }
+    expect(await readdir(run.tmp)).toEqual([]);
+  }
+);
 it.each(["refresh", "refresh-error", "refresh-other-account"])(
   "refreshes only the selected expired ChatGPT credential and rejects mismatched accounts (%s)",
   async (scenario) => {

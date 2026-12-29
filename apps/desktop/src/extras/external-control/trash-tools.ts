@@ -1,4 +1,5 @@
 import { restoreStructure } from "./structure-trash";
+import { restoreManualRevisionsTrash } from "./manual-revision-tools";
 import {
   CatalogDraftSectionSchema,
   WeMediaBookSchema,
@@ -262,7 +263,9 @@ export async function restoreTrashItem(
         ? await restoreEntry(context, record)
         : record.kind === "team"
           ? await restoreTeam(context, record)
-          : await restoreProject(context, record);
+          : record.kind === "manual_revisions"
+            ? await restoreManualRevisionsTrash(context, record)
+            : await restoreProject(context, record);
   await context.trash.remove(record.id);
   return ExternalMutationResultSchema.parse(restored);
 }

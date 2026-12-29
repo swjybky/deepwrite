@@ -222,6 +222,17 @@ it.each([
   expect(await readFile(target, "utf8")).toBe(JSON.stringify(existing));
 });
 
+it("distinguishes proxy and token transport failures from rejected credentials without leaking details", async () => {
+  options.fetch = async () => {
+    throw new Error("private-proxy-password");
+  };
+  const { done, callback } = await begin();
+  const failed = expect(done).rejects.toThrow("Could not reach ChatGPT.");
+  expect((await callback()).status).toBe(502);
+  await failed;
+  expect(await readFile(target, "utf8")).toBe(JSON.stringify(existing));
+});
+
 it("requires a fresh confirmation if the Pi account changed while the browser was open", async () => {
   const { done, callback } = await begin();
   const updated = {

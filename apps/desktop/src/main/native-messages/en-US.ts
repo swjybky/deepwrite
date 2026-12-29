@@ -129,6 +129,9 @@ export default {
   chooseBookShareArchive: "Choose Book Migration Archive",
   bookShareArchive: "DeepWrite Book Archive",
   bookShareBundleSuffix: "full-bundle",
+  chooseManualRevisionFiles: "Choose Revision Experience or Record Files",
+  manualRevisionShareFiles: "Markdown & Text Files",
+  allFiles: "All Files",
   windowUnresponsiveTitle: "DeepWrite Is Not Responding",
   windowUnresponsiveDetail:
     "The window has stopped responding. You can keep waiting, reload the window, or force quit the app (unsaved edits may be lost).",

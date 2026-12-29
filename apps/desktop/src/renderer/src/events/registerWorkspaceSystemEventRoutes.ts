@@ -66,6 +66,7 @@ export interface WorkspaceSystemEventRouteDependencies {
   stageLibraryEditProposal(event: EventOf<"library.editor_mutation">): void;
   navigateToWorkspaceStage(event: EventOf<"workspace.stage_selection">): void;
   refreshAfterExternalChange?(): Promise<unknown>;
+  refreshManualRevisions?(bookId: string): Promise<unknown>;
   allConversations(): readonly WorkspaceEventConversation[];
   scheduleQueuedAgentEdits(
     predicate: (queued: QueuedAgentEditRun) => boolean
@@ -181,6 +182,17 @@ export function registerWorkspaceSystemEventRoutes(
         event.payload.domain === "preset"
       )
         return;
+      if (event.payload.domain === "manual_revisions") {
+        void dependencies
+          .refreshManualRevisions?.(event.payload.resourceId)
+          .catch((error) => dependencies.onAsyncError(error, event));
+        return;
+      }
+      if (event.payload.domain === "work") {
+        void dependencies
+          .refreshManualRevisions?.(event.payload.resourceId)
+          .catch((error) => dependencies.onAsyncError(error, event));
+      }
       void dependencies
         .refreshAfterExternalChange?.()
         .catch((error) => dependencies.onAsyncError(error, event));

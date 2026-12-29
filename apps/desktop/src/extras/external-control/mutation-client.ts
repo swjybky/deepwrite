@@ -48,7 +48,8 @@ const STALE_CODES = new Set([
   "long.operation.document_changed",
   "mystery.conflict",
   "mystery.document_changed",
-  "dwPreset.conflict"
+  "dwPreset.conflict",
+  "manual_revisions.experience_conflict"
 ]);
 const GENERIC_REFUSAL = "DeepWrite 拒绝了这次操作。请确认目标和参数后重试。";
 
@@ -78,7 +79,11 @@ function mappedFailure(code: string, message: string): ExternalControlError {
       "内容已被修改，这次写入没有生效。请重新读取后，基于最新内容再写一次。"
     );
   }
-  if (code === "mystery.not_found" || code === "dwPreset.not_found") {
+  if (
+    code === "mystery.not_found" ||
+    code === "dwPreset.not_found" ||
+    code === "manual_revisions.not_found"
+  ) {
     return new ExternalControlError(
       "external.not_found",
       message && !/[/\\]/u.test(message) ? message : GENERIC_REFUSAL

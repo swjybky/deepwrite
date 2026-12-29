@@ -476,6 +476,26 @@ html[data-platform="darwin"]
   letter-spacing: 0.025em;
 }
 
+.editor-search-highlight-surface,
+.editable-markdown-document {
+  --reading-highlight: rgb(255 198 46 / 46%);
+}
+
+html[data-theme="dark"]
+  :is(.editor-search-highlight-surface, .editable-markdown-document) {
+  --reading-highlight: rgb(255 190 36 / 32%);
+}
+
+.editable-markdown-document ::highlight(read-aloud) {
+  background-color: var(--reading-highlight);
+}
+
+textarea.is-reading-aloud::selection,
+.is-reading-aloud .editable-markdown-document ::selection {
+  color: inherit;
+  background-color: color-mix(in srgb, var(--accent) 22%, transparent);
+}
+
 .document-editor {
   resize: none;
 }

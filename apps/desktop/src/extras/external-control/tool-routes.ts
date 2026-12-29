@@ -25,6 +25,11 @@ import {
   type ExternalUpdateWorkContextInput,
   type ExternalGetWorkBindingsInput,
   type ExternalUpdateWorkBindingsInput,
+  type ExternalGetManualRevisionsInput,
+  type ExternalWriteManualExperienceInput,
+  type ExternalImportManualRevisionsInput,
+  type ExternalDeleteManualRevisionsInput,
+  type ExternalRunManualRevisionOptimizeInput,
   type ExternalGetLibraryInput,
   type ExternalGetWorkInput,
   type ExternalListAgentTeamsInput,
@@ -88,6 +93,13 @@ import {
   getWorkBindings,
   updateWorkBindings
 } from "./book-settings-tools";
+import {
+  deleteManualRevisions,
+  getManualRevisions,
+  importManualRevisions,
+  runManualRevisionOptimize,
+  writeManualExperience
+} from "./manual-revision-tools";
 import { manageDocument } from "./section-write-tools";
 import { listAgentTeams } from "./team-read-tools";
 import { manageTeamPresetMember } from "./team-preset-member-tools";
@@ -373,6 +385,31 @@ export async function callExternalControlTool(
         return stopAgentRun(mutation, input<ExternalAgentRunInput>());
       case "restart_app":
         return restartApp(state, input<ExternalRestartAppInput>());
+      case "get_manual_revisions":
+        return getManualRevisions(
+          state.core,
+          input<ExternalGetManualRevisionsInput>()
+        );
+      case "write_manual_experience":
+        return writeManualExperience(
+          mutation,
+          input<ExternalWriteManualExperienceInput>()
+        );
+      case "import_manual_revisions":
+        return importManualRevisions(
+          mutation,
+          input<ExternalImportManualRevisionsInput>()
+        );
+      case "delete_manual_revisions":
+        return deleteManualRevisions(
+          mutation,
+          input<ExternalDeleteManualRevisionsInput>()
+        );
+      case "run_manual_revision_optimize":
+        return runManualRevisionOptimize(
+          mutation,
+          input<ExternalRunManualRevisionOptimizeInput>()
+        );
       case "list_trash":
         input<Record<string, never>>();
         return listTrash(mutation);

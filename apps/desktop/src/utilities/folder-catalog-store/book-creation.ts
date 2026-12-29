@@ -29,7 +29,11 @@ import {
   type CreateShortBookInput,
   type ScriptBook,
   type ShortBook,
-  type CreativePlotStage
+  type CreativePlotStage,
+  canonicalizeResourceEntryBindings,
+  flattenMaterialIdsByKind,
+  flattenSkillIdsByKind,
+  withOptionalResourceEntryBindings
 } from "@deepwrite/contracts";
 import { createCatalogId } from "@deepwrite/shared";
 export const DEFAULT_SHORT_DOCUMENTS = [
@@ -84,16 +88,32 @@ export function createNewCreativeBook(
   input: CreateShortBookInput | CreateScriptBookInput,
   now: string
 ): ShortBook | ScriptBook {
+  const linkedMaterialIdsByKind = linkedMaterialIdsFromInput(
+    input.linkedMaterialIdsByKind
+  );
+  const linkedSkillIdsByKind = linkedSkillIdsFromInput(
+    input.linkedSkillIdsByKind
+  );
+  const linkedMaterialEntries = canonicalizeResourceEntryBindings(
+    flattenMaterialIdsByKind(linkedMaterialIdsByKind),
+    input.linkedMaterialEntries
+  );
+  const linkedSkillEntries = canonicalizeResourceEntryBindings(
+    flattenSkillIdsByKind(linkedSkillIdsByKind),
+    input.linkedSkillEntries
+  );
   const data = {
     id: createCatalogId("book"),
     title: input.title,
     bookType,
     genre: input.genre,
     status: "editing" as const,
-    linkedMaterialIdsByKind: linkedMaterialIdsFromInput(
-      input.linkedMaterialIdsByKind
+    linkedMaterialIdsByKind,
+    linkedSkillIdsByKind,
+    ...withOptionalResourceEntryBindings(
+      linkedMaterialEntries,
+      linkedSkillEntries
     ),
-    linkedSkillIdsByKind: linkedSkillIdsFromInput(input.linkedSkillIdsByKind),
     characterStructure:
       input.characterFormat === "list"
         ? { format: "list" as const, items: [] }
@@ -152,6 +172,16 @@ export function createInitialAcademicBook(
     createdAt: now,
     updatedAt: now
   });
+  const linkedMaterialIds = [...(input.linkedMaterialIds ?? [])];
+  const linkedSkillIds = [...(input.linkedSkillIds ?? [])];
+  const linkedMaterialEntries = canonicalizeResourceEntryBindings(
+    linkedMaterialIds,
+    input.linkedMaterialEntries
+  );
+  const linkedSkillEntries = canonicalizeResourceEntryBindings(
+    linkedSkillIds,
+    input.linkedSkillEntries
+  );
   return AcademicBookSchema.parse({
     id: createCatalogId("book"),
     title: input.title,
@@ -159,8 +189,12 @@ export function createInitialAcademicBook(
     subtype: input.subtype,
     citationStyle,
     status: "editing",
-    linkedMaterialIds: [...(input.linkedMaterialIds ?? [])],
-    linkedSkillIds: [...(input.linkedSkillIds ?? [])],
+    linkedMaterialIds,
+    linkedSkillIds,
+    ...withOptionalResourceEntryBindings(
+      linkedMaterialEntries,
+      linkedSkillEntries
+    ),
     foundation: {
       thesisOverview: blankDoc(
         ACADEMIC_THESIS_OVERVIEW_DOCUMENT_ID,
@@ -277,16 +311,32 @@ export function createInitialWeMediaBook(
     ...stage,
     enabled: stage.builtin || stage.enabled
   }));
+  const linkedMaterialIdsByKind = linkedMaterialIdsFromInput(
+    input.linkedMaterialIdsByKind
+  );
+  const linkedSkillIdsByKind = linkedSkillIdsFromInput(
+    input.linkedSkillIdsByKind
+  );
+  const linkedMaterialEntries = canonicalizeResourceEntryBindings(
+    flattenMaterialIdsByKind(linkedMaterialIdsByKind),
+    input.linkedMaterialEntries
+  );
+  const linkedSkillEntries = canonicalizeResourceEntryBindings(
+    flattenSkillIdsByKind(linkedSkillIdsByKind),
+    input.linkedSkillEntries
+  );
   return WeMediaBookSchema.parse({
     id: createCatalogId("book"),
     title: input.title,
     bookType: "wemedia",
     genre: input.genre,
     status: "editing",
-    linkedMaterialIdsByKind: linkedMaterialIdsFromInput(
-      input.linkedMaterialIdsByKind
+    linkedMaterialIdsByKind,
+    linkedSkillIdsByKind,
+    ...withOptionalResourceEntryBindings(
+      linkedMaterialEntries,
+      linkedSkillEntries
     ),
-    linkedSkillIdsByKind: linkedSkillIdsFromInput(input.linkedSkillIdsByKind),
     stages,
     documents: stages.map(({ id, title }) => ({
       id,

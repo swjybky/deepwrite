@@ -214,6 +214,11 @@ export async function applyEntryStructureOperation(
           libraryId: target.manifest.id,
           entryId: id
         };
+        state.movedEntries.push({
+          sourceLibraryId: source.manifest.id,
+          targetLibraryId: target.manifest.id,
+          entryId: id
+        });
         summary.push(
           `移动「${entry.title}」：${source.manifest.title} → ${target.manifest.title}；原库的作品上下文将不再包含此条目`
         );

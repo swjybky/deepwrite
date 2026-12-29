@@ -1,5 +1,6 @@
 import { t } from "../i18n";
 import type {
+  BodyTextFormat,
   Book,
   DeepWriteApi,
   ExportShortManuscriptResult
@@ -19,6 +20,7 @@ export interface ShortManuscriptExportTransactionInput {
   book: Book;
   documents: readonly WorkspaceDocument[];
   drafts: Readonly<Record<string, EditorDraftState>>;
+  bodyTextFormat?: BodyTextFormat | undefined;
   api: DeepWriteApi["manuscript"] | undefined;
   writeClipboardText(text: string): Promise<void>;
 }
@@ -33,7 +35,8 @@ export async function executeShortManuscriptExport(
     transaction.book,
     transaction.documents,
     transaction.drafts,
-    format
+    format,
+    transaction.bodyTextFormat
   );
 
   if (transaction.target === "clipboard") {

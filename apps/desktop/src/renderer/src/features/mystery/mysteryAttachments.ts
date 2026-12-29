@@ -9,7 +9,8 @@ import {
   ATTACHED_CONTEXT_MAX_ITEMS,
   isOnDemandMaterial,
   parseMaterialMarkdown,
-  resolveMaterialMetadata
+  resolveMaterialMetadata,
+  resolveResourceBindings
 } from "@deepwrite/contracts/renderer";
 import { MATERIAL_STAGE_KINDS } from "../../data/catalogWorkspace";
 import type { ComposerReferenceOption } from "../../types/conversation";
@@ -28,51 +29,102 @@ export function buildMysteryReferenceOptions(
   availableSkills: ComposerReferenceOption[];
   availableMaterials: ComposerReferenceOption[];
 } {
-  if (!manifest) {
+  if (!manifest || !indexSnapshot) {
     return { availableSkills: [], availableMaterials: [] };
   }
-  if (!indexSnapshot) return { availableSkills: [], availableMaterials: [] };
   const skillLibraries = new Map(
     indexSnapshot.skills.map((lib) => [lib.id, lib])
   );
   const materialLibraries = new Map(
     indexSnapshot.materials.map((lib) => [lib.id, lib])
   );
+  const skillSpec = resolveResourceBindings(
+    manifest.linkedSkillIds,
+    manifest.linkedSkillEntries
+  );
+  const materialSpec = resolveResourceBindings(
+    manifest.linkedMaterialIds,
+    manifest.linkedMaterialEntries
+  );
 
   const availableSkills: ComposerReferenceOption[] = [];
-  for (const libId of manifest.linkedSkillIds) {
+  const seenSkills = new Set<string>();
+  const pushSkill = (
+    lib: (CatalogIndexSnapshot | CatalogSnapshot)["skills"][number],
+    entry: (
+      CatalogIndexSnapshot | CatalogSnapshot
+    )["skills"][number]["entries"][number]
+  ): boolean => {
+    const size =
+      "contentBytes" in entry ? entry.contentBytes : entry.body.length;
+    const id = `skill:${lib.id}:${entry.id}`;
+    if (size <= 0 || seenSkills.has(id)) return false;
+    seenSkills.add(id);
+    availableSkills.push({
+      id,
+      label: `${lib.title} · ${entry.title}`,
+      detail: lib.skillKind
+    });
+    return availableSkills.length >= ATTACHED_CONTEXT_MAX_ITEMS;
+  };
+  for (const [libId, selectedIds] of skillSpec.entryIdsByLibrary.entries()) {
     const lib = skillLibraries.get(libId);
     if (!lib) continue;
     for (const entry of lib.entries) {
-      const size =
-        "contentBytes" in entry ? entry.contentBytes : entry.body.length;
-      if (size <= 0) continue;
-      availableSkills.push({
-        id: `skill:${lib.id}:${entry.id}`,
-        label: `${lib.title} · ${entry.title}`,
-        detail: lib.skillKind
-      });
-      if (availableSkills.length >= ATTACHED_CONTEXT_MAX_ITEMS) break;
+      if (!selectedIds.has(entry.id)) continue;
+      if (pushSkill(lib, entry)) break;
     }
     if (availableSkills.length >= ATTACHED_CONTEXT_MAX_ITEMS) break;
   }
+  if (availableSkills.length < ATTACHED_CONTEXT_MAX_ITEMS) {
+    for (const libId of skillSpec.wholeLibraryIds) {
+      const lib = skillLibraries.get(libId);
+      if (!lib) continue;
+      for (const entry of lib.entries) {
+        if (pushSkill(lib, entry)) break;
+      }
+      if (availableSkills.length >= ATTACHED_CONTEXT_MAX_ITEMS) break;
+    }
+  }
 
   const availableMaterials: ComposerReferenceOption[] = [];
-  for (const libId of manifest.linkedMaterialIds) {
+  const seenMaterials = new Set<string>();
+  const pushMaterial = (
+    lib: (CatalogIndexSnapshot | CatalogSnapshot)["materials"][number],
+    entry: (
+      CatalogIndexSnapshot | CatalogSnapshot
+    )["materials"][number]["entries"][number]
+  ): boolean => {
+    const size =
+      "contentBytes" in entry ? entry.contentBytes : entry.body.length;
+    const id = `material:${lib.id}:${entry.id}`;
+    if (size <= 0 || seenMaterials.has(id)) return false;
+    seenMaterials.add(id);
+    availableMaterials.push({
+      id,
+      label: `${lib.title} · ${entry.title}`,
+      detail: entry.stageId
+    });
+    return availableMaterials.length >= ATTACHED_CONTEXT_MAX_ITEMS;
+  };
+  for (const [libId, selectedIds] of materialSpec.entryIdsByLibrary.entries()) {
     const lib = materialLibraries.get(libId);
     if (!lib) continue;
     for (const entry of lib.entries) {
-      const size =
-        "contentBytes" in entry ? entry.contentBytes : entry.body.length;
-      if (size <= 0) continue;
-      availableMaterials.push({
-        id: `material:${lib.id}:${entry.id}`,
-        label: `${lib.title} · ${entry.title}`,
-        detail: entry.stageId
-      });
-      if (availableMaterials.length >= ATTACHED_CONTEXT_MAX_ITEMS) break;
+      if (!selectedIds.has(entry.id)) continue;
+      if (pushMaterial(lib, entry)) break;
     }
     if (availableMaterials.length >= ATTACHED_CONTEXT_MAX_ITEMS) break;
+  }
+  if (availableMaterials.length < ATTACHED_CONTEXT_MAX_ITEMS) {
+    for (const libId of materialSpec.wholeLibraryIds) {
+      const lib = materialLibraries.get(libId);
+      if (!lib) continue;
+      for (const entry of lib.entries) {
+        if (pushMaterial(lib, entry)) break;
+      }
+      if (availableMaterials.length >= ATTACHED_CONTEXT_MAX_ITEMS) break;
+    }
   }
 
   return { availableSkills, availableMaterials };
@@ -85,10 +137,20 @@ export async function resolveMysteryAttachedLibraries(
   attachedSkills: AttachedSkills;
   attachedMaterials: AttachedMaterials;
 }> {
+  const skillSpec = resolveResourceBindings(
+    manifest.linkedSkillIds,
+    manifest.linkedSkillEntries
+  );
+  const materialSpec = resolveResourceBindings(
+    manifest.linkedMaterialIds,
+    manifest.linkedMaterialEntries
+  );
   if (
     !api ||
-    (manifest.linkedSkillIds.length === 0 &&
-      manifest.linkedMaterialIds.length === 0)
+    (skillSpec.wholeLibraryIds.size === 0 &&
+      skillSpec.entryIdsByLibrary.size === 0 &&
+      materialSpec.wholeLibraryIds.size === 0 &&
+      materialSpec.entryIdsByLibrary.size === 0)
   ) {
     return { attachedSkills: [], attachedMaterials: [] };
   }
@@ -99,27 +161,57 @@ export async function resolveMysteryAttachedLibraries(
     lib: CatalogIndexSnapshot["skills"][number];
     entry: CatalogIndexSnapshot["skills"][number]["entries"][number];
   }> = [];
-  for (const libId of manifest.linkedSkillIds) {
+  const seenSkillKeys = new Set<string>();
+  const addSkill = (
+    lib: CatalogIndexSnapshot["skills"][number],
+    entry: CatalogIndexSnapshot["skills"][number]["entries"][number]
+  ) => {
+    const key = `${lib.id}\u0000${entry.id}`;
+    if (entry.contentBytes <= 0 || seenSkillKeys.has(key)) return;
+    seenSkillKeys.add(key);
+    skillCandidates.push({ lib, entry });
+  };
+  for (const [libId, selectedIds] of skillSpec.entryIdsByLibrary.entries()) {
     const lib = skillById.get(libId);
     if (!lib) continue;
     for (const entry of lib.entries) {
-      if (entry.contentBytes <= 0) continue;
-      skillCandidates.push({ lib, entry });
+      if (selectedIds.has(entry.id)) addSkill(lib, entry);
     }
+  }
+  for (const libId of skillSpec.wholeLibraryIds) {
+    const lib = skillById.get(libId);
+    if (!lib) continue;
+    for (const entry of lib.entries) addSkill(lib, entry);
   }
 
   const matById = new Map(index.materials.map((lib) => [lib.id, lib]));
   const materialCandidates: Array<{
     lib: CatalogIndexSnapshot["materials"][number];
     entry: CatalogIndexSnapshot["materials"][number]["entries"][number];
+    pinned: boolean;
   }> = [];
-  for (const libId of manifest.linkedMaterialIds) {
+  const seenMatKeys = new Set<string>();
+  const addMaterial = (
+    lib: CatalogIndexSnapshot["materials"][number],
+    entry: CatalogIndexSnapshot["materials"][number]["entries"][number],
+    pinned: boolean
+  ) => {
+    const key = `${lib.id}\u0000${entry.id}`;
+    if (entry.contentBytes <= 0 || seenMatKeys.has(key)) return;
+    seenMatKeys.add(key);
+    materialCandidates.push({ lib, entry, pinned });
+  };
+  for (const [libId, selectedIds] of materialSpec.entryIdsByLibrary.entries()) {
     const lib = matById.get(libId);
     if (!lib) continue;
     for (const entry of lib.entries) {
-      if (entry.contentBytes <= 0) continue;
-      materialCandidates.push({ lib, entry });
+      if (selectedIds.has(entry.id)) addMaterial(lib, entry, true);
     }
+  }
+  for (const libId of materialSpec.wholeLibraryIds) {
+    const lib = matById.get(libId);
+    if (!lib) continue;
+    for (const entry of lib.entries) addMaterial(lib, entry, false);
   }
 
   const attachedSkills: AttachedSkills = [];
@@ -139,14 +231,14 @@ export async function resolveMysteryAttachedLibraries(
       )
     ),
     Promise.all(
-      materialCandidates.map(({ lib, entry }) =>
+      materialCandidates.map(({ lib, entry, pinned }) =>
         api.catalog
           .readDocument({
             projectId: lib.id,
             target: "document",
             documentId: entry.id
           })
-          .then((doc) => ({ lib, entry, body: doc.content }))
+          .then((doc) => ({ lib, entry, pinned, body: doc.content }))
           .catch(() => null)
       )
     )
@@ -165,7 +257,13 @@ export async function resolveMysteryAttachedLibraries(
   }
 
   for (const item of materialDocs) {
-    if (!item || !item.body.trim() || isOnDemandMaterial(item.body)) continue;
+    if (
+      !item ||
+      !item.body.trim() ||
+      (!item.pinned && isOnDemandMaterial(item.body))
+    ) {
+      continue;
+    }
     const parsed = parseMaterialMarkdown(item.body);
     const metadata = resolveMaterialMetadata({
       id: item.entry.id,

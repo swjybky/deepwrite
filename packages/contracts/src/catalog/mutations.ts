@@ -13,6 +13,7 @@ import {
   BookCharacterFormatSchema,
   CharacterStructureMutationSchema
 } from "./character-structure";
+import { LinkedResourceEntriesByLibraryInputSchema } from "./resource-bindings";
 import { CatalogDraftSectionSchema } from "./draft-directory";
 import {
   CATALOG_PROJECT_MAX_CONTENT_ITEMS,
@@ -68,7 +69,8 @@ const bookCreationSchemaFields = {
   stageId: CreativePlotStageIdSchema,
   stageLimit: CREATIVE_PLOT_STAGE_MAX_COUNT,
   materialLinks: LinkedMaterialIdsByKindInputSchema,
-  skillLinks: LinkedSkillIdsByKindInputSchema
+  skillLinks: LinkedSkillIdsByKindInputSchema,
+  entryLinks: LinkedResourceEntriesByLibraryInputSchema
 };
 
 const DeleteCatalogProjectDomainSchema = z.enum([
@@ -214,7 +216,9 @@ export const UpdateBookInputSchema = z
     linkedMaterialIdsByKind: LinkedMaterialIdsByKindInputSchema.optional(),
     linkedSkillIdsByKind: LinkedSkillIdsByKindInputSchema.optional(),
     linkedMaterialIds: UniqueIdListSchema.optional(),
-    linkedSkillIds: UniqueIdListSchema.optional()
+    linkedSkillIds: UniqueIdListSchema.optional(),
+    linkedMaterialEntries: LinkedResourceEntriesByLibraryInputSchema.optional(),
+    linkedSkillEntries: LinkedResourceEntriesByLibraryInputSchema.optional()
   })
   .refine(
     ({

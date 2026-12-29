@@ -467,6 +467,12 @@ export function piModelEnvironment(
   return result;
 }
 
+// Pi's undici accepts socks5 and forwards the hostname. The same socks5h
+// URL understood by npm prevents Pi from even starting RPC.
+export function piProxyUrl(proxyUrl: string | undefined) {
+  return proxyUrl?.replace(/^socks5h:/iu, "socks5:");
+}
+
 // Pass only the selected CLI's own login environment. No shell startup files,
 // process-wide SDK overrides, secrets from other providers or Electron flags.
 export function localAgentEnv(
@@ -495,7 +501,8 @@ export function localAgentEnv(
     "XDG_DATA_HOME",
     "XDG_RUNTIME_DIR",
     "DBUS_SESSION_BUS_ADDRESS",
-    "NO_PROXY"
+    "NO_PROXY",
+    "no_proxy"
   ];
   if (provider === "codex")
     keys.push(
@@ -538,7 +545,7 @@ export function localAgentEnv(
     },
     tmp,
     process.platform === "win32",
-    proxyUrl
+    provider === "pi" ? piProxyUrl(proxyUrl) : proxyUrl
   );
   if (provider === "codex" && isolatedHome) env.CODEX_HOME = isolatedHome;
   if (provider === "pi") {
