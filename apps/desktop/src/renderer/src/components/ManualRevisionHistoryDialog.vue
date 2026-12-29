@@ -61,6 +61,8 @@ const emit = defineEmits<{
   fillChat: [records: ManualRevisionRecord[]];
   distillExperience: [records: ManualRevisionRecord[]];
 }>();
+const historyTabs = ["records", "experience"] as const;
+const filterScopes = ["document", "book"] as const;
 const dialog = ref<HTMLElement | null>(null);
 const activeTab = ref(props.initialTab);
 const scope = ref<"document" | "book">("book");
@@ -193,7 +195,7 @@ watch(
 const selectedVersionKey = computed(() => {
   const item = selected.value;
   if (!item) return undefined;
-  return `${item.id}|${item.savedAt}|${item.title}|${item.overallNote}|${item.stats.changeCount}|${item.stats.includedCount}`;
+  return `${item.id}|${item.contentVersion ?? ""}|${item.savedAt}|${item.title}|${item.overallNote}|${item.stats.changeCount}|${item.stats.includedCount}|${item.analysisLinks.length}`;
 });
 watch(
   [
@@ -203,15 +205,28 @@ watch(
         : undefined,
     mode
   ],
-  async ([key, view], _, cleanup) => {
+  async ([key, view], previous, cleanup) => {
     let stale = false;
     cleanup(() => {
       stale = true;
     });
     const id = key ? key.slice(0, key.indexOf("|")) : undefined;
-    record.value = null;
-    if (!id) return;
-    loading.value = true;
+    const prevKey = previous?.[0];
+    const prevId = prevKey ? prevKey.slice(0, prevKey.indexOf("|")) : undefined;
+    const prevView = previous?.[1];
+    const isInPlaceRefresh =
+      Boolean(id) &&
+      id === prevId &&
+      view === prevView &&
+      record.value?.id === id;
+    if (!id) {
+      record.value = null;
+      return;
+    }
+    if (!isInPlaceRefresh) {
+      record.value = null;
+      loading.value = true;
+    }
     try {
       const loaded = await props.loadRecord(id, view === "full");
       if (!stale) record.value = loaded;
@@ -417,7 +432,7 @@ async function close() {
             <h2>{{ t("toolbar") }}</h2>
             <div class="view-tabs" role="tablist" :aria-label="t('toolbar')">
               <button
-                v-for="tab in ['records', 'experience'] as const"
+                v-for="tab in historyTabs"
                 :key="tab"
                 type="button"
                 role="tab"
@@ -476,7 +491,7 @@ async function close() {
               <div class="history-filter-bar">
                 <div class="view-tabs">
                   <button
-                    v-for="filter in ['document', 'book'] as const"
+                    v-for="filter in filterScopes"
                     :key="filter"
                     type="button"
                     :class="{ 'is-active': scope === filter }"
@@ -529,7 +544,9 @@ async function close() {
                         v-if="manualRevisionSourceTitle(item)"
                         class="analyzed-pill is-shared"
                         >{{
-                          t("from", { title: manualRevisionSourceTitle(item)! })
+                          t("from", {
+                            title: manualRevisionSourceTitle(item) || ""
+                          })
                         }}</span
                       ></span
                     >
@@ -674,6 +691,7 @@ async function close() {
     :request="transfer"
     :book="book"
     :experience="draft"
+    :experience-dirty="dirty"
     :record-ids="shareIds"
     :existing-record-count="records.length"
     :save-experience="save"

@@ -137,9 +137,20 @@ export default {
   clearedExperience: "Cleared distilled experience",
   clearedAll: "Cleared all revision records and experience",
   replaceExisting: "Replace existing records",
+  replaceRecords: "Replace existing records",
+  replaceExperience: "Replace existing experience",
   confirmReplaceRecords:
     "This will replace all {count} existing revision records in this book. This cannot be undone.",
   confirmReplaceAction: "Replace",
+  confirmReplaceExperience:
+    "This will replace the current distilled experience draft. Changes take effect after saving.",
+  confirmReplaceUnsavedExperience:
+    "You have unsaved edits to distilled experience. Replacing will overwrite your unsaved draft. Continue?",
+  confirmReplaceExperienceAction: "Replace experience",
+  replaceInvalid:
+    "Some records could not be read. Replacement was aborted and existing records were kept.",
+  replaceEmpty:
+    "No valid records to import. Replacement was aborted and existing records were kept.",
   recordsReplaced: "Replaced with {count} records",
   dropToImport: "Drop .md files to import"
 };

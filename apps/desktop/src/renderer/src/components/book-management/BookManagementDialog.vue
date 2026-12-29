@@ -430,6 +430,7 @@ onBeforeUnmount(restoreTrigger);
     :request="experience.transfer.value"
     :book="experience.book.value"
     :experience="experience.draft.value"
+    :experience-dirty="experience.dirty.value"
     :record-ids="experience.records.value.map(({ id }) => id)"
     :existing-record-count="experience.records.value.length"
     :save-experience="experience.save"

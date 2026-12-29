@@ -1,7 +1,10 @@
 import { z } from "zod";
 import { LibraryManagementScopeSchema } from "../library-management-scope";
 import { AcademicBookSubtypeSchema } from "../academic-book";
-import { ManualRevisionWorkspaceSchema } from "../manual-revisions";
+import {
+  ManualRevisionRecordSchema,
+  ManualRevisionWorkspaceSchema
+} from "../manual-revisions";
 import { AcademicCitationStyleSchema } from "../academic-citation-style";
 import { AgentTeamWorkspaceTypeSchema } from "../agent-team-catalog";
 import { SHORT_BOOK_GENRES, WEMEDIA_BOOK_GENRES } from "../catalog";
@@ -278,7 +281,8 @@ export const ExternalTrashRecordSchema = z.discriminatedUnion("kind", [
     workId: IdSchema,
     workspace: ManualRevisionWorkspaceSchema,
     experience: z.string().nullable(),
-    records: z.array(z.string())
+    records: z.array(z.string()).default([]),
+    nativeRecords: z.array(ManualRevisionRecordSchema).optional()
   })
 ]);
 export type ExternalTrashRecord = z.infer<typeof ExternalTrashRecordSchema>;

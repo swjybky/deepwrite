@@ -130,9 +130,17 @@ export default {
   clearedExperience: "已清空本书沉淀经验",
   clearedAll: "已清空全部手搓记录与经验",
   replaceExisting: "覆盖现有记录",
+  replaceRecords: "覆盖现有记录",
+  replaceExperience: "覆盖现有经验",
   confirmReplaceRecords:
     "覆盖将清空本书现有的 {count} 条手搓记录并替换为新导入的记录，此操作无法撤销。",
   confirmReplaceAction: "覆盖导入",
+  confirmReplaceExperience: "覆盖将替换当前本书沉淀经验草稿内容，保存后生效。",
+  confirmReplaceUnsavedExperience:
+    "当前沉淀经验有尚未保存的修改，覆盖导入将替换这些未保存草稿，是否继续？",
+  confirmReplaceExperienceAction: "覆盖经验",
+  replaceInvalid: "导入内容存在无法读取的记录，已中止覆盖并保留原有记录",
+  replaceEmpty: "没有可导入的有效记录，已中止覆盖并保留原有记录",
   recordsReplaced: "已覆盖导入 {count} 条记录",
   dropToImport: "松开以导入 .md 文件"
 };

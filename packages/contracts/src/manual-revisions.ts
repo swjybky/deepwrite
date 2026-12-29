@@ -135,7 +135,8 @@ const summary = z.strictObject({
   startedAt: z.iso.datetime(),
   savedAt: z.iso.datetime(),
   stats: ManualRevisionStatsSchema,
-  analysisLinks: z.array(ManualRevisionAnalysisLinkSchema)
+  analysisLinks: z.array(ManualRevisionAnalysisLinkSchema),
+  contentVersion: z.string().min(1).optional()
 });
 export const ManualRevisionRecordSummarySchema = summary.refine(
   (record) =>
@@ -246,6 +247,26 @@ const recordInput = z.strictObject({
   ...book,
   recordId: ManualRevisionRecordIdSchema
 });
+const singleImportSource = z.discriminatedUnion("kind", [
+  z.strictObject({
+    kind: z.literal("book"),
+    ...book,
+    recordIds: z.array(ManualRevisionRecordIdSchema).optional()
+  }),
+  z.strictObject({
+    kind: z.literal("texts"),
+    texts: z.array(z.string())
+  }),
+  z.strictObject({
+    kind: z.literal("published"),
+    records: z.array(PublicManualRevisionRecordSchema)
+  }),
+  z.strictObject({
+    kind: z.literal("native"),
+    records: z.array(ManualRevisionRecordSchema)
+  })
+]);
+
 export const ManualRevisionInputs = {
   getActive: documentInput,
   start: documentInput.safeExtend({
@@ -311,22 +332,17 @@ export const ManualRevisionInputs = {
     sourceTitle,
     replace: z.boolean().optional(),
     source: z.discriminatedUnion("kind", [
+      ...singleImportSource.options,
       z.strictObject({
-        kind: z.literal("book"),
-        ...book,
-        recordIds: z.array(ManualRevisionRecordIdSchema).optional()
-      }),
-      z.strictObject({
-        kind: z.literal("texts"),
-        texts: z.array(z.string())
-      }),
-      z.strictObject({
-        kind: z.literal("published"),
-        records: z.array(PublicManualRevisionRecordSchema)
-      }),
-      z.strictObject({
-        kind: z.literal("native"),
-        records: z.array(ManualRevisionRecordSchema)
+        kind: z.literal("batch"),
+        sources: z
+          .array(
+            z.strictObject({
+              sourceTitle,
+              source: singleImportSource
+            })
+          )
+          .min(1)
       })
     ])
   })

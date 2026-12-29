@@ -36,7 +36,7 @@ import {
   computeManualRevisionChanges,
   computeManualRevisionStats,
   nowIso,
-  serializeManualRevisionMarkdown,
+  parseManualRevisionMarkdown,
   splitManualRevisionShareFile
 } from "@deepwrite/shared";
 import { sha256Hex } from "@deepwrite/shared/node";
@@ -323,11 +323,11 @@ function buildNativeRecordFromStructured(
   });
 }
 
-async function readAllRawRecords(
+async function readAllNativeRecords(
   core: CoreRequest,
   book: { workspace: ManualRevisionWorkspace; bookId: string },
   ids?: readonly string[]
-): Promise<string[]> {
+): Promise<ManualRevisionRecord[]> {
   const summaries = await readCore(
     core,
     "manualRevisions.list",
@@ -338,27 +338,43 @@ async function readAllRawRecords(
   const targets = wanted
     ? summaries.filter((summary) => wanted.has(summary.id))
     : summaries;
-  const raw: string[] = [];
+  const nativeRecords: ManualRevisionRecord[] = [];
   for (const summary of targets) {
+    let compact: ManualRevisionRecord;
+    let full: ManualRevisionRecord;
     try {
-      const record = await readCore(
+      compact = await readCore(
         core,
         "manualRevisions.read",
         { ...book, recordId: summary.id, includeFullText: false },
         ManualRevisionResults.read
       );
-      const {
-        beforeText: _b,
-        afterText: _a,
-        fullTextAvailable: _f,
-        ...diskRecord
-      } = record;
-      raw.push(serializeManualRevisionMarkdown(diskRecord));
+      full = await readCore(
+        core,
+        "manualRevisions.read",
+        { ...book, recordId: summary.id, includeFullText: true },
+        ManualRevisionResults.read
+      );
     } catch {
-      // Ignore unreadable individual records while backing up the rest.
+      throw new ExternalControlError(
+        "external.not_ready",
+        `备份手搓记录「${summary.id}」失败，已拒绝执行删除或覆盖操作。`
+      );
     }
+    if (
+      compact.fullTextAvailable &&
+      (!full.fullTextAvailable ||
+        full.beforeText === undefined ||
+        full.afterText === undefined)
+    ) {
+      throw new ExternalControlError(
+        "external.not_ready",
+        `手搓记录「${summary.id}」的全文快照损坏或无法完整读取，已拒绝执行删除或覆盖操作。`
+      );
+    }
+    nativeRecords.push(full);
   }
-  return raw;
+  return nativeRecords;
 }
 
 async function backupManualRevisionsToTrash(
@@ -371,10 +387,10 @@ async function backupManualRevisionsToTrash(
   }
 ): Promise<string | undefined> {
   const book = { workspace: work.type, bookId: work.id };
-  const records = options.includeAllRecords
-    ? await readAllRawRecords(context.core, book)
+  const nativeRecords = options.includeAllRecords
+    ? await readAllNativeRecords(context.core, book)
     : options.recordIds?.length
-      ? await readAllRawRecords(context.core, book, options.recordIds)
+      ? await readAllNativeRecords(context.core, book, options.recordIds)
       : [];
   const experienceDoc = options.includeExperience
     ? await readCore(
@@ -385,14 +401,15 @@ async function backupManualRevisionsToTrash(
       )
     : null;
   const experience = experienceDoc?.exists ? experienceDoc.content : null;
-  if (records.length === 0 && experience === null) return undefined;
+  if (nativeRecords.length === 0 && experience === null) return undefined;
   const saved = await context.trash.save({
     kind: "manual_revisions",
     title: `${work.title} · 手搓修改记录与经验`,
     workId: work.id,
     workspace: work.type,
     experience,
-    records,
+    records: [],
+    nativeRecords,
     client: context.client.name
   });
   return saved.id;
@@ -533,34 +550,39 @@ export async function importManualRevisions(
   }
 
   const isReplace = input.mode === "replace";
+  const incomingCount =
+    recordSource.kind === "texts"
+      ? recordSource.texts.length
+      : recordSource.records.length;
   const shouldTouchExperience =
     experienceInput !== undefined &&
     (isReplace || experienceInput.trim().length > 0);
   const trashId = isReplace
     ? await backupManualRevisionsToTrash(context, work, {
-        includeAllRecords: true,
+        includeAllRecords: incomingCount > 0,
         includeExperience: shouldTouchExperience
       })
     : undefined;
 
   let importResult = { added: 0, skipped: 0, invalid: 0 };
-  const incomingCount =
-    recordSource.kind === "texts"
-      ? recordSource.texts.length
-      : recordSource.records.length;
 
-  if (incomingCount > 0 || isReplace) {
-    importResult = await runCommand(
-      context,
-      "manualRevisions.importRecords",
-      {
-        ...book,
-        sourceTitle,
-        replace: isReplace,
-        source: recordSource
-      },
-      ManualRevisionResults.importRecords
-    );
+  if (incomingCount > 0) {
+    try {
+      importResult = await runCommand(
+        context,
+        "manualRevisions.importRecords",
+        {
+          ...book,
+          sourceTitle,
+          replace: isReplace,
+          source: recordSource
+        },
+        ManualRevisionResults.importRecords
+      );
+    } catch (error) {
+      if (trashId) await context.trash.remove(trashId).catch(() => undefined);
+      throw error;
+    }
   }
 
   let experienceUpdated = false;
@@ -586,30 +608,48 @@ export async function importManualRevisions(
         experienceUpdated = cleared.clearedExperience;
       }
     } else {
-      const current = await readCore(
-        context.core,
-        "manualRevisions.readExperience",
-        book,
-        ManualRevisionResults.readExperience
-      );
-      const next = current.exists
-        ? appendManualRevisionExperience(
-            current.content,
-            experienceInput,
-            `来自《${sourceTitle}》`
-          )
-        : experienceInput;
-      if (next !== null) {
-        const written = await runCommand(
-          context,
-          "manualRevisions.writeExperience",
-          { ...book, content: next },
-          ManualRevisionResults.writeExperience
+      const maxAttempts = 5;
+      for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+        const current = await readCore(
+          context.core,
+          "manualRevisions.readExperience",
+          book,
+          ManualRevisionResults.readExperience
         );
-        experienceUpdated = true;
-        experienceRevision = written.updatedAt ?? null;
-      } else {
-        experienceRevision = current.updatedAt ?? null;
+        const next = current.exists
+          ? appendManualRevisionExperience(
+              current.content,
+              experienceInput,
+              `来自《${sourceTitle}》`
+            )
+          : experienceInput;
+        if (next === null) {
+          experienceRevision = current.updatedAt ?? null;
+          break;
+        }
+        try {
+          const written = await runCommand(
+            context,
+            "manualRevisions.writeExperience",
+            {
+              ...book,
+              content: next,
+              expectedUpdatedAt: current.updatedAt ?? null
+            },
+            ManualRevisionResults.writeExperience
+          );
+          experienceUpdated = true;
+          experienceRevision = written.updatedAt ?? null;
+          break;
+        } catch (error) {
+          if (
+            !(error instanceof ExternalControlError) ||
+            error.code !== "external.stale_revision" ||
+            attempt === maxAttempts - 1
+          ) {
+            throw error;
+          }
+        }
       }
     }
   } else {
@@ -698,18 +738,86 @@ export async function restoreManualRevisionsTrash(
 ): Promise<ExternalMutationResult> {
   const work = await getWork(context.core, { workId: record.workId });
   const book = { workspace: work.type, bookId: work.id };
-  if (record.records.length > 0) {
-    await runCommand(
+  let nativeRecords: ManualRevisionRecord[];
+  if (record.nativeRecords !== undefined) {
+    nativeRecords = record.nativeRecords.map((item) =>
+      ManualRevisionRecordSchema.parse(item)
+    );
+  } else {
+    try {
+      nativeRecords = record.records.map((text) =>
+        ManualRevisionRecordSchema.parse(parseManualRevisionMarkdown(text))
+      );
+    } catch {
+      throw new ExternalControlError(
+        "external.not_ready",
+        "回收站中的手搓记录数据不完整或格式损坏，无法恢复，已保留回收站备份。"
+      );
+    }
+  }
+  if (nativeRecords.length > 0) {
+    const existingSummaries = await readCore(
+      context.core,
+      "manualRevisions.list",
+      book,
+      ManualRevisionResults.list
+    );
+    const existingIds = new Set(existingSummaries.map((item) => item.id));
+    const conflictingIds = nativeRecords
+      .filter((item) => existingIds.has(item.id))
+      .map((item) => item.id);
+    if (conflictingIds.length > 0) {
+      throw new ExternalControlError(
+        "external.stale_revision",
+        `恢复失败：手搓记录 ID 已存在冲突（${conflictingIds.join("、")}），已保留回收站备份。`
+      );
+    }
+    const importResult = await runCommand(
       context,
       "manualRevisions.importRecords",
       {
         ...book,
         sourceTitle: work.title,
         replace: false,
-        source: { kind: "texts", texts: record.records }
+        source: { kind: "native", records: nativeRecords }
       },
       ManualRevisionResults.importRecords
     );
+    if (
+      importResult.invalid > 0 ||
+      importResult.skipped > 0 ||
+      importResult.added !== nativeRecords.length
+    ) {
+      throw new ExternalControlError(
+        "external.not_ready",
+        "手搓记录未能完整恢复，已保留回收站备份。"
+      );
+    }
+    for (const expected of nativeRecords) {
+      const expectsFullText =
+        expected.beforeText !== undefined && expected.afterText !== undefined;
+      const restored = await readCore(
+        context.core,
+        "manualRevisions.read",
+        {
+          ...book,
+          recordId: expected.id,
+          includeFullText: expectsFullText
+        },
+        ManualRevisionResults.read
+      );
+      if (
+        expectsFullText &&
+        (!restored.fullTextAvailable ||
+          restored.beforeText !== expected.beforeText ||
+          restored.afterText !== expected.afterText)
+      ) {
+        throw new ExternalControlError(
+          "external.not_ready",
+          `手搓记录「${expected.id}」恢复后的全文快照校验失败，已保留回收站备份。`
+        );
+      }
+    }
   }
   if (record.experience !== null) {
     await runCommand(

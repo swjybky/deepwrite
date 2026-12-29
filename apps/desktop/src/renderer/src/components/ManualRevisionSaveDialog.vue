@@ -35,10 +35,14 @@ export const ManualRevisionChangeCard = defineComponent({
         : [];
     });
     const reason = ref(props.change.reason);
+    const syncedReason = ref(props.change.reason);
     watch(
       () => props.change.reason,
       (value) => {
-        reason.value = value;
+        if (reason.value === syncedReason.value || value === reason.value) {
+          reason.value = value;
+        }
+        syncedReason.value = value;
       }
     );
     function row(side: "before" | "after") {

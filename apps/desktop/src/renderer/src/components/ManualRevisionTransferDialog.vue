@@ -17,7 +17,8 @@ import {
   onMounted,
   reactive,
   ref,
-  shallowRef
+  shallowRef,
+  watch
 } from "vue";
 import {
   MANUAL_REVISION_MAX_RECORDS_PER_BOOK,
@@ -58,6 +59,7 @@ const props = defineProps<{
   book: Book;
   /** This book's experience, including unsaved text. */
   experience: string;
+  experienceDirty?: boolean;
   recordIds: readonly string[];
   existingRecordCount?: number;
   saveExperience(): Promise<boolean>;
@@ -72,7 +74,8 @@ const bridge = inject(manualRevisionUiKey, null);
 const loading = props.request.mode === "load";
 const busy = ref(false);
 const search = ref("");
-const replaceExisting = ref(false);
+const replaceRecords = ref(false);
+const replaceExperienceOption = ref(false);
 const dragDepth = ref(0);
 const selected = reactive(new Set<string>());
 const files = shallowRef<Row[]>([]);
@@ -93,6 +96,18 @@ const kinds = reactive({
   experience: hasExperience && (!wantsRecords || !hasRecords),
   records: hasRecords && (wantsRecords || !hasExperience)
 });
+watch(
+  () => kinds.records,
+  (enabled) => {
+    if (!enabled) replaceRecords.value = false;
+  }
+);
+watch(
+  () => kinds.experience,
+  (enabled) => {
+    if (!enabled) replaceExperienceOption.value = false;
+  }
+);
 const hasKind = computed(() => kinds.experience || kinds.records);
 
 const rows = computed<Row[]>(() => {
@@ -287,54 +302,76 @@ async function readExperiences(): Promise<ManualRevisionExperienceSource[]> {
       }))
   );
 }
-/** Returns null when this book has no room for the records. */
+/** Returns null when import was rejected and the dialog should remain open. */
 async function importRecords(
   replace: boolean
 ): Promise<{ added: number; replaced: boolean } | null> {
   const recordRows = chosen.value.filter((item) => item.recordCount > 0);
-  const total = { added: 0, invalid: 0 };
-  let full = false;
-  let replaced = false;
-  for (const [index, row] of recordRows.entries()) {
-    const shouldReplace = replace && index === 0;
-    try {
-      const result = await api().importRecords({
-        ...props.book,
-        sourceTitle: row.title,
-        ...(shouldReplace ? { replace: true } : {}),
-        source: row.file
-          ? { kind: "texts", texts: [...row.file.records] }
+  if (!recordRows.length) return { added: 0, replaced: false };
+  const toSingleSource = (row: Row) =>
+    row.file
+      ? { kind: "texts" as const, texts: [...row.file.records] }
+      : {
+          kind: "book" as const,
+          workspace: row.book!.workspace,
+          bookId: row.book!.bookId
+        };
+  let result: ManualRevisionResult<"importRecords">;
+  try {
+    result = await api().importRecords({
+      ...props.book,
+      sourceTitle: recordRows[0]!.title,
+      ...(replace ? { replace: true } : {}),
+      source:
+        recordRows.length === 1
+          ? toSingleSource(recordRows[0]!)
           : {
-              kind: "book",
-              workspace: row.book!.workspace,
-              bookId: row.book!.bookId
+              kind: "batch",
+              sources: recordRows.map((row) => ({
+                sourceTitle: row.title,
+                source: toSingleSource(row)
+              }))
             }
-      });
-      if (shouldReplace) replaced = true;
-      total.added += result.added;
-      total.invalid += result.invalid;
-    } catch (error) {
-      if (getErrorCode(error) !== "manual_revisions.limit_reached") throw error;
-      full = true;
+    });
+  } catch (error) {
+    const code = getErrorCode(error);
+    if (code === "manual_revisions.limit_reached") {
+      uiMessage.error(t("limitReached"));
+      return null;
     }
+    if (code === "manual_revisions.replace_invalid") {
+      uiMessage.error(t("replaceInvalid"));
+      return null;
+    }
+    if (code === "manual_revisions.replace_empty") {
+      uiMessage.error(t("replaceEmpty"));
+      return null;
+    }
+    throw error;
   }
-  if (total.added || replaced) {
+  if (result.added || replace) {
     await bridge?.refreshBookData(props.book);
     uiMessage.success(
-      t(replaced ? "recordsReplaced" : "recordsLoaded", { count: total.added })
+      t(replace ? "recordsReplaced" : "recordsLoaded", { count: result.added })
     );
   }
-  if (total.invalid)
-    uiMessage.warning(t("recordsInvalid", { count: total.invalid }));
-  if (full) uiMessage.error(t("limitReached"));
-  return full || total.invalid ? null : { added: total.added, replaced };
+  if (result.invalid)
+    uiMessage.warning(t("recordsInvalid", { count: result.invalid }));
+  return result.invalid ? null : { added: result.added, replaced: replace };
 }
 const load = () =>
   run(async () => {
     const recordRows = kinds.records
       ? chosen.value.filter((item) => item.recordCount > 0)
       : [];
-    const shouldReplaceRecords = replaceExisting.value && recordRows.length > 0;
+    const experienceRows = kinds.experience
+      ? chosen.value.filter((item) => item.characters > 0)
+      : [];
+    const shouldReplaceRecords = replaceRecords.value && recordRows.length > 0;
+    const shouldReplaceExperience =
+      replaceExperienceOption.value &&
+      Boolean(props.replaceExperience) &&
+      experienceRows.length > 0;
     if (
       shouldReplaceRecords &&
       (props.existingRecordCount ?? 0) > 0 &&
@@ -347,18 +384,33 @@ const load = () =>
       }))
     )
       return;
+    if (
+      shouldReplaceExperience &&
+      (props.experienceDirty || Boolean(props.experience.trim())) &&
+      !(await uiConfirm({
+        message: t(
+          props.experienceDirty
+            ? "confirmReplaceUnsavedExperience"
+            : "confirmReplaceExperience"
+        ),
+        confirmLabel: t("confirmReplaceExperienceAction"),
+        danger: true
+      }))
+    )
+      return;
     const experiences = await readExperiences();
     const records = kinds.records
       ? await importRecords(shouldReplaceRecords)
       : { added: 0, replaced: false };
+    if (records === null) return;
     const experienceChanged =
-      replaceExisting.value && props.replaceExperience && experiences.length
+      shouldReplaceExperience && props.replaceExperience && experiences.length
         ? props.replaceExperience(experiences)
         : props.appendExperience(experiences) > 0;
     if (experienceChanged) {
       uiMessage.success(t("experienceLoaded"));
       emit("loadedExperience");
-    } else if (records && !records.added && !records.replaced)
+    } else if (!records.added && !records.replaced)
       uiMessage.info(t("nothingNew"));
     emit("close");
   });
@@ -479,10 +531,24 @@ const exportFile = () =>
               : t("kindRecordsShared", { count: recordIds.length })
           }}
         </label>
-        <label v-if="loading" class="revision-transfer-replace">
-          <input v-model="replaceExisting" type="checkbox" />{{
-            t("replaceExisting")
-          }}
+      </div>
+      <div
+        v-if="loading"
+        class="revision-transfer-kinds revision-transfer-replace-row"
+      >
+        <label>
+          <input
+            v-model="replaceExperienceOption"
+            type="checkbox"
+            :disabled="!kinds.experience || !props.replaceExperience"
+          />{{ t("replaceExperience") }}
+        </label>
+        <label>
+          <input
+            v-model="replaceRecords"
+            type="checkbox"
+            :disabled="!kinds.records"
+          />{{ t("replaceRecords") }}
         </label>
       </div>
       <BookBindingsPicker
@@ -563,8 +629,8 @@ const exportFile = () =>
   outline: 2px dashed var(--accent);
   outline-offset: 4px;
 }
-.revision-transfer-replace {
-  margin-inline-start: auto;
+.revision-transfer-replace-row {
+  padding-top: 2px;
 }
 .revision-transfer-kinds {
   display: flex;

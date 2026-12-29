@@ -17,6 +17,7 @@ interface WatchedBook {
   bookDir: string;
   rootWatcher?: FSWatcher | undefined;
   revisionsWatcher?: FSWatcher | undefined;
+  attachingRevisions?: Promise<void> | undefined;
   timer?: ReturnType<typeof setTimeout> | undefined;
 }
 
@@ -39,13 +40,21 @@ export function createManualRevisionWatcher(options: {
     bookId: string
   ): Promise<string | null>;
   onChanged(bookId: string): void;
+  fs?: {
+    watch?: typeof watch;
+    stat?: typeof stat;
+  };
 }) {
+  const watchFn = options.fs?.watch ?? watch;
+  const statFn = options.fs?.stat ?? stat;
   const watched = new Map<string, WatchedBook>();
   const pending = new Set<string>();
   let closed = false;
 
   function disposeEntry(entry: WatchedBook): void {
     if (entry.timer) clearTimeout(entry.timer);
+    entry.timer = undefined;
+    entry.attachingRevisions = undefined;
     entry.rootWatcher?.close();
     entry.revisionsWatcher?.close();
     entry.rootWatcher = undefined;
@@ -62,29 +71,56 @@ export function createManualRevisionWatcher(options: {
     entry.timer.unref();
   }
 
-  async function attachRevisionsWatcher(entry: WatchedBook): Promise<void> {
-    if (closed || entry.revisionsWatcher) return;
-    const revDir = join(entry.bookDir, MANUAL_REVISION_DIRECTORY_NAME);
-    const exists = await stat(revDir)
-      .then((info) => info.isDirectory())
-      .catch(() => false);
-    if (!exists || closed || watched.get(entry.key) !== entry) return;
-    try {
-      const watcher = watch(revDir, (_eventType, filename) => {
-        if (isRelevantRevisionFile(filename?.toString())) {
-          scheduleNotify(entry);
-        }
-      });
-      watcher.on("error", () => {
-        watcher.close();
-        if (entry.revisionsWatcher === watcher) {
-          entry.revisionsWatcher = undefined;
-        }
-      });
-      entry.revisionsWatcher = watcher;
-    } catch {
-      // Ignore OS watcher limits or transiently missing directories.
+  function attachRevisionsWatcher(entry: WatchedBook): Promise<void> {
+    if (closed || entry.revisionsWatcher || watched.get(entry.key) !== entry) {
+      return Promise.resolve();
     }
+    if (entry.attachingRevisions) return entry.attachingRevisions;
+    const revDir = join(entry.bookDir, MANUAL_REVISION_DIRECTORY_NAME);
+    const task = statFn(revDir)
+      .then((info) => info.isDirectory())
+      .catch(() => false)
+      .then((exists) => {
+        if (
+          !exists ||
+          closed ||
+          entry.revisionsWatcher ||
+          watched.get(entry.key) !== entry
+        ) {
+          return;
+        }
+        try {
+          const watcher = watchFn(revDir, (_eventType, filename) => {
+            if (isRelevantRevisionFile(filename?.toString())) {
+              scheduleNotify(entry);
+            }
+          });
+          if (
+            closed ||
+            entry.revisionsWatcher ||
+            watched.get(entry.key) !== entry
+          ) {
+            watcher.close();
+            return;
+          }
+          watcher.on("error", () => {
+            watcher.close();
+            if (entry.revisionsWatcher === watcher) {
+              entry.revisionsWatcher = undefined;
+            }
+          });
+          entry.revisionsWatcher = watcher;
+        } catch {
+          // Ignore OS watcher limits or transiently missing directories.
+        }
+      })
+      .finally(() => {
+        if (entry.attachingRevisions === task) {
+          entry.attachingRevisions = undefined;
+        }
+      });
+    entry.attachingRevisions = task;
+    return task;
   }
 
   function evictOverflow(): void {
@@ -119,7 +155,7 @@ export function createManualRevisionWatcher(options: {
           if (closed || !bookDir || watched.has(key)) return;
           const entry: WatchedBook = { key, bookId, bookDir };
           try {
-            const rootWatcher = watch(bookDir, (_eventType, filename) => {
+            const rootWatcher = watchFn(bookDir, (_eventType, filename) => {
               const name = filename?.toString();
               if (!name || name === MANUAL_REVISION_DIRECTORY_NAME) {
                 if (!entry.revisionsWatcher) {
@@ -128,6 +164,10 @@ export function createManualRevisionWatcher(options: {
                 scheduleNotify(entry);
               }
             });
+            if (closed || watched.has(key)) {
+              rootWatcher.close();
+              return;
+            }
             rootWatcher.on("error", () => {
               rootWatcher.close();
               if (entry.rootWatcher === rootWatcher) {
@@ -140,6 +180,10 @@ export function createManualRevisionWatcher(options: {
           }
           watched.set(key, entry);
           evictOverflow();
+          if (watched.get(key) !== entry) {
+            disposeEntry(entry);
+            return;
+          }
           await attachRevisionsWatcher(entry);
         })
         .catch(() => undefined)

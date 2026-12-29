@@ -1,9 +1,10 @@
-import { mkdtemp, readFile, realpath, rm } from "node:fs/promises";
+import { mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   ManualRevisionCommandEnvelopeSchema,
+  createEnvelope,
   type CommandEnvelope
 } from "@deepwrite/contracts";
 import type {
@@ -32,6 +33,16 @@ describe("external-control manual revision MCP tools", () => {
   let windowRequest: ReturnType<
     typeof vi.fn<(request: ExternalWindowRequest) => Promise<unknown>>
   >;
+  let core: (
+    command: CommandEnvelope
+  ) => Promise<
+    ReturnType<typeof handleManualRevisionCommands> extends Promise<infer R>
+      ? NonNullable<R>
+      : never
+  >;
+  let commandInterceptor:
+    ((command: CommandEnvelope) => Promise<void> | void) | undefined;
+  let trash: ReturnType<typeof createTrashStore>;
   let call: (
     tool: string,
     args?: Record<string, unknown>
@@ -66,12 +77,20 @@ describe("external-control manual revision MCP tools", () => {
             payload: await catalog.indexSnapshot()
           };
         }
+        if (command.type === "dwPreset.listTrash") {
+          return {
+            status: "accepted",
+            requestId: command.id,
+            payload: { items: [] }
+          };
+        }
         throw new Error(`Unhandled core command: ${command.type}`);
       },
       mysteries
     );
 
-    const core = async (command: CommandEnvelope) =>
+    commandInterceptor = undefined;
+    core = async (command: CommandEnvelope) =>
       coreHandler(command, () => undefined);
     const supervisor = {
       requestCommand: async (_worker: string, command: CommandEnvelope) =>
@@ -96,6 +115,7 @@ describe("external-control manual revision MCP tools", () => {
     const appState = testAppState({
       core,
       command: async (command) => {
+        await commandInterceptor?.(command);
         if (command.type.startsWith("manualRevisions.")) {
           const parsed = ManualRevisionCommandEnvelopeSchema.parse(command);
           const handled = await handleManualRevisionCommands(
@@ -110,7 +130,7 @@ describe("external-control manual revision MCP tools", () => {
       windowRequest,
       dataDirectory: () => join(root, "profile")
     });
-    const trash = createTrashStore({ directory: () => join(root, "trash") });
+    trash = createTrashStore({ directory: () => join(root, "trash") });
     call = (tool, args = {}) =>
       callExternalControlTool(appState, tool, args, {
         trash,
@@ -427,5 +447,219 @@ describe("external-control manual revision MCP tools", () => {
     >;
     expect(sent.message).toContain(sectionDocId);
     expect(sent.message).toContain("重点压缩冗长心理描写");
+  });
+
+  it("backs up and restores full-text snapshots, target binding, and analysis links, and preserves trash on conflict or failure", async () => {
+    const beforeText = "原稿第一段。\n\n原稿第二段。";
+    const afterText = "精修第一段。\n\n原稿第二段。";
+    await call("import_manual_revisions", {
+      workId,
+      mode: "replace",
+      payload: {
+        experience: "# 初始经验\n\n- 保留动作细节\n",
+        records: [
+          {
+            section: sectionDocId,
+            title: "完整快照样本",
+            summary: "带全文快照和分析链接",
+            beforeText,
+            afterText
+          }
+        ]
+      }
+    });
+    const initialList = (
+      await call("get_manual_revisions", { workId, includeRecords: true })
+    ).records as Array<Record<string, unknown>>;
+    const recordId = initialList[0]!.id as string;
+    const originalTarget = initialList[0]!.target;
+    const originalTargetKey = initialList[0]!.targetKey;
+    const originalDocTitle = initialList[0]!.documentTitle;
+
+    // Attach an analysisLink via core updateMeta
+    const analysisLink = {
+      sessionId: "sess-distill-1",
+      experienceFile: "manual-revisions/distilled-experience.md",
+      analyzedAt: "2026-12-28T10:00:00.000Z"
+    } as const;
+    const updateRes = await core(
+      createEnvelope(
+        "manualRevisions.updateMeta",
+        {
+          workspace: "short" as const,
+          bookId: workId,
+          recordId,
+          appendAnalysisLink: analysisLink
+        },
+        { id: "cmd-link" }
+      )
+    );
+    expect(updateRes.status).toBe("accepted");
+
+    // Delete record and experience into trash
+    const deleted = await call("delete_manual_revisions", {
+      workId,
+      clearAllRecords: true,
+      clearExperience: true
+    });
+    const trashId = deleted.trashId as string;
+    expect(trashId).toBeTruthy();
+
+    // Restore from trash: fullText, target binding, documentTitle, and analysisLinks must all survive
+    await call("restore_trash_item", { trashId });
+    const readFull = await core(
+      createEnvelope(
+        "manualRevisions.read",
+        {
+          workspace: "short" as const,
+          bookId: workId,
+          recordId,
+          includeFullText: true
+        },
+        { id: "cmd-read-full" }
+      )
+    );
+    expect(readFull.status).toBe("accepted");
+    expect(
+      (readFull as { payload: Record<string, unknown> }).payload
+    ).toMatchObject({
+      id: recordId,
+      target: originalTarget,
+      targetKey: originalTargetKey,
+      documentTitle: originalDocTitle,
+      analysisLinks: [analysisLink],
+      fullTextAvailable: true,
+      beforeText,
+      afterText
+    });
+
+    // Trash item is removed after verified restore
+    const remainingTrash = (await call("list_trash")).items as Array<{
+      trashId: string;
+    }>;
+    expect(remainingTrash.some((item) => item.trashId === trashId)).toBe(false);
+
+    // Same-ID conflict during restore must fail AND retain the trash backup
+    const deletedAgain = await call("delete_manual_revisions", {
+      workId,
+      recordIds: [recordId]
+    });
+    const conflictTrashId = deletedAgain.trashId as string;
+    // Re-insert the same native record directly so ID collides on restore
+    const savedTrash = await trash.get(conflictTrashId);
+    expect(savedTrash?.kind).toBe("manual_revisions");
+    if (savedTrash?.kind === "manual_revisions" && savedTrash.nativeRecords) {
+      await core(
+        createEnvelope(
+          "manualRevisions.importRecords",
+          {
+            workspace: "short" as const,
+            bookId: workId,
+            sourceTitle: "conflict",
+            source: {
+              kind: "native" as const,
+              records: savedTrash.nativeRecords
+            }
+          },
+          { id: "cmd-reinsert" }
+        )
+      );
+    }
+    await expect(
+      call("restore_trash_item", { trashId: conflictTrashId })
+    ).rejects.toMatchObject({ code: "external.stale_revision" });
+    // Trash backup must still be present
+    const trashAfterConflict = (await call("list_trash")).items as Array<{
+      trashId: string;
+    }>;
+    expect(
+      trashAfterConflict.some((item) => item.trashId === conflictTrashId)
+    ).toBe(true);
+  });
+
+  it("refuses deletion when a full-text snapshot is corrupt and cannot be backed up completely", async () => {
+    await call("import_manual_revisions", {
+      workId,
+      mode: "replace",
+      payload: {
+        records: [
+          {
+            section: sectionDocId,
+            title: "待校验快照",
+            beforeText: "原句",
+            afterText: "新句"
+          }
+        ]
+      }
+    });
+    const list = (await call("get_manual_revisions", { workId }))
+      .records as Array<{ id: string }>;
+    const recordId = list[0]!.id;
+
+    // Corrupt the compressed snapshot file on disk
+    await writeFile(
+      join(
+        workDir,
+        ".deepwrite",
+        "manual-revisions",
+        "snapshots",
+        `${recordId}.json.gz`
+      ),
+      "corrupted-gzip-bytes",
+      "utf8"
+    );
+
+    await expect(
+      call("delete_manual_revisions", {
+        workId,
+        clearAllRecords: true
+      })
+    ).rejects.toMatchObject({ code: "external.not_ready" });
+
+    // Record must NOT have been deleted
+    const afterRefusal = await call("get_manual_revisions", { workId });
+    expect(afterRefusal.recordCount).toBe(1);
+  });
+
+  it("retries and merges experience on concurrent desktop edits during MCP append import", async () => {
+    await call("write_manual_experience", {
+      workId,
+      content: "# 初始经验\n\n- 规则一\n"
+    });
+
+    // Simulate a desktop save landing right before MCP's first writeExperience call
+    let injectedRace = false;
+    commandInterceptor = async (command) => {
+      if (command.type === "manualRevisions.writeExperience" && !injectedRace) {
+        injectedRace = true;
+        await core(
+          createEnvelope(
+            "manualRevisions.writeExperience",
+            {
+              workspace: "short" as const,
+              bookId: workId,
+              content: "# 初始经验\n\n- 规则一\n- 桌面刚保存的新规则\n"
+            },
+            { id: "cmd-desktop-race" }
+          )
+        );
+      }
+    };
+
+    const imported = await call("import_manual_revisions", {
+      workId,
+      mode: "append",
+      sourceTitle: "并发来源",
+      payload: {
+        experience: "- MCP 追加的新规则\n"
+      }
+    });
+    expect(imported.experienceUpdated).toBe(true);
+    expect(injectedRace).toBe(true);
+
+    const latest = await call("get_manual_revisions", { workId });
+    const content = (latest.experience as { content: string }).content;
+    expect(content).toContain("桌面刚保存的新规则");
+    expect(content).toContain("MCP 追加的新规则");
   });
 });
