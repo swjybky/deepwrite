@@ -1237,6 +1237,27 @@ it.each(["antigravity", "claude-code", "codex", "pi"] as const)(
   }
 );
 
+it.each(["zh-CN", "en-US"] as const)(
+  "asks Claude Code DW preset members only for the delivery (%s)",
+  (locale) => {
+    for (const channel of [
+      "antigravity",
+      "official-agent",
+      "claude-code",
+      "codex",
+      "pi"
+    ] as const) {
+      const { rules, members } = presetPayload({ channel, locale });
+      const expected = channel !== "claude-code";
+      expect(members).toHaveLength(2);
+      for (const text of [rules, ...members.map(({ prompt }) => prompt)]) {
+        expect(text.includes("<推演>")).toBe(expected);
+        expect(text).toContain("<交付>");
+      }
+    }
+  }
+);
+
 it("keeps a DW preset member with one enabled mode as a single subagent", () => {
   const all = presetPayload();
   const one = presetPayload({ enabledModes: ["prose"] });

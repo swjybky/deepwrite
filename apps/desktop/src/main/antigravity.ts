@@ -342,18 +342,20 @@ const dwPresetWorldInputLabels: Record<
 const dwPresetRules: Record<
   PromptLocale,
   {
-    roster: (modeName: string, required: string) => string;
+    roster: (modeName: string, required: string, returns: string) => string;
     /** Extra modes of the member listed above, and their native description. */
     mode: (modeName: string, required: string) => string;
     noRequired: string;
     separator: string;
     modeNames: string;
     delegation: string;
+    full: { returns: string; result: string };
+    deliveryOnly: { returns: string; result: string };
   }
 > = {
   "zh-CN": {
-    roster: (modeName, required) =>
-      `DW 预设·零工具（搭配「${modeName}」；必填世界包：${required}）；只看得到委派时交给它的〈世界〉与〈需求〉，返回 <推演> 和 <交付>`,
+    roster: (modeName, required, returns) =>
+      `DW 预设·零工具（搭配「${modeName}」；必填世界包：${required}）；只看得到委派时交给它的〈世界〉与〈需求〉，${returns}`,
     mode: (modeName, required) =>
       `搭配「${modeName}」；必填世界包：${required}`,
     noRequired: "无必填",
@@ -380,13 +382,22 @@ const dwPresetRules: Record<
       "",
       "    〈需求〉",
       "    写清本次要交付什么、篇幅要求，以及必须遵守的硬约束（例如不能提前揭示的信息）。不要写分条的剧情规划、场面安排、人物该怎么表现或结尾怎么收——这些是掌世者推演的内容。",
-      "    〈/需求〉",
-      "  - 拿到结果后：`<推演>` 供参考，`<交付>` 原样按原有流程通过 DeepWrite 工具提交提案，不要自行压缩、删改或润色；若篇幅或内容不合适，调整 `〈需求〉` 后重新委派，或告知写作者。"
-    ].join("\n")
+      "    〈/需求〉"
+    ].join("\n"),
+    full: {
+      returns: "返回 <推演> 和 <交付>",
+      result:
+        "  - 拿到结果后：`<推演>` 供参考，`<交付>` 原样按原有流程通过 DeepWrite 工具提交提案，不要自行压缩、删改或润色；若篇幅或内容不合适，调整 `〈需求〉` 后重新委派，或告知写作者。"
+    },
+    deliveryOnly: {
+      returns: "只返回 <交付>",
+      result:
+        "  - 委派时只要求返回 `<交付>`。拿到结果后，`<交付>` 原样按原有流程通过 DeepWrite 工具提交提案，不要自行压缩、删改或润色；若篇幅或内容不合适，调整 `〈需求〉` 后重新委派，或告知写作者。"
+    }
   },
   "en-US": {
-    roster: (modeName, required) =>
-      `DW preset, no tools (mode "${modeName}"; required world inputs: ${required}); sees only the 〈世界〉 world pack and 〈需求〉 task you pass, and returns <推演> and <交付>`,
+    roster: (modeName, required, returns) =>
+      `DW preset, no tools (mode "${modeName}"; required world inputs: ${required}); sees only the 〈世界〉 world pack and 〈需求〉 task you pass, and ${returns}`,
     mode: (modeName, required) =>
       `mode "${modeName}"; required world inputs: ${required}`,
     noRequired: "none",
@@ -413,9 +424,18 @@ const dwPresetRules: Record<
       "",
       "    〈需求〉",
       "    State clearly what to deliver, the target length, and any hard constraints (such as information that must not be revealed yet). Do not write itemized plot plans, scene arrangements, how characters should behave, or how to end—those belong to the world keeper's deduction.",
-      "    〈/需求〉",
-      "  - With the reply: treat `<推演>` as deduction notes and submit `<交付>` verbatim through DeepWrite proposals without compressing, cutting, or polishing it yourself. If the length or content is off, adjust `〈需求〉` and delegate again, or tell the writer."
-    ].join("\n")
+      "    〈/需求〉"
+    ].join("\n"),
+    full: {
+      returns: "returns <推演> and <交付>",
+      result:
+        "  - With the reply: treat `<推演>` as deduction notes and submit `<交付>` verbatim through DeepWrite proposals without compressing, cutting, or polishing it yourself. If the length or content is off, adjust `〈需求〉` and delegate again, or tell the writer."
+    },
+    deliveryOnly: {
+      returns: "returns only <交付>",
+      result:
+        "  - Ask only for `<交付>`. Submit it verbatim through DeepWrite proposals without compressing, cutting, or polishing it yourself. If the length or content is off, adjust `〈需求〉` and delegate again, or tell the writer."
+    }
   }
 };
 
@@ -514,6 +534,8 @@ export function buildExternalAgentMappingPayload(
     team.memberTools = `${documents}\n${localCopyRules[promptLocale]}`;
   }
   const presetText = dwPresetRules[promptLocale];
+  const deliveryOnly = channel === "claude-code";
+  const presetReply = deliveryOnly ? presetText.deliveryOnly : presetText.full;
   const worldLabels = dwPresetWorldInputLabels[promptLocale];
   const enabledMembers = (teamMembers ?? []).filter(({ enabled }) => enabled);
   const takenNames = new Set(
@@ -550,7 +572,7 @@ export function buildExternalAgentMappingPayload(
           const compiled = compileDwPresetFixed(
             dwPreset.preset,
             selection.value,
-            { locale: promptLocale, dialogueMode: "system" }
+            { locale: promptLocale, dialogueMode: "system", deliveryOnly }
           );
           if (!compiled.ok) throw new Error(compiled.error.message);
           const required =
@@ -572,7 +594,11 @@ export function buildExternalAgentMappingPayload(
               description,
               ...shared,
               rosterIndent: "  ",
-              rosterSummary: presetText.roster(mode.name, required)
+              rosterSummary: presetText.roster(
+                mode.name,
+                required,
+                presetReply.returns
+              )
             };
           const modeSummary = presetText.mode(mode.name, required);
           return {
@@ -616,7 +642,7 @@ export function buildExternalAgentMappingPayload(
         )
         .join(
           "\n"
-        )}${hasDwPreset ? `\n${presetText.delegation}` : ""}${hasModeNames ? `\n${presetText.modeNames}` : ""}`
+        )}${hasDwPreset ? `\n${presetText.delegation}\n${presetReply.result}` : ""}${hasModeNames ? `\n${presetText.modeNames}` : ""}`
     : `\n${team.single}`;
   const copies =
     channel === "pi"
