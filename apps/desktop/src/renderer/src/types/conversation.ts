@@ -466,7 +466,7 @@ export interface ChatMessage {
   processingCompletedAt?: string;
   /** True while an external agent (such as Antigravity) is still establishing its session before the model turn begins. */
   connecting?: boolean;
-  /** Timestamp when the model turn itself began (after session connection), used for model queue wait detection. */
+  /** Start of the model turn, so the wait for first output excludes session setup. */
   modelTurnStartedAt?: string;
   activityOnly?: boolean;
   status?: "streaming" | "completed" | "stopped" | "error";

@@ -9,7 +9,7 @@ export default {
   connectingToSiteAgent: "正在连接模型 · 已等待 {arg0}s",
   connectingToCloudAntigravityWaitedValueS:
     "正在连接云端 Antigravity · 已等待 {arg0}s",
-  modelQueuedWaitedValueS: "模型排队中 · 已等待 {arg0}s",
+  waitingForModelResponseValueS: "等待模型响应 · {arg0}s",
   processedForValueSeconds: "已处理 {arg0}秒",
   processedForValueMinutesValueSeconds: "已处理 {arg0}分{arg1}秒"
 };
