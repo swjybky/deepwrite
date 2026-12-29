@@ -114,7 +114,11 @@ export class MessageRecords {
     return true;
   }
 
-  project(row: MessageRow, maxBytes: number): ConversationHistoryMessage {
+  project(
+    row: MessageRow,
+    maxBytes: number,
+    inlineEmptyToolCalls?: boolean
+  ): { message: ConversationHistoryMessage; projectedBytes: number } {
     const ref = this.ref(row);
     if (!("node" in ref))
       throw new Error("Conversation message is not an object.");
@@ -134,6 +138,7 @@ export class MessageRecords {
     }
     const value: ConversationHistoryRecord = { ...identity };
     const details: ConversationHistoryMessage["details"] = [];
+    let emptyToolCallsIndex = -1;
     let remaining = Math.max(
       0,
       maxBytes - 1024 - Buffer.byteLength(JSON.stringify(identity))
@@ -141,10 +146,24 @@ export class MessageRecords {
     for (const [key, child] of node.entries) {
       if (IDENTITY_FIELDS.has(key)) continue;
       if (DETAIL_FIELDS.has(key) || child.bytes > remaining) {
-        const text =
-          "value" in child
-            ? typeof child.value === "string"
-            : this.nodes.node(child.node).kind === "text";
+        let text: boolean;
+        if ("value" in child) text = typeof child.value === "string";
+        else {
+          const detail = this.nodes.node(child.node);
+          text = detail.kind === "text";
+          if (
+            inlineEmptyToolCalls === true &&
+            key === "toolCalls" &&
+            identity.role === "assistant" &&
+            identity.status === "completed" &&
+            child.bytes === 2 &&
+            child.chars === 2 &&
+            detail.kind === "array" &&
+            Array.isArray(detail.entries) &&
+            detail.entries.length === 0
+          )
+            emptyToolCallsIndex = details.length;
+        }
         details.push({
           path: [key],
           byteLength: child.bytes,
@@ -171,11 +190,13 @@ export class MessageRecords {
     const preview = content ? this.preview(content) : "";
     if (details.some((detail) => detail.path[0] === "content"))
       result.preview = preview;
-    if (Buffer.byteLength(JSON.stringify(result)) > maxBytes) {
+    let projectedBytes = Buffer.byteLength(JSON.stringify(result));
+    if (projectedBytes > maxBytes) {
       result.value = identity;
       result.preview = preview;
       result.details = [{ path: [], encoding: "json", byteLength: ref.bytes }];
-      if (Buffer.byteLength(JSON.stringify(result)) > maxBytes) {
+      projectedBytes = Buffer.byteLength(JSON.stringify(result));
+      if (projectedBytes > maxBytes) {
         result.preview = "";
         const available = Math.max(
           0,
@@ -184,8 +205,24 @@ export class MessageRecords {
         // Six bytes per UTF-16 unit also covers JSON escapes and lone surrogates.
         const length = Math.floor(available / 6);
         result.preview = length ? compactLabel(preview, length) : "";
+        projectedBytes = Buffer.byteLength(JSON.stringify(result));
       }
+    } else if (
+      emptyToolCallsIndex >= 0 &&
+      details.every(
+        ({ path }, index) =>
+          index === emptyToolCallsIndex || path[0] !== "toolCalls"
+      ) &&
+      details.some(
+        ({ path }, index) =>
+          index > emptyToolCallsIndex && path[0] === "processingSteps"
+      )
+    ) {
+      // A later step read still checks the revision. Keep the original charge
+      // so the saved bytes cannot change fallback or pagination for later rows.
+      value.toolCalls = [];
+      details.splice(emptyToolCallsIndex, 1);
     }
-    return result;
+    return { message: result, projectedBytes };
   }
 }

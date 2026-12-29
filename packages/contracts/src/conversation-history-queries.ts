@@ -84,6 +84,7 @@ export const ConversationHistoryMessagesQuerySchema =
   ConversationHistorySessionIdentitySchema.extend({
     afterPosition: z.number().int().nonnegative().optional(),
     direction: z.enum(["forward", "backward"]).default("forward"),
+    inlineEmptyToolCalls: z.boolean().optional(),
     limit: PageSizeSchema.default(50),
     maxBytes: ByteBudgetSchema.default(CONVERSATION_HISTORY_PAGE_BYTES)
   }).strict();

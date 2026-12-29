@@ -127,6 +127,34 @@ async function smallDetail(api, sessionId, messageId, path) {
 }
 
 describe("real history read, controller and management integration", () => {
+  it("skips only the empty tool list on initial active history restoration", async () => {
+    const { api } = await storage();
+    const answer = {
+      ...message("answer", "ok", "assistant"),
+      toolCalls: [],
+      processingSteps: [
+        { id: "step", type: "response", content: "ok", createdAt: date }
+      ]
+    };
+    await seed(api, [
+      { sessionId: "active", messages: [message("question", "hi"), answer] }
+    ]);
+    const history = createConversationRegistryHistory(api, key);
+    const detailPaths = () =>
+      api.detail.mock.calls.map(([query]) => query.path);
+    const regular = await history.hooks.loadHistoryRecord("active");
+    expect(api.messages.mock.calls[0][0]).not.toHaveProperty(
+      "inlineEmptyToolCalls"
+    );
+    expect(detailPaths()).toEqual([["toolCalls"], ["processingSteps"]]);
+
+    api.detail.mockClear();
+    const { active } = await history.initialHistory("fallback");
+    expect(active).toEqual(regular);
+    expect(active.messages[1]).toEqual(answer);
+    expect(detailPaths()).toEqual([["processingSteps"]]);
+  });
+
   it("loads only the active session, then restores multi-page drafts/tools and preserves unknown fields through edits/deletion/restoration", async () => {
     const { database, api } = await storage();
     const draft = "草稿 line\n".repeat(140_000);

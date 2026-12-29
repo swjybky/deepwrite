@@ -201,15 +201,19 @@ export class ConversationQueries {
       const cursorBytes = Math.max(4, String(row.position).length);
       const remaining =
         maxBytes - envelopeBytes - bytes - commaBytes - cursorBytes;
-      let message: ConversationHistoryMessagesResult["messages"][number];
+      let projection: ReturnType<MessageRecords["project"]>;
       try {
-        message = this.records.project(row, remaining);
+        projection = this.records.project(
+          row,
+          remaining,
+          query.inlineEmptyToolCalls
+        );
       } catch (error: unknown) {
         if (error instanceof MessageProjectionBudgetError && messages.length)
           break;
         throw error;
       }
-      const size = Buffer.byteLength(JSON.stringify(message));
+      const { message, projectedBytes: size } = projection;
       if (size > remaining && messages.length) break;
       if (size > remaining)
         throw new Error(

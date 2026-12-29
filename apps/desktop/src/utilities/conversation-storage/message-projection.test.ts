@@ -2,7 +2,10 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
-import { ConversationHistoryMessagesResultSchema } from "@deepwrite/contracts";
+import {
+  ConversationHistoryMessagesResultSchema,
+  type ConversationHistoryRecord
+} from "@deepwrite/contracts";
 import { ConversationDatabase } from "./database";
 import { JsonNodes } from "./json-nodes";
 
@@ -26,7 +29,7 @@ const messageIdentity = {
   runId: "run",
   status: "completed"
 };
-async function open(value: Record<string, string>) {
+async function open(value: ConversationHistoryRecord) {
   const root = await mkdtemp(join(tmpdir(), "deepwrite-message-projection-"));
   const database = new ConversationDatabase(join(root, "history.sqlite"));
   resources.push({ root, database });
@@ -42,6 +45,58 @@ async function open(value: Record<string, string>) {
   });
   return database;
 }
+
+it.each<ConversationHistoryRecord>([
+  { toolCalls: [{ id: "tool" }], processingSteps: [] },
+  { toolCalls: {}, processingSteps: [] },
+  { toolCalls: [] },
+  { processingSteps: [], toolCalls: [] },
+  { role: "user", toolCalls: [], processingSteps: [] },
+  { status: "streaming", toolCalls: [], processingSteps: [] }
+])("keeps ineligible tool details deferred for %j", async (fields) => {
+  const database = await open({ ...messageIdentity, content: "ok", ...fields });
+  expect(
+    database.messages({ ...identity, inlineEmptyToolCalls: true })
+  ).toEqual(database.messages(identity));
+});
+
+it("charges the original tool reference before root fallback and pagination", async () => {
+  const value = {
+    ...messageIdentity,
+    content: "文".repeat(4096),
+    toolCalls: [],
+    processingSteps: []
+  };
+  const database = await open(value);
+  database.commit({
+    ...identity,
+    batchId: "append",
+    generation: 0,
+    expectedRevision: 1,
+    sequence: 2,
+    operations: ["second", "third"].map((id, index) => ({
+      type: "putMessage",
+      messageId: id,
+      position: index + 1,
+      value: { ...value, id }
+    }))
+  });
+  // One byte short of fitting two field projections forces the second to use its root.
+  const two = database.messages({ ...identity, maxBytes: 4096, limit: 2 });
+  const maxBytes =
+    Buffer.byteLength(JSON.stringify({ ...two, nextPosition: null })) - 1;
+  const regular = database.messages({ ...identity, maxBytes });
+  const initial = database.messages({
+    ...identity,
+    maxBytes,
+    inlineEmptyToolCalls: true
+  });
+  expect(regular.nextPosition).toBe(1);
+  expect(regular.messages[1]!.details[0]!.path).toEqual([]);
+  expect(initial.nextPosition).toBe(regular.nextPosition);
+  expect(initial.messages[1]).toEqual(regular.messages[1]);
+  expect(initial.messages[0]!.value.toolCalls).toEqual([]);
+});
 
 it("keeps identity and a display-only preview without materializing deferred body or process details", async () => {
   const content = "这是虚构正文😀。".repeat(20_000);

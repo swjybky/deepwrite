@@ -43,7 +43,9 @@ export function createConversationRegistryHistory(
       ? index.activeSessionId!
       : (index.items[0]?.sessionId ?? fallbackSessionId);
     const active = index.items.length
-      ? await loadConversationHistoryRecord(api, key, activeSessionId)
+      ? await loadConversationHistoryRecord(api, key, activeSessionId, {
+          inlineEmptyToolCalls: true
+        })
       : undefined;
     return { ...index, activeSessionId, ...(active ? { active } : {}) };
   }
