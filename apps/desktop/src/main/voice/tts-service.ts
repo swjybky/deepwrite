@@ -40,6 +40,8 @@ interface PlaybackSession {
   requestId: string;
   startSegmentIndex: number;
   controller: AbortController;
+  paused: boolean;
+  resumeWaiters: Set<() => void>;
 }
 
 type SynthesisResult =
@@ -110,7 +112,9 @@ export class VoiceTtsService {
     const session: PlaybackSession = {
       requestId: parsed.data.requestId,
       startSegmentIndex,
-      controller: new AbortController()
+      controller: new AbortController(),
+      paused: false,
+      resumeWaiters: new Set()
     };
     this.sessions.set(ownerId, session);
     void this.run(parsed.data, segments, session, ownerId);
@@ -189,8 +193,42 @@ export class VoiceTtsService {
           : { message: errorMessage(error) })
       });
     } finally {
+      session.resumeWaiters.clear();
       if (this.sessions.get(ownerId) === session) this.sessions.delete(ownerId);
     }
+  }
+
+  private waitUntilResumed(
+    session: PlaybackSession,
+    signal: AbortSignal
+  ): Promise<void> {
+    signal.throwIfAborted();
+    if (!session.paused) return Promise.resolve();
+    return new Promise<void>((resolve, reject) => {
+      const cleanup = () => {
+        session.resumeWaiters.delete(onResume);
+        signal.removeEventListener("abort", onAbort);
+      };
+      const onResume = () => {
+        cleanup();
+        if (signal.aborted) {
+          reject(signal.reason);
+          return;
+        }
+        resolve();
+      };
+      const onAbort = () => {
+        cleanup();
+        reject(signal.reason);
+      };
+      session.resumeWaiters.add(onResume);
+      signal.addEventListener("abort", onAbort, { once: true });
+      if (signal.aborted) {
+        onAbort();
+      } else if (!session.paused) {
+        onResume();
+      }
+    });
   }
 
   private async runCloud(
@@ -207,6 +245,7 @@ export class VoiceTtsService {
       segmentIndex < segments.length;
       segmentIndex += 1
     ) {
+      await this.waitUntilResumed(session, signal);
       signal.throwIfAborted();
       await streamCloudTtsSegment({
         config,
@@ -263,16 +302,18 @@ export class VoiceTtsService {
           }),
           (error: unknown) => ({ ok: false as const, error })
         );
-    let pending: Promise<SynthesisResult> | undefined = synthesize(
-      session.startSegmentIndex
-    );
+    let pending: Promise<SynthesisResult> | undefined;
     for (
       let index = session.startSegmentIndex;
       index < segments.length;
       index += 1
     ) {
-      const current = pending!;
-      pending = index + 1 < segments.length ? synthesize(index + 1) : undefined;
+      await this.waitUntilResumed(session, controller.signal);
+      const current = pending ?? synthesize(index);
+      pending =
+        !session.paused && index + 1 < segments.length
+          ? synthesize(index + 1)
+          : undefined;
       const result = await current;
       controller.signal.throwIfAborted();
       if (!result.ok) throw result.error;
@@ -299,6 +340,17 @@ export class VoiceTtsService {
         totalSegments: segments.length
       });
     }
+  }
+
+  setPaused(requestId: string, paused: boolean, ownerId: number): boolean {
+    const session = this.sessions.get(ownerId);
+    if (!session || session.requestId !== requestId) return false;
+    if (session.paused === paused) return true;
+    session.paused = paused;
+    if (!paused) {
+      for (const wake of Array.from(session.resumeWaiters)) wake();
+    }
+    return true;
   }
 
   cancel(requestId: string, ownerId: number): boolean {

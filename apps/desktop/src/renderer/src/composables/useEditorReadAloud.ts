@@ -63,6 +63,8 @@ interface ActiveReadAloudSession {
   requestId: string;
   player: TtsStreamPlayer;
   firstIncompleteSegment: number;
+  streamStarted: boolean;
+  upstreamPaused: boolean;
   failure?: string;
   rememberPosition: () => void;
   unsubscribe: () => void;
@@ -316,6 +318,12 @@ export function useEditorReadAloud(
         if (options.getEditor && current.value?.offset !== offset)
           current.value = { content, offset };
       },
+      onBackpressureChange: (paused) => {
+        if (session !== active) return;
+        active.upstreamPaused = paused;
+        if (!active.streamStarted) return;
+        void api.setPaused?.({ requestId, paused }).catch(() => undefined);
+      },
       onEnded: () => {
         if (session !== active) return;
         if (active.failure !== undefined) {
@@ -335,6 +343,8 @@ export function useEditorReadAloud(
       requestId,
       player,
       firstIncompleteSegment: startSegmentIndex,
+      streamStarted: false,
+      upstreamPaused: false,
       rememberPosition() {
         if (options.resumeOnStop === false || !totalSegments.value) return;
         const position = player.getPosition(active.firstIncompleteSegment);
@@ -377,6 +387,12 @@ export function useEditorReadAloud(
         startSegmentIndex
       });
       if (session !== active) return;
+      active.streamStarted = true;
+      if (active.upstreamPaused) {
+        void api
+          .setPaused?.({ requestId, paused: true })
+          .catch(() => undefined);
+      }
       if (result.totalSegments > 0) totalSegments.value = result.totalSegments;
     } catch (error) {
       if (session !== active) return;

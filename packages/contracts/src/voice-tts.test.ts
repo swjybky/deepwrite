@@ -200,6 +200,7 @@ describe("voice read-aloud contracts", () => {
       ["voice.tts.saveSettings", input()],
       ["voice.tts.speakStream", { requestId: "tts_test", text: "正文" }],
       ["voice.tts.cancel", { requestId: "tts_test" }],
+      ["voice.tts.setPaused", { requestId: "tts_test", paused: true }],
       ["voice.tts.getLocalStatus", {}],
       ["voice.tts.installLocal", { mirrorBaseUrl: "https://gh-proxy.org" }],
       ["voice.tts.cancelLocalInstall", {}],

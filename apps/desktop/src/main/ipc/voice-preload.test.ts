@@ -117,6 +117,19 @@ describe("voice preload and Main contract boundary", () => {
       type: "voice.tts.cancel",
       payload: { requestId: "tts_test" }
     });
+
+    invoke.mockResolvedValueOnce({});
+    await expect(
+      voice.tts.setPaused?.({ requestId: "tts_test", paused: true })
+    ).resolves.toBeUndefined();
+    const setPausedCommand = invoke.mock.lastCall?.[0];
+    expect(CommandEnvelopeSchema.safeParse(setPausedCommand).success).toBe(
+      true
+    );
+    expect(setPausedCommand).toMatchObject({
+      type: "voice.tts.setPaused",
+      payload: { requestId: "tts_test", paused: true }
+    });
   });
 
   it("subscribes to read-aloud stream events and unsubscribes cleanly", () => {

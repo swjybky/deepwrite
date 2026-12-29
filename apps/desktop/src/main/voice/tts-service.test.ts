@@ -582,4 +582,272 @@ describe("VoiceTtsService", () => {
     )!;
     expect(Buffer.from(chunk.pcm16Base64, "base64")).toEqual(pcm);
   });
+
+  it("never sends multi-line hidden Markdown to cloud TTS and keeps source paragraph offsets", async () => {
+    const fetcher = vi
+      .fn<VoiceFetcher>()
+      .mockImplementation(
+        async () => new Response(new Uint8Array([10, 0, 20, 0]))
+      );
+    const { service, events } = await setup({
+      activeProfileId: "deepseek-api",
+      fetcher
+    });
+    const p1 = "第一段。\n";
+    const hidden =
+      "<!--\n绝密注释\n-->\n![跨行\n图注](https://example.test/secret.png)\n";
+    const link = "[可见链接](\nhttps://example.test/secret-link\n)\n";
+    const p2 = "最后一段。";
+    const text = p1 + hidden + link + p2;
+
+    await service.speakStream({ requestId: "tts_md", text }, 7);
+    await vi.waitFor(() => expect(kinds(events)).toContain("tts-done"));
+
+    const sentTexts = fetcher.mock.calls.map(
+      ([, init]) => (JSON.parse(String(init?.body)) as { text: string }).text
+    );
+    expect(sentTexts).toEqual(["第一段。", "可见链接", "最后一段。"]);
+    expect(sentTexts.join(" ")).not.toContain("绝密注释");
+    expect(sentTexts.join(" ")).not.toContain("图注");
+    expect(sentTexts.join(" ")).not.toContain("example.test");
+    expect(
+      events
+        .filter(
+          (
+            event
+          ): event is Extract<VoiceTtsStreamEvent, { kind: "tts-chunk" }> =>
+            event.kind === "tts-chunk"
+        )
+        .map((event) => event.paragraphStart)
+    ).toEqual([
+      0,
+      p1.length + hidden.length,
+      p1.length + hidden.length + link.length
+    ]);
+  });
+
+  it("pauses cloud synthesis on setPaused(true) and resumes on setPaused(false)", async () => {
+    const fetcher = vi
+      .fn<VoiceFetcher>()
+      .mockImplementation(
+        async () => new Response(new Uint8Array([10, 0, 20, 0]))
+      );
+    const text = "第一段。\n第二段。\n第三段。";
+    let pausedOnce = false;
+    const gatedEvents: VoiceTtsStreamEvent[] = [];
+    const root = await mkdtemp(join(tmpdir(), "deepwrite-tts-pause-"));
+    roots.push(root);
+    const gated = new VoiceTtsService(root, {
+      secureStorage: testSecureStorage,
+      fetcher,
+      localManager: localManager(),
+      emitEvent: (ownerId, event) => {
+        gatedEvents.push(event);
+        if (event.kind === "tts-segment-done" && !pausedOnce) {
+          pausedOnce = true;
+          gated.setPaused(event.requestId, true, ownerId);
+        }
+      }
+    });
+    await gated.saveSettings(settingsInput("deepseek-api"));
+
+    const result = await gated.speakStream({ requestId: "tts_pause", text }, 7);
+    expect(result.totalSegments).toBe(3);
+    await vi.waitFor(() => expect(fetcher).toHaveBeenCalledTimes(1));
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(kinds(gatedEvents)).not.toContain("tts-done");
+
+    expect(gated.setPaused("tts_pause", false, 7)).toBe(true);
+    await vi.waitFor(() => expect(kinds(gatedEvents)).toContain("tts-done"));
+    expect(fetcher).toHaveBeenCalledTimes(3);
+  });
+
+  it("wakes and cleans up a paused cloud session immediately on cancel, new stream, or key rotation", async () => {
+    const makeService = async (
+      fetcher: VoiceFetcher,
+      siteTools?: SiteToolAccess
+    ) => {
+      const root = await mkdtemp(join(tmpdir(), "deepwrite-tts-wake-"));
+      roots.push(root);
+      const events: VoiceTtsStreamEvent[] = [];
+      let pausedOnce = false;
+      const service = new VoiceTtsService(root, {
+        secureStorage: testSecureStorage,
+        ...(siteTools ? { siteTools } : {}),
+        fetcher,
+        localManager: localManager(),
+        emitEvent: (ownerId, event) => {
+          events.push(event);
+          if (event.kind === "tts-segment-done" && !pausedOnce) {
+            pausedOnce = true;
+            service.setPaused(event.requestId, true, ownerId);
+          }
+        }
+      });
+      return { service, events };
+    };
+
+    // 1. Cancel wakes paused session and cleans up without done/error.
+    const fetcher1 = vi
+      .fn<VoiceFetcher>()
+      .mockImplementation(async () => new Response(new Uint8Array([1, 2])));
+    const case1 = await makeService(fetcher1);
+    await case1.service.saveSettings(settingsInput("deepseek-api"));
+    await case1.service.speakStream(
+      { requestId: "pause_cancel", text: "一。\n二。\n三。" },
+      7
+    );
+    await vi.waitFor(() =>
+      expect(kinds(case1.events)).toContain("tts-segment-done")
+    );
+    expect(case1.service.cancel("pause_cancel", 7)).toBe(true);
+    await vi.waitFor(() =>
+      expect(case1.service.setPaused("pause_cancel", false, 7)).toBe(false)
+    );
+    expect(fetcher1).toHaveBeenCalledTimes(1);
+    expect(kinds(case1.events)).not.toContain("tts-done");
+    expect(kinds(case1.events)).not.toContain("tts-error");
+
+    // 2. Starting a new stream for the same owner wakes/cancels the paused one.
+    const fetcher2 = vi
+      .fn<VoiceFetcher>()
+      .mockImplementation(async () => new Response(new Uint8Array([1, 2])));
+    const case2 = await makeService(fetcher2);
+    await case2.service.saveSettings(settingsInput("deepseek-api"));
+    await case2.service.speakStream(
+      { requestId: "pause_old", text: "旧一。\n旧二。" },
+      7
+    );
+    await vi.waitFor(() =>
+      expect(kinds(case2.events)).toContain("tts-segment-done")
+    );
+    await case2.service.speakStream(
+      { requestId: "pause_new", text: "新一。" },
+      7
+    );
+    await vi.waitFor(() =>
+      expect(
+        case2.events.some(
+          (e) => e.kind === "tts-done" && e.requestId === "pause_new"
+        )
+      ).toBe(true)
+    );
+    expect(case2.service.cancel("pause_old", 7)).toBe(false);
+
+    // 3. Site key rotation while paused wakes immediately with cancelled error.
+    const key = new AbortController();
+    const fetcher3 = vi
+      .fn<VoiceFetcher>()
+      .mockImplementation(async () => new Response(new Uint8Array([1, 2])));
+    const case3 = await makeService(fetcher3, {
+      hasKey: async () => true,
+      resolve: async () => ({
+        apiKey: "site-key",
+        baseUrl: "https://site.example.test/v1/tools",
+        signal: key.signal
+      })
+    });
+    await case3.service.saveSettings({
+      ...settingsInput("official-site"),
+      sitePriceVersion: "r1"
+    });
+    await case3.service.speakStream(
+      { requestId: "pause_rotate", text: "一。\n二。" },
+      7
+    );
+    await vi.waitFor(() =>
+      expect(kinds(case3.events)).toContain("tts-segment-done")
+    );
+    key.abort();
+    await vi.waitFor(() =>
+      expect(case3.events.at(-1)).toMatchObject({
+        kind: "tts-error",
+        cancelled: true
+      })
+    );
+    expect(fetcher3).toHaveBeenCalledTimes(1);
+  });
+
+  it("halts local Kokoro synthesis lookahead while paused and resumes or cancels cleanly", async () => {
+    const synth = vi.fn(async () => ({
+      pcm: Buffer.alloc(64, 1),
+      sampleRate: 24_000
+    }));
+    const root = await mkdtemp(join(tmpdir(), "deepwrite-tts-local-pause-"));
+    roots.push(root);
+    const events: VoiceTtsStreamEvent[] = [];
+    let pausedOnce = false;
+    const service = new VoiceTtsService(root, {
+      secureStorage: testSecureStorage,
+      fetcher: vi.fn<VoiceFetcher>(),
+      localManager: localManager({ synthesizeSegment: synth }),
+      emitEvent: (ownerId, event) => {
+        events.push(event);
+        if (event.kind === "tts-segment-done" && !pausedOnce) {
+          pausedOnce = true;
+          service.setPaused(event.requestId, true, ownerId);
+        }
+      }
+    });
+    await service.saveSettings(settingsInput("local-kokoro"));
+
+    await service.speakStream(
+      { requestId: "local_pause", text: "一。\n二。\n三。\n四。" },
+      11
+    );
+    await vi.waitFor(() => expect(kinds(events)).toContain("tts-segment-done"));
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    // Segment 0 + at most its 1-segment lookahead (segment 1); segments 2 & 3 must NOT synthesize.
+    expect(synth.mock.calls.length).toBeLessThanOrEqual(2);
+    expect(events.filter((e) => e.kind === "tts-segment-done").length).toBe(1);
+
+    expect(service.setPaused("local_pause", false, 11)).toBe(true);
+    await vi.waitFor(() => expect(kinds(events)).toContain("tts-done"));
+    expect(synth).toHaveBeenCalledTimes(4);
+
+    // Also verify cancel wakes a paused local session immediately and aborts lookahead.
+    const signals: AbortSignal[] = [];
+    const synthCancel = vi.fn(
+      async ({ signal }: { text: string; signal: AbortSignal }) => {
+        signals.push(signal);
+        return { pcm: Buffer.alloc(64, 1), sampleRate: 24_000 };
+      }
+    );
+    const cancelEvents: VoiceTtsStreamEvent[] = [];
+    let pausedCancel = false;
+    const cancelRoot = await mkdtemp(
+      join(tmpdir(), "deepwrite-tts-local-cancel-")
+    );
+    roots.push(cancelRoot);
+    const cancelService = new VoiceTtsService(cancelRoot, {
+      secureStorage: testSecureStorage,
+      fetcher: vi.fn<VoiceFetcher>(),
+      localManager: localManager({ synthesizeSegment: synthCancel }),
+      emitEvent: (ownerId, event) => {
+        cancelEvents.push(event);
+        if (event.kind === "tts-segment-done" && !pausedCancel) {
+          pausedCancel = true;
+          cancelService.setPaused(event.requestId, true, ownerId);
+        }
+      }
+    });
+    await cancelService.saveSettings(settingsInput("local-kokoro"));
+    await cancelService.speakStream(
+      { requestId: "local_pause_cancel", text: "一。\n二。\n三。\n四。" },
+      12
+    );
+    await vi.waitFor(() =>
+      expect(kinds(cancelEvents)).toContain("tts-segment-done")
+    );
+    expect(cancelService.cancel("local_pause_cancel", 12)).toBe(true);
+    await vi.waitFor(() =>
+      expect(cancelService.setPaused("local_pause_cancel", false, 12)).toBe(
+        false
+      )
+    );
+    expect(signals.every((s) => s.aborted)).toBe(true);
+    expect(kinds(cancelEvents)).not.toContain("tts-done");
+    expect(kinds(cancelEvents)).not.toContain("tts-error");
+  });
 });

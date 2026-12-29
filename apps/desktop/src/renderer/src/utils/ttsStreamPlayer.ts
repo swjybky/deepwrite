@@ -4,6 +4,12 @@ export interface TtsStreamPlayerOptions {
   onLevel?: (level: number) => void;
   onSegment?: (segmentIndex: number, paragraphStart: number) => void;
   onEnded?: () => void;
+  /** Called whenever upstream synthesis should pause (true) or resume (false). */
+  onBackpressureChange?: (paused: boolean) => void;
+  /** Buffered playback duration threshold (seconds) above which upstream pauses. */
+  highWaterSeconds?: number;
+  /** Buffered playback duration threshold (seconds) at or below which upstream resumes. */
+  lowWaterSeconds?: number;
   /** Test hook: supply a lightweight AudioContext implementation. */
   createContext?: () => AudioContext;
 }
@@ -35,6 +41,7 @@ export interface TtsStreamPlayer {
   ): void;
   markSegmentComplete(): void;
   getPosition(firstIncompleteSegment: number): TtsPlaybackPosition;
+  getBufferedSeconds(): number;
   markStreamComplete(): void;
   pause(): void;
   resume(): void;
@@ -47,6 +54,8 @@ const MIN_RATE = 0.5;
 const MAX_RATE = 2;
 const DEFAULT_RATE = 1;
 const SCHEDULE_AHEAD_SECONDS = 0.02;
+const DEFAULT_HIGH_WATER_SECONDS = 30;
+const DEFAULT_LOW_WATER_SECONDS = 12;
 // RMS rarely approaches 1 for speech. A modest visual boost keeps the
 // equalizer bars lively without ever exceeding the documented 0..1 range.
 const LEVEL_VISUAL_GAIN = 3.2;
@@ -93,9 +102,24 @@ export function createTtsStreamPlayer(
   let nextStartTime = 0;
   let streamFinished = false;
   let paused = false;
+  let highWaterReached = false;
+  let upstreamPaused = false;
   let endedNotified = false;
   let disposed = false;
   let lastLevel = 0;
+  const highWaterSeconds =
+    options.highWaterSeconds &&
+    Number.isFinite(options.highWaterSeconds) &&
+    options.highWaterSeconds > 0
+      ? options.highWaterSeconds
+      : DEFAULT_HIGH_WATER_SECONDS;
+  const rawLowWater =
+    options.lowWaterSeconds !== undefined &&
+    Number.isFinite(options.lowWaterSeconds) &&
+    options.lowWaterSeconds >= 0
+      ? options.lowWaterSeconds
+      : DEFAULT_LOW_WATER_SECONDS;
+  const lowWaterSeconds = Math.min(rawLowWater, highWaterSeconds * 0.8);
   const queue: PlaybackChunk[] = [];
   let pending: PlaybackChunk | undefined;
   const activeSources = new Map<AudioBufferSourceNode, ScheduledChunk>();
@@ -143,11 +167,36 @@ export function createTtsStreamPlayer(
     pending = undefined;
   }
 
+  function getBufferedSeconds(): number {
+    let total = 0;
+    for (const chunk of remainingChunks()) {
+      const remaining = chunk.samples.length / chunk.sampleRate - chunk.offset;
+      if (remaining > 0) total += remaining / currentRate;
+    }
+    return total;
+  }
+
+  function syncBackpressure(): void {
+    if (disposed || streamFinished) return;
+    const buffered = getBufferedSeconds();
+    if (!highWaterReached && buffered >= highWaterSeconds) {
+      highWaterReached = true;
+    } else if (highWaterReached && buffered <= lowWaterSeconds) {
+      highWaterReached = false;
+    }
+    const nextUpstreamPaused = paused || highWaterReached;
+    if (nextUpstreamPaused !== upstreamPaused) {
+      upstreamPaused = nextUpstreamPaused;
+      options.onBackpressureChange?.(upstreamPaused);
+    }
+  }
+
   function finishSource(source: AudioBufferSourceNode): void {
     if (!activeSources.delete(source)) return;
     const next = activeSources.values().next().value;
     if (next) options.onSegment?.(next.segmentIndex, next.paragraphStart);
     scheduleQueued();
+    syncBackpressure();
     if (streamFinished && activeSources.size === 0) notifyEnded();
   }
 
@@ -158,6 +207,8 @@ export function createTtsStreamPlayer(
     nextStartTime = 0;
     streamFinished = false;
     paused = false;
+    highWaterReached = false;
+    upstreamPaused = false;
     endedNotified = false;
     lastLevel = 0;
     options.onLevel?.(0);
@@ -167,6 +218,7 @@ export function createTtsStreamPlayer(
     }
     if (position) queue.push(...position.remainder);
     scheduleQueued();
+    syncBackpressure();
   }
 
   function enqueuePcm16Base64(
@@ -178,7 +230,7 @@ export function createTtsStreamPlayer(
     if (disposed || !Number.isFinite(sampleRate) || sampleRate <= 0) return;
     const samples = decodePcm16Base64(base64);
     if (samples.length === 0) return;
-    emitLevel(computeRmsLevel(samples));
+    if (!paused) emitLevel(computeRmsLevel(samples));
     if (
       pending &&
       (pending.segmentIndex !== segmentIndex ||
@@ -202,6 +254,7 @@ export function createTtsStreamPlayer(
     }
     if (currentRate === 1 || pending.samples.length >= 0.12 * sampleRate)
       flushPending();
+    syncBackpressure();
   }
 
   function flushPending(): void {
@@ -285,12 +338,14 @@ export function createTtsStreamPlayer(
     options.onLevel?.(0);
     lastLevel = 0;
     if (context) void context.suspend().catch(() => undefined);
+    syncBackpressure();
   }
 
   function resume(): void {
     if (disposed) return;
     paused = false;
     if (context) void context.resume().catch(() => undefined);
+    syncBackpressure();
     if (streamFinished && activeSources.size === 0) notifyEnded();
   }
 
@@ -306,6 +361,7 @@ export function createTtsStreamPlayer(
     currentRate = nextRate;
     for (const chunk of remaining) queue.push(chunk);
     scheduleQueued();
+    syncBackpressure();
     if (streamFinished && activeSources.size === 0) notifyEnded();
   }
 
@@ -314,6 +370,8 @@ export function createTtsStreamPlayer(
     nextStartTime = 0;
     streamFinished = false;
     paused = false;
+    highWaterReached = false;
+    upstreamPaused = false;
     endedNotified = false;
     lastLevel = 0;
     options.onLevel?.(0);
@@ -326,6 +384,8 @@ export function createTtsStreamPlayer(
     nextStartTime = 0;
     streamFinished = false;
     paused = false;
+    highWaterReached = false;
+    upstreamPaused = false;
     options.onLevel?.(0);
     const audioContext = context;
     context = undefined;
@@ -336,6 +396,7 @@ export function createTtsStreamPlayer(
     start,
     enqueuePcm16Base64,
     getPosition,
+    getBufferedSeconds,
     markSegmentComplete: flushPending,
     markStreamComplete,
     pause,

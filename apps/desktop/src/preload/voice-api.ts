@@ -15,6 +15,7 @@ export const voice: VoiceApi = {
     saveSettings: (input) => callCommand("voice.tts.saveSettings", input),
     speakStream: (input) => callCommand("voice.tts.speakStream", input),
     cancel: (input) => callVoidCommand("voice.tts.cancel", input),
+    setPaused: (input) => callVoidCommand("voice.tts.setPaused", input),
     getLocalStatus: () => callCommand("voice.tts.getLocalStatus"),
     installLocal: (input) => callCommand("voice.tts.installLocal", input ?? {}),
     cancelLocalInstall: () => callCommand("voice.tts.cancelLocalInstall"),

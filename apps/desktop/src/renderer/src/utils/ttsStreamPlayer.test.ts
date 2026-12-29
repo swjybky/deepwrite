@@ -375,4 +375,113 @@ describe("createTtsStreamPlayer", () => {
     player.dispose();
     expect(context.close).toHaveBeenCalledTimes(1);
   });
+
+  it("applies high-water backpressure and resumes only after draining to low water", () => {
+    const { context, sources } = createFakeContext();
+    const onBackpressureChange = vi.fn();
+    const player = createTtsStreamPlayer({
+      createContext: () => context as unknown as AudioContext,
+      highWaterSeconds: 2,
+      lowWaterSeconds: 0.8,
+      onBackpressureChange
+    });
+    player.start(1);
+    const halfSecond = pcm16Base64(new Array(12_000).fill(1_000));
+    const oneSecond = pcm16Base64(new Array(24_000).fill(1_000));
+
+    player.enqueuePcm16Base64(oneSecond, 24_000, 0, 0);
+    player.enqueuePcm16Base64(halfSecond, 24_000, 1, 10);
+    expect(onBackpressureChange).not.toHaveBeenCalled();
+    expect(player.getBufferedSeconds()).toBeCloseTo(1.5, 2);
+
+    // Reaching >= highWaterSeconds (2.5s >= 2s) pauses upstream once.
+    player.enqueuePcm16Base64(oneSecond, 24_000, 2, 20);
+    expect(onBackpressureChange.mock.calls).toEqual([[true]]);
+
+    // Additional in-flight chunks do not emit duplicate pause callbacks.
+    player.enqueuePcm16Base64(halfSecond, 24_000, 3, 30);
+    expect(onBackpressureChange.mock.calls).toEqual([[true]]);
+
+    // Drain chunk 0 (1s) and chunk 1 (0.5s): 1.5s remains (> 0.8s low water).
+    context.currentTime = 1.02;
+    sources[0]!.onended?.();
+    context.currentTime = 1.52;
+    sources[1]!.onended?.();
+    expect(onBackpressureChange.mock.calls).toEqual([[true]]);
+
+    // Drain chunk 2 (1s): 0.5s remains (<= 0.8s low water) -> resume upstream!
+    context.currentTime = 2.52;
+    sources[2]!.onended?.();
+    expect(onBackpressureChange.mock.calls).toEqual([[true], [false]]);
+    player.dispose();
+  });
+
+  it("pauses upstream immediately on user pause and keeps backpressure after resume if still above low water", () => {
+    const { context, sources } = createFakeContext();
+    const onBackpressureChange = vi.fn();
+    const onLevel = vi.fn();
+    const player = createTtsStreamPlayer({
+      createContext: () => context as unknown as AudioContext,
+      highWaterSeconds: 2,
+      lowWaterSeconds: 0.8,
+      onBackpressureChange,
+      onLevel
+    });
+    player.start(1);
+    const oneSecond = pcm16Base64(new Array(24_000).fill(4_000));
+    player.enqueuePcm16Base64(oneSecond, 24_000, 0, 0);
+    expect(onBackpressureChange).not.toHaveBeenCalled();
+
+    // User pause blocks upstream even below high water.
+    player.pause();
+    expect(onBackpressureChange.mock.calls).toEqual([[true]]);
+    onLevel.mockClear();
+
+    // In-flight chunk arriving while paused keeps equalizer silent and does not unpause.
+    player.enqueuePcm16Base64(oneSecond, 24_000, 1, 10);
+    expect(onLevel).not.toHaveBeenCalled();
+    expect(onBackpressureChange.mock.calls).toEqual([[true]]);
+
+    // Buffered is now 2s (>= high water): resuming playback keeps upstream paused until buffer drains!
+    player.resume();
+    expect(onBackpressureChange.mock.calls).toEqual([[true]]);
+
+    // Drain chunk 0 (1s left > 0.8s) -> still paused; drain chunk 1 (0s left <= 0.8s) -> resumes.
+    context.currentTime = 1.02;
+    sources[0]!.onended?.();
+    expect(onBackpressureChange.mock.calls).toEqual([[true]]);
+    context.currentTime = 2.02;
+    sources[1]!.onended?.();
+    expect(onBackpressureChange.mock.calls).toEqual([[true], [false]]);
+    player.dispose();
+  });
+
+  it("re-evaluates watermark backpressure when playback rate changes and stays silent on stop", () => {
+    const { context } = createFakeContext();
+    const onBackpressureChange = vi.fn();
+    const player = createTtsStreamPlayer({
+      createContext: () => context as unknown as AudioContext,
+      highWaterSeconds: 2,
+      lowWaterSeconds: 0.8,
+      onBackpressureChange
+    });
+    player.start(1);
+    const chunk = pcm16Base64(new Array(36_000).fill(1_000)); // 1.5s at 1x
+    player.enqueuePcm16Base64(chunk, 24_000, 0, 0);
+    expect(onBackpressureChange).not.toHaveBeenCalled();
+
+    // Slowing down to 0.5x doubles playback buffer to 3s >= 2s -> pause upstream.
+    player.setRate(0.5);
+    expect(onBackpressureChange.mock.calls).toEqual([[true]]);
+
+    // Speeding up to 2x shrinks playback buffer to 0.75s <= 0.8s -> resume upstream.
+    player.setRate(2);
+    expect(onBackpressureChange.mock.calls).toEqual([[true], [false]]);
+
+    player.pause();
+    expect(onBackpressureChange.mock.calls).toEqual([[true], [false], [true]]);
+    player.stop();
+    expect(onBackpressureChange.mock.calls).toEqual([[true], [false], [true]]);
+    player.dispose();
+  });
 });
