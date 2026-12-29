@@ -30,6 +30,7 @@ import {
 } from "./antigravity-permission";
 import { createAntigravityEvents } from "./antigravity-events";
 import { PiAuthError } from "./local-pi-events";
+import { PiRpcTimeout } from "./local-pi-rpc";
 import { namedCopyTools, piCopyTools } from "./local-pi-copies";
 import { readLocalAgentContext } from "./local-agent-context";
 import type { LocalSdkRun } from "./local-agent-sdk";
@@ -76,7 +77,12 @@ export async function inspectLocalAgent(
   const signal = AbortSignal.timeout(30_000);
   try {
     return await adapters[launch.provider].inspect(context(launch, signal));
-  } catch {
+  } catch (error) {
+    if (
+      launch.provider === "pi" &&
+      (signal.aborted || error instanceof PiRpcTimeout)
+    )
+      return { state: "timeout", models: [] };
     return { state: signal.aborted ? "offline" : "unavailable", models: [] };
   }
 }

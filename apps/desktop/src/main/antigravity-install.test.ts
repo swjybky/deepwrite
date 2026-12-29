@@ -3,10 +3,12 @@ import { writeJsonAtomic } from "@deepwrite/shared/node";
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
+  chmod,
   mkdir,
   mkdtemp,
   readFile,
   readdir,
+  rename,
   rm,
   stat,
   writeFile
@@ -23,6 +25,11 @@ import {
   AntigravityInstaller,
   type AntigravityInstallOptions
 } from "./antigravity-install";
+
+vi.mock("node:fs/promises", async (importOriginal) => {
+  const fs = await importOriginal<typeof import("node:fs/promises")>();
+  return { ...fs, rename: vi.fn(fs.rename) };
+});
 
 const version = "1.5.20";
 const packageContents = "synthetic executable";
@@ -86,7 +93,7 @@ function fixture(overrides: Partial<AntigravityInstallOptions> = {}) {
 }
 
 it("streams into a .part file and cancels without a package or receipt", async () => {
-  const { installer, fetch, path, receipt, states } = fixture();
+  const { installer, fetch, path, receipt, states, downloads } = fixture();
   const cancelled = vi.fn();
   fetch.mockResolvedValueOnce(Response.json(manifest)).mockResolvedValueOnce(
     new Response(
@@ -100,12 +107,16 @@ it("streams into a .part file and cancels without a package or receipt", async (
   );
   const pending = installer.download();
   await vi.waitFor(async () => {
-    expect((await stat(`${path}.part`)).size).toBe(3);
+    const part = (await readdir(downloads)).find((file) =>
+      file.endsWith(".part")
+    );
+    expect(part).toBeDefined();
+    expect((await stat(join(downloads, part!))).size).toBe(3);
   });
   expect(installer.state.state).toBe("downloading");
   await installer.cancelDownload();
   await pending;
-  await expect(stat(`${path}.part`)).rejects.toMatchObject({ code: "ENOENT" });
+  expect(await readdir(downloads)).toEqual([]);
   await expect(stat(path)).rejects.toMatchObject({ code: "ENOENT" });
   await expect(stat(receipt)).rejects.toMatchObject({ code: "ENOENT" });
   expect(cancelled).toHaveBeenCalledOnce();
@@ -157,7 +168,7 @@ it("throttles byte progress to one update per 200 ms and restores the completed 
 });
 
 it("cleans a download whose streamed bytes do not match the manifest", async () => {
-  const { installer, fetch, path, receipt } = fixture();
+  const { installer, fetch, downloads } = fixture();
   fetch
     .mockResolvedValueOnce(Response.json(manifest))
     .mockResolvedValueOnce(new Response("wrong bytes"));
@@ -167,8 +178,7 @@ it("cleans a download whose streamed bytes do not match the manifest", async () 
     error: "checksum",
     retry: "download"
   });
-  for (const file of [path, `${path}.part`, receipt])
-    await expect(stat(file)).rejects.toMatchObject({ code: "ENOENT" });
+  expect(await readdir(downloads)).toEqual([]);
 });
 
 it("rechecks the saved package and removes it if it has been changed", async () => {
@@ -275,7 +285,49 @@ it("repairs an incomplete release without removing its files or replacing the ac
   const binary = join(root, "versions", releaseId, "antigravity.exe");
   expect(await readFile(binary, "utf8")).toBe(packageContents);
   expect(fetch).toHaveBeenCalledTimes(2);
+  await restored.download();
+  await expect(restored.install()).resolves.toBe(true);
+  expect(JSON.parse(await readFile(active, "utf8"))).toEqual({ releaseId });
+  expect(await readdir(join(root, "versions"))).toHaveLength(2);
 });
+
+it("retries a transient Windows sharing violation without fetching another package", async () => {
+  const { installer, fetch } = fixture();
+  await installer.download();
+  vi.mocked(rename).mockRejectedValueOnce(
+    Object.assign(new Error(), { code: "EPERM" })
+  );
+  expect(await installer.install()).toBe(true);
+  expect(fetch).toHaveBeenCalledTimes(2);
+});
+
+it.skipIf(process.platform === "win32")(
+  "repairs a Unix binary whose execute bit was removed",
+  async () => {
+    const { installer, fetch, root, active } = fixture({
+      platform: "linux",
+      exec: async (_command, args) =>
+        writeFile(join(args[3]!, "antigravity"), "binary")
+    });
+    fetch.mockResolvedValueOnce(
+      Response.json({ ...manifest, url: bucket + "test.tar.gz" })
+    );
+    await installer.download();
+    expect(await installer.install()).toBe(true);
+    const id = sha512.slice(0, 64);
+    const old = join(root, "versions", id, "antigravity");
+    await chmod(old, 0o600);
+    await installer.download();
+    expect(await installer.install()).toBe(true);
+    const { releaseId } = JSON.parse(await readFile(active, "utf8"));
+    expect(releaseId).not.toBe(id);
+    expect((await stat(old)).mode & 0o777).toBe(0o600);
+    expect(
+      (await stat(join(root, "versions", releaseId, "antigravity"))).mode &
+        0o777
+    ).toBe(0o755);
+  }
+);
 
 it("reuses a complete matching release but never activates a corrupted binary of the same size", async () => {
   const { installer, root, active } = fixture();
@@ -335,6 +387,29 @@ it.each([
   await installer.download();
   expect(await installer.install()).toBe(false);
   expect(installer.state).toMatchObject({ error, retry: "install" });
+});
+
+it("classifies tar's numeric disk-full exit without exposing paths", async () => {
+  const { installer, fetch } = fixture({
+    platform: "linux",
+    exec: async () => {
+      throw Object.assign(new Error(), {
+        code: 2,
+        stderr: "tar: private-path: Cannot write: No space left on device"
+      });
+    }
+  });
+  fetch.mockResolvedValueOnce(
+    Response.json({ ...manifest, url: bucket + "test.tar.gz" })
+  );
+  await installer.download();
+  expect(await installer.install()).toBe(false);
+  expect(installer.state).toEqual({
+    state: "failed",
+    version,
+    error: "space",
+    retry: "install"
+  });
 });
 
 it("does not report a locked response stream as a filesystem error", async () => {

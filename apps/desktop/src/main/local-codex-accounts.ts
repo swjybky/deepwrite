@@ -181,7 +181,7 @@ export class LocalCodexAccounts {
   async recordProbe(probe: LocalAgentProbe, checkedAt: string) {
     await this.load();
     const record: Record = {
-      state: probe.state === "ready" ? "ready" : probe.state,
+      state: probe.state === "timeout" ? "offline" : probe.state,
       checkedAt,
       ...(probe.account ? { account: probe.account } : {})
     };

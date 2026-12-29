@@ -26,6 +26,12 @@ interface LoginOptions {
   fetch(url: string, init: RequestInit): Promise<Response>;
 }
 
+export class PiLoginNetworkError extends Error {
+  constructor() {
+    super("Could not reach ChatGPT.");
+  }
+}
+
 async function exchangeCode(
   options: LoginOptions,
   code: string,
@@ -33,28 +39,36 @@ async function exchangeCode(
   redirect: string,
   signal: AbortSignal
 ) {
-  const response = await options.fetch("https://auth.openai.com/oauth/token", {
-    method: "POST",
-    signal,
-    redirect: "error",
-    credentials: "omit",
-    headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({
-      grant_type: "authorization_code",
-      client_id: clientId,
-      code,
-      code_verifier: verifier,
-      redirect_uri: redirect
-    }).toString()
-  });
-  signal.throwIfAborted();
+  const exchangeSignal = AbortSignal.any([signal, AbortSignal.timeout(30_000)]);
+  const response = await options
+    .fetch("https://auth.openai.com/oauth/token", {
+      method: "POST",
+      signal: exchangeSignal,
+      redirect: "error",
+      credentials: "omit",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        grant_type: "authorization_code",
+        client_id: clientId,
+        code,
+        code_verifier: verifier,
+        redirect_uri: redirect
+      }).toString()
+    })
+    .catch(() => {
+      signal.throwIfAborted();
+      throw new PiLoginNetworkError();
+    });
+  if (response.status === 407 || response.status >= 500)
+    throw new PiLoginNetworkError();
   if (!response.ok) throw new Error("ChatGPT did not authorize this login.");
-  await savePiOAuth(
-    options.agentDir,
-    options.revision,
-    await response.json(),
-    signal
-  );
+  const grant: unknown = await response.json().catch((error: unknown) => {
+    if (exchangeSignal.aborted || error instanceof TypeError)
+      throw new PiLoginNetworkError();
+    throw error;
+  });
+  if (exchangeSignal.aborted) throw new PiLoginNetworkError();
+  await savePiOAuth(options.agentDir, options.revision, grant, signal);
 }
 
 export async function loginPiChatGPT(
@@ -143,16 +157,18 @@ export async function loginPiChatGPT(
             reply(response, 200);
             resolve();
           },
-          () => {
+          (error: unknown) => {
             reply(response, 502);
-            fail();
+            if (error instanceof PiLoginNetworkError) reject(error);
+            else fail();
           }
         );
       });
       void options.openExternal(url.href).catch(fail);
     });
-  } catch {
+  } catch (error) {
     // Raw URL, authorization code and token endpoint errors must stay in Main.
+    if (error instanceof PiLoginNetworkError) throw error;
     throw new Error("Could not complete Pi sign-in.");
   } finally {
     lifecycle.abort();

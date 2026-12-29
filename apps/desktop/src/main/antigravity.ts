@@ -71,12 +71,32 @@ function getAntigravitySession(
   return pending;
 }
 
-export async function resolveAntigravityProxy(useSystemProxy = true) {
+export async function resolveAntigravityProxy(
+  useSystemProxy = true,
+  targetUrl?: string
+) {
   if (!useSystemProxy) return undefined;
-  const target = await getAntigravitySession("system").catch(() => undefined);
   return resolveAntigravitySystemProxyUrl(
-    target ? (url) => target.resolveProxy(url) : async () => "",
-    getCapturedNodeHttpProxyEnv()
+    async (url) => {
+      const pending = getAntigravitySession("system").then((target) =>
+        target.resolveProxy(url)
+      );
+      if (!targetUrl) return pending;
+      // PAC discovery must not hold the local Pi checks indefinitely.
+      let timer: NodeJS.Timeout | undefined;
+      try {
+        return await Promise.race([
+          pending,
+          new Promise<string>((resolve) => {
+            timer = setTimeout(() => resolve(""), 5_000);
+          })
+        ]);
+      } finally {
+        clearTimeout(timer);
+      }
+    },
+    getCapturedNodeHttpProxyEnv(),
+    targetUrl ? [targetUrl] : undefined
   );
 }
 
@@ -92,11 +112,15 @@ export async function fetchAntigravity(
 }
 
 export async function prepareLocalAgentDirectories(
-  request: AntigravityUtilityRequest
+  request: AntigravityUtilityRequest,
+  agent?: LocalAgentProvider
 ) {
   const prepared = await request(
     "core",
-    antigravityInternalCommand("core.antigravity_prepare_runtime", {}),
+    antigravityInternalCommand(
+      "core.antigravity_prepare_runtime",
+      agent ? { agent } : {}
+    ),
     10_000
   );
   if (prepared.status !== "accepted")

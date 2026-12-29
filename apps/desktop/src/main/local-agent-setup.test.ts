@@ -15,6 +15,7 @@ import {
   localProgramDirectories
 } from "../extras/local-agent-env";
 import { LocalAgentSetup } from "./local-agent-setup";
+import { UtilityCommandTimeoutError } from "./supervisor";
 import { fetchAntigravity, resolveAntigravityProxy } from "./antigravity";
 import { inspectPiSubagents, installPiSubagents } from "./local-pi-subagents";
 import { loginPiChatGPT } from "./local-pi-oauth";
@@ -30,7 +31,10 @@ vi.mock("./local-pi-subagents", () => ({
   inspectPiSubagents: vi.fn(),
   installPiSubagents: vi.fn()
 }));
-vi.mock("./local-pi-oauth", () => ({ loginPiChatGPT: vi.fn() }));
+vi.mock("./local-pi-oauth", async (original) => ({
+  ...(await original<typeof import("./local-pi-oauth")>()),
+  loginPiChatGPT: vi.fn()
+}));
 vi.mock("./local-agent-program", async (original) => ({
   ...(await original<typeof import("./local-agent-program")>()),
   findLocalProgram: vi.fn(),
@@ -50,6 +54,7 @@ const program = {
 };
 beforeEach(async () => {
   vi.clearAllMocks();
+  vi.mocked(loginPiChatGPT).mockReset();
   vi.mocked(resolveAntigravityProxy).mockReset().mockResolvedValue(undefined);
   directory = await mkdtemp(join(tmpdir(), "dw-local-config-"));
   vi.stubEnv("PI_CODING_AGENT_DIR", join(directory, "pi"));
@@ -69,7 +74,8 @@ afterEach(async () => {
 });
 function fixture(
   provider: LocalAgentProvider,
-  beforeRequest?: (type: string, payload: unknown) => void
+  beforeRequest?: (type: string, payload: unknown) => void,
+  activeCodexDir?: () => Promise<string | undefined>
 ) {
   const probe: LocalAgentProbe = {
     state: "ready",
@@ -85,6 +91,7 @@ function fixture(
   };
   const setup = new LocalAgentSetup(provider, {
     directory,
+    ...(activeCodexDir ? { activeCodexDir } : {}),
     choose: async () => program.executable,
     hasRun: () => false,
     openExternal: vi.fn(async () => {}),
@@ -151,7 +158,7 @@ it("prepares Pi without the Antigravity account and keeps local failures distinc
   const { setup } = fixture("pi", (type, payload) => {
     if (
       type === "core.antigravity_prepare_runtime" &&
-      !Object.hasOwn(payload as object, "agent")
+      (payload as { agent?: string }).agent !== "pi"
     )
       throw new Error("Antigravity configuration unavailable");
   });
@@ -163,6 +170,28 @@ it("prepares Pi without the Antigravity account and keeps local failures distinc
     throw new Error("local filesystem");
   });
   expect((await broken.setup.setup("enable")).state).toBe("unavailable");
+});
+
+it("keeps Pi login and plugin detection independent of a broken Codex account index", async () => {
+  const { setup } = fixture("pi", undefined, async () => {
+    throw new Error("invalid Codex index");
+  });
+  expect(await setup.setup("enable")).toMatchObject({
+    state: "ready",
+    pi: { codexAuthReuse: "unavailable", subagents: { state: "ready" } }
+  });
+});
+
+it("reports utility timeouts separately from network errors", async () => {
+  const { setup } = fixture("pi", (type) => {
+    if (type === "agent.local_inspect")
+      throw new UtilityCommandTimeoutError("inspect");
+  });
+  expect(await setup.setup("enable")).toMatchObject({
+    version: program.version,
+    state: "timeout",
+    pi: { subagents: { state: "ready" } }
+  });
 });
 
 it("keeps fresh Pi version and plugin state when the first inspection fails, without enabling runs", async () => {

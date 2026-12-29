@@ -40,6 +40,7 @@ export const localAgentT = registerFeatureMessages("localWritingAgent", {
     disabled: "已关闭",
     ready: "使用中",
     offline: "暂时无法连接，请检查网络后再试。",
+    timeout: "本机程序响应超时，请重新检测。",
     incompatible: "程序版本或运行环境不兼容。",
     missing: "未找到可用程序。",
     signed_out: "未登录",
@@ -88,6 +89,7 @@ export const localAgentT = registerFeatureMessages("localWritingAgent", {
     disabled: "Disabled",
     ready: "In use",
     offline: "Could not connect. Check your network and retry.",
+    timeout: "The local program timed out. Check again.",
     incompatible: "Incompatible CLI or environment.",
     missing: "No compatible installation found.",
     signed_out: "Signed out",
@@ -127,6 +129,8 @@ function setupError(cause: unknown) {
       return piSettingsT("reuseFailed");
     case "local_agent.login":
       return piSettingsT("loginFailed");
+    case "local_agent.network":
+      return localAgentT("offline");
     case "local_agent.update":
       return piSettingsT("updateFailed");
     case "local_agent.install":

@@ -6,15 +6,19 @@ import type {
   PiSubagentsState
 } from "@deepwrite/contracts";
 import { piAgentDirectory } from "../extras/local-agent-env";
-import { fetchAntigravity } from "./antigravity";
+import { fetchAntigravity, resolveAntigravityProxy } from "./antigravity";
 import { inspectPiAuth, reuseCodexAuth } from "./local-pi-codex-auth";
-import { loginPiChatGPT } from "./local-pi-oauth";
+import { loginPiChatGPT, PiLoginNetworkError } from "./local-pi-oauth";
 import { inspectPiSubagents, installPiSubagents } from "./local-pi-subagents";
 import { nativeLocale } from "./native-i18n";
 
+export const piRegistry = "https://registry.npmjs.org/";
+export const piChatGPT = "https://chatgpt.com/";
+
 export class PiSetupError extends Error {
   constructor(
-    readonly reason: "auth" | "login" | "cancelled" | "install" | "update"
+    readonly reason:
+      "auth" | "login" | "network" | "cancelled" | "install" | "update"
   ) {
     super("Pi setup failed.");
   }
@@ -73,32 +77,45 @@ export class PiSetup {
         openExternal: this.deps.openExternal,
         fetch: (url, init) => fetchAntigravity(url, init, useSystemProxy)
       });
-    } catch {
-      throw new PiSetupError(login.signal.aborted ? "cancelled" : "login");
+    } catch (error) {
+      if (login.signal.aborted) throw new PiSetupError("cancelled");
+      throw new PiSetupError(
+        error instanceof PiLoginNetworkError ? "network" : "login"
+      );
     }
   }
 
   prepare(
     launch: LocalAgentLaunch,
     action: LocalAgentAction,
-    upgraded: boolean
+    upgraded: boolean,
+    useSystemProxy: boolean
   ) {
     // Multiple books can enter team mode together. Only one installer should
     // replace the extension, even when it disappeared after the last probe.
     return (this.preparing ??= this.preparePlugin(
       launch,
-      action === "update" || action === "install-subagents" || upgraded
+      action === "update" || action === "install-subagents" || upgraded,
+      useSystemProxy
     ).finally(() => {
       this.preparing = undefined;
     }));
   }
 
-  private async preparePlugin(launch: LocalAgentLaunch, update: boolean) {
+  private async preparePlugin(
+    launch: LocalAgentLaunch,
+    update: boolean,
+    useSystemProxy: boolean
+  ) {
     const agentDir = piAgentDirectory();
     try {
       let plugin = await inspectPiSubagents(agentDir);
       if (plugin.status.state !== "ready" || update) {
-        await installPiSubagents({ ...launch, agentDir, update });
+        const proxyUrl = await resolveAntigravityProxy(
+          useSystemProxy,
+          piRegistry
+        );
+        await installPiSubagents({ ...launch, agentDir, update, proxyUrl });
         plugin = await inspectPiSubagents(agentDir);
       }
       if (plugin.status.state !== "ready" || !plugin.path)
@@ -113,14 +130,14 @@ export class PiSetup {
   }
 
   async describe(models: LocalAgentProbe["models"]): Promise<PiAgentState> {
-    const state = await inspectPiAuth(
-      piAgentDirectory(),
-      await this.deps.activeCodexDir?.()
-    );
+    // A broken Codex account index must not hide Pi's own credentials or
+    // suggest importing a different Codex account.
+    const codex = await this.deps.activeCodexDir?.().catch(() => null);
+    const state = await inspectPiAuth(piAgentDirectory(), codex ?? undefined);
     this.revision = state.revision;
     return {
       subagents: this.subagents,
-      codexAuthReuse: state.codexAuthReuse,
+      codexAuthReuse: codex === null ? "unavailable" : state.codexAuthReuse,
       hasOpenAI: state.hasOpenAI,
       providerCount: new Set(models.map(({ id }) => id.split("/")[0])).size
     };

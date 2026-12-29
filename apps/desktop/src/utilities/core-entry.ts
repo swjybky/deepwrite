@@ -188,8 +188,10 @@ async function handleCatalogCommand(
       };
     }
     if (command.type === "core.antigravity_prepare_runtime") {
-      const { cwd, home, tmp } =
-        await prepareAntigravityDirectories(resolvedUserDataPath);
+      const { cwd, home, tmp } = await prepareAntigravityDirectories(
+        resolvedUserDataPath,
+        command.payload.agent
+      );
       return {
         status: "accepted",
         requestId: command.id,

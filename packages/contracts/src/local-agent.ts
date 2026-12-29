@@ -83,6 +83,7 @@ export const LocalAgentProbeSchema = z
       "signed_out",
       "restricted",
       "offline",
+      "timeout",
       "incompatible",
       "unavailable"
     ]),

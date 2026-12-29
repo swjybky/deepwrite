@@ -173,14 +173,18 @@ export async function resolveAntigravityWorkspaceRoot(
   return fallbackRoot;
 }
 
-export async function prepareAntigravityDirectories(profile: string) {
+export async function prepareAntigravityDirectories(
+  profile: string,
+  agent: MappedAgent = "antigravity"
+) {
   const profileRoot = await realpath(profile);
   const root = await directory(join(profileRoot, "antigravity"));
-  const home = await directory(join(root, "home"));
+  const home = await directory(join(root, agent === "pi" ? "pi-home" : "home"));
   const tmp = await directory(join(root, "tmp"));
   const workspaceRoot = await resolveAntigravityWorkspaceRoot(profileRoot);
   const cwd = await directory(join(workspaceRoot, "catalog"));
   await assertIsolatedAncestors(cwd);
+  if (agent === "pi") return { root, workspaceRoot, home, tmp, cwd };
   const config = await directory(join(home, "config"));
   const mcp = join(config, "mcp_config.json");
   const emptyMcp = '{"mcpServers":{}}\n';
@@ -328,10 +332,11 @@ async function retireLegacyToolConfig(cwd: string) {
 async function prepareWorkDirectories(
   profile: string,
   workId: string,
-  title: string
+  title: string,
+  agent: MappedAgent
 ) {
   const { root, workspaceRoot, home, tmp } =
-    await prepareAntigravityDirectories(profile);
+    await prepareAntigravityDirectories(profile, agent);
   const works = await directory(join(workspaceRoot, "works"));
   await assertIsolatedAncestors(works);
   const cwd = await directory(
@@ -767,7 +772,7 @@ export async function prepareAntigravityMapping(
   );
   const sources = localSources(agent, input, entries);
   const subagents = mappedSubagents(input.members);
-  const mapping = await prepareWorkDirectories(profile, workId, title);
+  const mapping = await prepareWorkDirectories(profile, workId, title, agent);
   const { cwd } = mapping;
   // An interrupted older run can leave its bridge registered in this work.
   await retireLegacyToolConfig(cwd).catch((error: unknown) => {

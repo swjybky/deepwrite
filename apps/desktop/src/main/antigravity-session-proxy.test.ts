@@ -78,6 +78,22 @@ describe("Antigravity dedicated Electron proxy sessions", () => {
     expect(target.resolveProxy).toHaveBeenCalledTimes(2);
   });
 
+  it("bounds a stalled Pi PAC lookup and falls back to the launch environment", async () => {
+    vi.stubEnv("HTTPS_PROXY", "http://proxy.test:7891");
+    try {
+      const { resolveAntigravityProxy } = await import("./antigravity");
+      const target = fromPartition("antigravity-system-proxy");
+      target.resolveProxy.mockImplementation(() => new Promise(() => {}));
+      vi.useFakeTimers();
+      const pending = resolveAntigravityProxy(true, "https://chatgpt.com/");
+      await vi.advanceTimersByTimeAsync(5_000);
+      await expect(pending).resolves.toBe("http://proxy.test:7891");
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("skips OS system proxy resolution when useSystemProxy is false", async () => {
     const { resolveAntigravityProxy } = await import("./antigravity");
 

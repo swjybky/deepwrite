@@ -6,12 +6,14 @@ import { isRecord } from "@deepwrite/shared";
 import {
   isNodeError,
   readJsonIfExists,
+  sha256Hex,
   writeJsonAtomic
 } from "@deepwrite/shared/node";
 import { execFile } from "node:child_process";
-import { createHash } from "node:crypto";
-import { createReadStream } from "node:fs";
+import { createHash, randomUUID } from "node:crypto";
+import { constants, createReadStream } from "node:fs";
 import {
+  access,
   chmod,
   copyFile,
   lstat,
@@ -23,6 +25,7 @@ import {
   rm
 } from "node:fs/promises";
 import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { promisify } from "node:util";
 import {
   activeAntigravityRelease,
@@ -74,6 +77,56 @@ export type AntigravityInstallOptions = AntigravityHostOptions & {
 class InstallFailure extends Error {
   constructor(readonly reason: InstallError) {
     super(reason);
+  }
+}
+
+function installError(
+  error: unknown,
+  fallback: InstallError = "other"
+): InstallError {
+  if (error instanceof InstallFailure) return error.reason;
+  if (isNodeError(error, "ENOSPC", "EDQUOT")) return "space";
+  if (isNodeError(error, "EBUSY", "ETXTBSY")) return "locked";
+  if (isNodeError(error, "EACCES", "EPERM", "EROFS")) return "permission";
+  if (
+    isNodeError(
+      error,
+      "EEXIST",
+      "ENOTEMPTY",
+      "ENOTDIR",
+      "EISDIR",
+      "ENAMETOOLONG",
+      "ELOOP"
+    )
+  )
+    return "path";
+  if (isNodeError(error, "EIO", "EFBIG", "EXDEV", "EMFILE", "ENFILE"))
+    return "disk";
+  // tar reports extraction failures via stderr and a numeric exit status.
+  if (isRecord(error) && typeof error.stderr === "string") {
+    if (/no space left on device|disk quota exceeded/iu.test(error.stderr))
+      return "space";
+    if (/permission denied|read-only file system/iu.test(error.stderr))
+      return "permission";
+  }
+  return fallback;
+}
+
+// Windows may briefly hold the executable or its directory after the probe exits.
+async function publishFile(
+  operation: () => Promise<void>,
+  platform: NodeJS.Platform
+) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await operation();
+    } catch (error) {
+      const transient =
+        isNodeError(error, "EBUSY", "ETXTBSY") ||
+        (platform === "win32" && isNodeError(error, "EPERM", "EACCES"));
+      if (!transient || attempt >= 4) throw error;
+      await delay(50 * 2 ** attempt);
+    }
   }
 }
 
@@ -220,7 +273,8 @@ export class AntigravityInstaller {
         !release ||
         !isRecord(raw) ||
         entry !== `${release.version}.json` ||
-        release.sha512.slice(0, 64) === active ||
+        (release.sha512.slice(0, 64) === active &&
+          (await installedAntigravityPath(this.root, active, this.platform))) ||
         !this.validPackageUrl(release.url)
       )
         continue;
@@ -345,15 +399,21 @@ export class AntigravityInstaller {
       ) {
         const file = this.packageName(release);
         const packagePath = join(this.downloads, file);
-        part = `${packagePath}.part`;
+        const partialPath = join(this.downloads, randomUUID() + ".part");
+        part = partialPath;
         await mkdir(this.downloads, { recursive: true, mode: 0o700 });
-        await rm(part, { force: true });
         const bytes = await this.streamPackage(release, part, signal);
         signal.throwIfAborted();
-        await rename(part, packagePath);
+        await publishFile(
+          () => rename(partialPath, packagePath),
+          this.platform
+        );
         unpublished = packagePath;
         const downloaded = { ...release, file, bytes };
-        await writeJsonAtomic(this.receipt(release), downloaded);
+        await publishFile(
+          () => writeJsonAtomic(this.receipt(downloaded), downloaded),
+          this.platform
+        );
         this.downloaded = downloaded;
         unpublished = undefined;
       }
@@ -366,7 +426,7 @@ export class AntigravityInstaller {
         : {
             state: "failed",
             ...(release ? { version: release.version } : {}),
-            error: error instanceof InstallFailure ? error.reason : "disk",
+            error: installError(error),
             retry: "download"
           };
     } finally {
@@ -390,7 +450,8 @@ export class AntigravityInstaller {
       .catch(() => {
         throw new InstallFailure("network");
       });
-    if (!response.ok || !response.body) throw new InstallFailure("network");
+    if (!response.ok || !response.body || response.body.locked)
+      throw new InstallFailure("network");
     const length = Number(response.headers.get("content-length"));
     const total =
       Number.isSafeInteger(length) && length > 0 ? { totalBytes: length } : {};
@@ -401,7 +462,6 @@ export class AntigravityInstaller {
         receivedBytes: bytes,
         ...total
       });
-    const file = await open(path, "wx", 0o600);
     const reader = response.body.getReader();
     const cancel = () => {
       void reader.cancel().catch(() => undefined);
@@ -411,7 +471,9 @@ export class AntigravityInstaller {
     let lastProgress = this.now();
     let bytes = 0;
     const hash = createHash("sha512");
+    let file;
     try {
+      file = await open(path, "wx", 0o600);
       for (;;) {
         signal.throwIfAborted();
         const { value, done } = await reader.read().catch(() => {
@@ -430,7 +492,7 @@ export class AntigravityInstaller {
     } finally {
       signal.removeEventListener("abort", cancel);
       cancel();
-      await file.close();
+      await file?.close();
     }
     signal.throwIfAborted();
     if (bytes === 0 || hash.digest("hex") !== release.sha512)
@@ -470,7 +532,7 @@ export class AntigravityInstaller {
       await mkdir(versions, { recursive: true, mode: 0o700 });
       work = await mkdtemp(join(versions, ".install-"));
       const staging = join(work, "release");
-      await mkdir(staging);
+      await mkdir(staging, { mode: 0o700 });
       const name = antigravityExecutableName(this.platform);
       const executable = join(staging, name);
       await this.unpack(packagePath, work, executable, name);
@@ -484,33 +546,29 @@ export class AntigravityInstaller {
       )
         throw new InstallFailure("verify");
       const { size: bytes } = await lstat(executable);
-      await writeJsonAtomic(join(staging, ".install-complete.json"), {
-        version,
-        executable: { name, bytes }
-      });
-      const releaseId = downloaded.sha512.slice(0, 64);
-      try {
-        await rename(staging, join(versions, releaseId));
-      } catch (error) {
-        if (!isNodeError(error, "EEXIST", "ENOTEMPTY", "EPERM")) throw error;
-        const existing = await installedAntigravityPath(
-          this.root,
-          releaseId,
-          this.platform
-        );
-        if (
-          !existing ||
-          (await sha512(existing)) !== (await sha512(executable))
-        )
-          throw error;
-      }
-      await writeJsonAtomic(join(this.root, "active.json"), { releaseId });
+      await publishFile(
+        () =>
+          writeJsonAtomic(join(staging, ".install-complete.json"), {
+            version,
+            executable: { name, bytes }
+          }),
+        this.platform
+      );
+      const releaseId = await this.publishRelease(
+        downloaded,
+        staging,
+        executable
+      );
+      await publishFile(
+        () => writeJsonAtomic(join(this.root, "active.json"), { releaseId }),
+        this.platform
+      );
       this.downloaded = undefined;
       await this.removeDownload(downloaded);
       this.update({ state: "idle" });
       return true;
     } catch (error) {
-      const reason = error instanceof InstallFailure ? error.reason : "disk";
+      const reason = installError(error);
       this.update({
         state: "failed",
         version,
@@ -521,6 +579,42 @@ export class AntigravityInstaller {
     } finally {
       if (work)
         await rm(work, { force: true, recursive: true }).catch(() => undefined);
+    }
+  }
+
+  private async publishRelease(
+    download: Download,
+    staging: string,
+    executable: string
+  ) {
+    const versions = join(this.root, "versions");
+    // A damaged release may still be in use. Each repair uses a stable sibling
+    // so retrying a failed active.json write can reuse the verified copy.
+    for (let id = download.sha512.slice(0, 64); ; id = sha256Hex(id)) {
+      const target = join(versions, id);
+      const existing = await lstat(target).catch((error: unknown) => {
+        if (!isNodeError(error, "ENOENT")) throw error;
+      });
+      if (!existing) {
+        await publishFile(() => rename(staging, target), this.platform);
+        return id;
+      }
+      if (!existing.isDirectory()) throw new InstallFailure("path");
+      const binary = await installedAntigravityPath(
+        this.root,
+        id,
+        this.platform
+      );
+      if (!binary) continue;
+      if (
+        this.platform !== "win32" &&
+        !(await access(binary, constants.X_OK).then(
+          () => true,
+          () => false
+        ))
+      )
+        continue;
+      if ((await sha512(binary)) === (await sha512(executable))) return id;
     }
   }
 
@@ -547,9 +641,7 @@ export class AntigravityInstaller {
     await mkdir(unpacked);
     await this.exec("tar", ["-xzf", packagePath, "-C", unpacked]).catch(
       (error: unknown) => {
-        throw new InstallFailure(
-          isNodeError(error, "ENOSPC", "EACCES", "EROFS") ? "disk" : "verify"
-        );
+        throw new InstallFailure(installError(error, "verify"));
       }
     );
     const binary = await findExecutable(unpacked, name);
