@@ -64,6 +64,9 @@ describe("Antigravity dedicated Electron proxy sessions", () => {
       if (url === "https://registry.npmjs.org/")
         return "PROXY packages.local:7890";
       if (url === "https://chatgpt.com/") return "DIRECT";
+      if (url === "https://api.anthropic.com/")
+        return "PROXY anthropic.local:7892";
+      if (url === "https://api.deepseek.com/") return "DIRECT";
       return "PROXY google.local:9876";
     });
     await expect(
@@ -73,9 +76,15 @@ describe("Antigravity dedicated Electron proxy sessions", () => {
       resolveAntigravityProxy(true, "https://chatgpt.com/")
     ).resolves.toBeUndefined();
     await expect(
+      resolveAntigravityProxy(true, "https://api.anthropic.com/")
+    ).resolves.toBe("http://anthropic.local:7892");
+    await expect(
+      resolveAntigravityProxy(true, "https://api.deepseek.com/")
+    ).resolves.toBeUndefined();
+    await expect(
       resolveAntigravityProxy(false, "https://registry.npmjs.org/")
     ).resolves.toBeUndefined();
-    expect(target.resolveProxy).toHaveBeenCalledTimes(2);
+    expect(target.resolveProxy).toHaveBeenCalledTimes(4);
   });
 
   it("bounds a stalled Pi PAC lookup and falls back to the launch environment", async () => {

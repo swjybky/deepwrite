@@ -46,6 +46,7 @@ export class LocalAgentSetup {
   private state?: LocalAgentState;
   private launch:
     (LocalAgentLaunch & { fingerprint: string; identity: string }) | undefined;
+  private modelProxyTargets: Readonly<Record<string, string>> | undefined;
   private pending: Promise<LocalAgentState> | undefined;
   private starting = 0;
   private pendingScope: string | undefined;
@@ -176,6 +177,7 @@ export class LocalAgentSetup {
     this.pendingScope = undefined;
     const previousLaunch = this.launch;
     this.launch = undefined;
+    this.modelProxyTargets = undefined;
     const summary = {
       provider: this.provider,
       enabled,
@@ -226,7 +228,7 @@ export class LocalAgentSetup {
         35_000
       );
       if (response.status !== "accepted") throw new LocalAgentUnavailable();
-      const { identity, ...result } = LocalAgentProbeSchema.parse(
+      const { identity, proxyTargets, ...result } = LocalAgentProbeSchema.parse(
         response.payload
       );
       const status = {
@@ -255,6 +257,7 @@ export class LocalAgentSetup {
       if (confirmed !== scope)
         await writeJsonAtomic(this.file, { ...config, confirmed: scope });
       this.launch = { ...launch, identity, fingerprint: program.fingerprint };
+      this.modelProxyTargets = proxyTargets;
       // A quota-only failure must not invalidate an otherwise verified login.
       // Never carry readings across accounts, CLI replacements or opt-outs.
       if (
@@ -352,6 +355,7 @@ export class LocalAgentSetup {
     delete config.confirmed;
     await writeJsonAtomic(this.file, config);
     this.launch = undefined;
+    this.modelProxyTargets = undefined;
     return this.update("detect");
   }
 
@@ -390,10 +394,13 @@ export class LocalAgentSetup {
       if (typeof program === "string" || program.fingerprint !== fingerprint)
         throw new LocalAgentUnavailable();
       const useSystemProxy = this.state?.useSystemProxy ?? true;
-      const proxyUrl = await resolveAntigravityProxy(
-        useSystemProxy,
-        this.pi ? piChatGPT : undefined
-      );
+      const targetUrl = this.pi
+        ? await this.pi.resolveProxyTarget(
+            selection.model,
+            this.modelProxyTargets?.[selection.model]
+          )
+        : undefined;
+      const proxyUrl = await resolveAntigravityProxy(useSystemProxy, targetUrl);
       const verified = { ...launch, proxyUrl };
       return {
         release,

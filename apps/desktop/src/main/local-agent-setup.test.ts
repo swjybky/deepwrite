@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
 import { beforeEach, afterEach, it, expect, vi } from "vitest";
@@ -267,6 +267,169 @@ it("routes Pi, npm and ChatGPT sign-in independently and honors the switch on re
     true,
     "https://chatgpt.com/"
   );
+});
+
+it("resolves Pi writing proxies by the selected model provider and custom baseUrl instead of always querying ChatGPT", async () => {
+  const piDir = join(directory, "pi");
+  await mkdir(piDir, { recursive: true });
+  await writeFile(
+    join(piDir, "models.json"),
+    JSON.stringify({
+      providers: {
+        inhouse: {
+          baseUrl: "https://relay.internal.example:8443/v1",
+          models: [
+            { id: "api/plain" },
+            {
+              id: "special",
+              baseUrl: "https://special.relay.example/v1/chat?token=secret"
+            }
+          ]
+        },
+        openai: {
+          baseUrl: "https://cn-mirror.example/v1"
+        }
+      }
+    })
+  );
+  const { setup, probe } = fixture("pi");
+  probe.models = [
+    { id: "openai-codex/gpt", name: "GPT", thoughtLevels: [] },
+    { id: "deepseek/deepseek-chat", name: "DeepSeek", thoughtLevels: [] },
+    { id: "anthropic/claude-sonnet", name: "Claude", thoughtLevels: [] },
+    { id: "inhouse/api/plain", name: "Inhouse", thoughtLevels: [] },
+    { id: "inhouse/special", name: "Special", thoughtLevels: [] },
+    { id: "openai/gpt-custom", name: "OpenAI Mirror", thoughtLevels: [] },
+    { id: "future-ext/model-a", name: "Future Extension", thoughtLevels: [] },
+    { id: "unknown/model-x", name: "Unknown", thoughtLevels: [] }
+  ];
+  probe.proxyTargets = {
+    "future-ext/model-a": "https://probed.provider.example/"
+  };
+
+  // Policy A: ChatGPT proxied, domestic/internal direct, Anthropic & special on distinct proxies.
+  vi.mocked(resolveAntigravityProxy).mockImplementation(
+    async (enabled, url) => {
+      if (!enabled) return undefined;
+      switch (url) {
+        case "https://chatgpt.com/":
+          return "http://chatgpt-proxy.local:7890";
+        case "https://api.deepseek.com/":
+        case "https://relay.internal.example:8443/":
+        case "https://cn-mirror.example/":
+          return undefined;
+        case "https://api.anthropic.com/":
+          return "socks5h://anthropic-proxy.local:1080";
+        case "https://special.relay.example/":
+          return "http://special-proxy.local:8888";
+        case "https://probed.provider.example/":
+          return "http://probed-proxy.local:9001";
+        default:
+          return "http://unexpected.local:9999";
+      }
+    }
+  );
+
+  const enabledState = await setup.setup("enable");
+  expect(enabledState).not.toHaveProperty("proxyTargets");
+  expect(
+    await readFile(join(directory, "local-pi.json"), "utf8")
+  ).not.toContain("probed.provider.example");
+
+  const cases = [
+    [
+      "openai-codex/gpt",
+      "https://chatgpt.com/",
+      "http://chatgpt-proxy.local:7890"
+    ],
+    ["deepseek/deepseek-chat", "https://api.deepseek.com/", undefined],
+    [
+      "anthropic/claude-sonnet",
+      "https://api.anthropic.com/",
+      "socks5h://anthropic-proxy.local:1080"
+    ],
+    ["inhouse/api/plain", "https://relay.internal.example:8443/", undefined],
+    [
+      "inhouse/special",
+      "https://special.relay.example/",
+      "http://special-proxy.local:8888"
+    ],
+    ["openai/gpt-custom", "https://cn-mirror.example/", undefined],
+    [
+      "future-ext/model-a",
+      "https://probed.provider.example/",
+      "http://probed-proxy.local:9001"
+    ],
+    [
+      "unknown/model-x",
+      "https://chatgpt.com/",
+      "http://chatgpt-proxy.local:7890"
+    ]
+  ] as const;
+
+  for (const [model, expectedUrl, expectedProxy] of cases) {
+    vi.mocked(resolveAntigravityProxy).mockClear();
+    const run = await setup.beginRun({ provider: "pi", model });
+    try {
+      expect(resolveAntigravityProxy).toHaveBeenCalledExactlyOnceWith(
+        true,
+        expectedUrl
+      );
+      expect(run.launch.proxyUrl).toBe(expectedProxy);
+    } finally {
+      run.release();
+    }
+  }
+
+  // Opposite policy B: ChatGPT DIRECT while DeepSeek requires a proxy.
+  vi.mocked(resolveAntigravityProxy).mockImplementation(
+    async (enabled, url) => {
+      if (!enabled) return undefined;
+      if (url === "https://chatgpt.com/") return undefined;
+      if (url === "https://api.deepseek.com/")
+        return "http://deepseek-proxy.local:7891";
+      return undefined;
+    }
+  );
+
+  const deepseekRun = await setup.beginRun({
+    provider: "pi",
+    model: "deepseek/deepseek-chat"
+  });
+  try {
+    expect(deepseekRun.launch.proxyUrl).toBe(
+      "http://deepseek-proxy.local:7891"
+    );
+  } finally {
+    deepseekRun.release();
+  }
+
+  const chatgptRun = await setup.beginRun({
+    provider: "pi",
+    model: "openai-codex/gpt"
+  });
+  try {
+    expect(chatgptRun.launch.proxyUrl).toBeUndefined();
+  } finally {
+    chatgptRun.release();
+  }
+
+  // Respects proxy-off even for a proxied provider.
+  await setup.setup("proxy-off");
+  vi.mocked(resolveAntigravityProxy).mockClear();
+  const directRun = await setup.beginRun({
+    provider: "pi",
+    model: "deepseek/deepseek-chat"
+  });
+  try {
+    expect(resolveAntigravityProxy).toHaveBeenCalledExactlyOnceWith(
+      false,
+      "https://api.deepseek.com/"
+    );
+    expect(directRun.launch.proxyUrl).toBeUndefined();
+  } finally {
+    directRun.release();
+  }
 });
 
 it("prepares a missing Pi extension automatically and keeps it current with CLI upgrades", async () => {

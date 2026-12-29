@@ -553,7 +553,8 @@ export async function withPiProfile<T>(
       await tracker.start(fail);
       const auth = tracker;
       authBridge = await openAntigravityMcp({
-        // macOS caps socket paths at 103 bytes, which the nested root exceeds.
+        // Keep the token in ctx.tmp; openAntigravityMcp falls back to a short
+        // private socket directory if ctx.tmp itself exceeds the 103-byte limit.
         tmp: ctx.tmp,
         signal,
         tools: [

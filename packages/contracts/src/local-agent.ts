@@ -94,6 +94,7 @@ export const LocalAgentProbeSchema = z
       .optional(),
     pi: piStateSchema.optional(),
     models: z.array(AntigravityModelSchema),
+    proxyTargets: z.record(z.string().min(1), z.string().min(1)).optional(),
     limits: z
       .array(
         z.object({
@@ -109,7 +110,7 @@ export const LocalAgentProbeSchema = z
 export type LocalAgentProbe = z.infer<typeof LocalAgentProbeSchema>;
 export interface LocalAgentState extends Omit<
   LocalAgentProbe,
-  "state" | "identity"
+  "state" | "identity" | "proxyTargets"
 > {
   provider: LocalAgentProvider;
   state: LocalAgentProbe["state"] | "disabled" | "missing" | "changed";

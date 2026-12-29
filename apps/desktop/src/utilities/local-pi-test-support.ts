@@ -112,6 +112,15 @@ async function prompt(message: string) {
   );
   assert(config.includes("DEEPWRITE_WORK_SOCKET"));
   assert(!config.includes(process.env.DEEPWRITE_WORK_SOCKET!));
+  if (process.env.SOCKET_LOG) {
+    writeFileSync(
+      process.env.SOCKET_LOG,
+      JSON.stringify({
+        auth: process.env.DEEPWRITE_PI_AUTH_SOCKET,
+        work: process.env.DEEPWRITE_WORK_SOCKET
+      })
+    );
+  }
   const main = await bridge("DEEPWRITE_WORK");
   assert((await main.list()).includes("graph_propose_map"));
   await main.call("read", { id: "intro" });
@@ -284,9 +293,25 @@ for await (const line of createInterface({ input: process.stdin })) {
     case "get_available_models": {
       checkProfile();
       assert(argv.includes("--no-mcp") && argv.includes("--no-tools"));
-      const models = [
-        { provider: "openai-codex", id: "gpt", name: "GPT", reasoning: true },
-        { provider: "inhouse", id: "api/plain" },
+      const models: Array<{
+        provider: string;
+        id: string;
+        name?: string;
+        reasoning?: boolean;
+        baseUrl?: string;
+      }> = [
+        {
+          provider: "openai-codex",
+          id: "gpt",
+          name: "GPT",
+          reasoning: true,
+          baseUrl: "https://chatgpt.com/backend-api"
+        },
+        {
+          provider: "inhouse",
+          id: "api/plain",
+          baseUrl: "https://user:secret@relay.inhouse.example:8443/v1?k=1"
+        },
         { provider: "inhouse", id: "api/plain" },
         { provider: "bad id", id: "x" }
       ];

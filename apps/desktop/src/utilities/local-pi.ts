@@ -18,12 +18,28 @@ const levels = new Set([
   "xhigh",
   "max"
 ]);
+function normalizeProxyTargetOrigin(raw: unknown): string | undefined {
+  if (typeof raw !== "string") return undefined;
+  const trimmed = raw.trim();
+  if (!trimmed) return undefined;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:")
+      return undefined;
+    if (!parsed.hostname || /[{}]/u.test(parsed.hostname)) return undefined;
+    return `${parsed.origin}/`;
+  } catch {
+    return undefined;
+  }
+}
+
 async function availableModels(rpc: PiRpc) {
   const { models } = await rpc.request("get_available_models");
   if (!Array.isArray(models)) throw new Error("Invalid Pi catalog.");
   const result = new Map<string, LocalAgentProbe["models"][number]>();
+  const proxyTargets: Record<string, string> = {};
   for (const entry of models) {
-    const { provider, id: modelId, name, reasoning } = record(entry);
+    const { provider, id: modelId, name, reasoning, baseUrl } = record(entry);
     if (
       typeof provider !== "string" ||
       !/^[\w][\w.-]*$/u.test(provider) ||
@@ -72,16 +88,18 @@ async function availableModels(rpc: PiRpc) {
       }
     }
     result.set(id, model);
+    const target = normalizeProxyTargetOrigin(baseUrl);
+    if (target) proxyTargets[id] = target;
   }
   if (models.length && !result.size) throw new Error("No usable Pi model.");
-  return [...result.values()];
+  return { models: [...result.values()], proxyTargets };
 }
 
 export async function inspectPi(
   ctx: LocalSdkContext
 ): Promise<LocalAgentProbe> {
   return withPiProfile(ctx, async (session, profile) => {
-    const models = await withPiRpc(
+    const { models, proxyTargets } = await withPiRpc(
       session,
       ["--no-approve", "--no-mcp", "--no-tools"],
       availableModels
@@ -93,6 +111,7 @@ export async function inspectPi(
       identity: profile.identity,
       auth: codex ? "openai-codex" : "pi",
       ...(codex && profile.account ? { account: profile.account } : {}),
+      ...(Object.keys(proxyTargets).length ? { proxyTargets } : {}),
       models
     };
   });
