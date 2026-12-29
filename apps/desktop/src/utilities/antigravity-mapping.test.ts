@@ -66,6 +66,26 @@ const input = {
 };
 
 describe("Antigravity Core mapping", () => {
+  it("prepares Pi even when the Antigravity MCP file cannot be written", async () => {
+    const profile = await makeTemporaryRoot("dw-pi-preparation-");
+    const blocked = join(
+      profile,
+      "antigravity",
+      "home",
+      "config",
+      "mcp_config.json"
+    );
+    try {
+      await mkdir(blocked, { recursive: true });
+      await expect(prepareAntigravityDirectories(profile)).rejects.toThrow();
+      const { cwd, tmp } = await prepareAntigravityDirectories(profile, "pi");
+      for (const dir of [blocked, cwd, tmp])
+        expect((await lstat(dir)).isDirectory()).toBe(true);
+    } finally {
+      await rm(profile, { recursive: true, force: true });
+    }
+  });
+
   it("maps only the current Pi writing roles and retires stale files", async () => {
     const root = await makeTemporaryRoot("dw-pi-map-");
     const profile = join(root, "profile");

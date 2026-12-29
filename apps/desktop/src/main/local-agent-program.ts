@@ -7,7 +7,8 @@ import { removePath, sha256Hex } from "@deepwrite/shared/node";
 import type { LocalAgentProvider } from "@deepwrite/contracts";
 import {
   localAgentEnv,
-  localProgramDirectories
+  localProgramDirectories,
+  piProxyUrl
 } from "../extras/local-agent-env";
 import {
   isPiNpmEntry,
@@ -300,7 +301,7 @@ export async function updateLocalProgram(
         // the user's settings and never run an extension update here.
         await exec(stamp.executable, ["--agent-dir", tmp, "update", "--self"], {
           cwd,
-          env: localAgentEnv(tmp, undefined, proxyUrl),
+          env: localAgentEnv(tmp, undefined, piProxyUrl(proxyUrl)),
           timeout: 120_000,
           maxBuffer: 128 * 1024,
           windowsHide: true,

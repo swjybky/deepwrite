@@ -12,6 +12,7 @@ type Pending = {
   reject: (error: Error) => void;
 };
 export class PiRequestRejected extends Error {}
+export class PiRpcTimeout extends Error {}
 
 // Pi uses LF only. A CR or Unicode paragraph separator can be part of prose.
 export function piFrames(receive: (frame: Packet) => void) {
@@ -76,9 +77,10 @@ export async function withPiRpc<T>(
   const send = (packet: Packet) => {
     if (child.stdin.writable) child.stdin.write(JSON.stringify(packet) + "\n");
   };
-  function fail() {
+  function fail(cause?: unknown) {
     if (failure) return;
-    failure = new Error("Pi RPC interrupted.");
+    failure =
+      cause instanceof PiRpcTimeout ? cause : new Error("Pi RPC interrupted.");
     for (const item of pending.values()) item.reject(failure);
     pending.clear();
     turn?.reject(failure);
@@ -136,7 +138,10 @@ export async function withPiRpc<T>(
     if (failure) throw failure;
     ctx.signal.throwIfAborted();
     const id = String(++sequence);
-    const timeout = setTimeout(fail, 25_000);
+    const timeout = setTimeout(
+      () => fail(new PiRpcTimeout("Pi RPC timed out.")),
+      25_000
+    );
     try {
       return await new Promise<Packet>((resolve, reject) => {
         pending.set(id, { type, resolve, reject });

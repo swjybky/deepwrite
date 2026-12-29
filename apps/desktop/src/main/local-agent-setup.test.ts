@@ -15,6 +15,8 @@ import {
   localProgramDirectories
 } from "../extras/local-agent-env";
 import { LocalAgentSetup } from "./local-agent-setup";
+import { UtilityCommandTimeoutError } from "./supervisor";
+import { fetchAntigravity, resolveAntigravityProxy } from "./antigravity";
 import { inspectPiSubagents, installPiSubagents } from "./local-pi-subagents";
 import { loginPiChatGPT } from "./local-pi-oauth";
 import {
@@ -29,7 +31,10 @@ vi.mock("./local-pi-subagents", () => ({
   inspectPiSubagents: vi.fn(),
   installPiSubagents: vi.fn()
 }));
-vi.mock("./local-pi-oauth", () => ({ loginPiChatGPT: vi.fn() }));
+vi.mock("./local-pi-oauth", async (original) => ({
+  ...(await original<typeof import("./local-pi-oauth")>()),
+  loginPiChatGPT: vi.fn()
+}));
 vi.mock("./local-agent-program", async (original) => ({
   ...(await original<typeof import("./local-agent-program")>()),
   findLocalProgram: vi.fn(),
@@ -37,7 +42,8 @@ vi.mock("./local-agent-program", async (original) => ({
 }));
 vi.mock("./antigravity", async (original) => ({
   ...(await original<typeof import("./antigravity")>()),
-  resolveAntigravityProxy: async () => undefined
+  fetchAntigravity: vi.fn(async () => new Response("ok")),
+  resolveAntigravityProxy: vi.fn(async () => undefined)
 }));
 
 let directory: string;
@@ -48,6 +54,8 @@ const program = {
 };
 beforeEach(async () => {
   vi.clearAllMocks();
+  vi.mocked(loginPiChatGPT).mockReset();
+  vi.mocked(resolveAntigravityProxy).mockReset().mockResolvedValue(undefined);
   directory = await mkdtemp(join(tmpdir(), "dw-local-config-"));
   vi.stubEnv("PI_CODING_AGENT_DIR", join(directory, "pi"));
   vi.stubEnv("CODEX_HOME", join(directory, "codex"));
@@ -64,7 +72,11 @@ afterEach(async () => {
   vi.unstubAllEnvs();
   await rm(directory, { recursive: true, force: true });
 });
-function fixture(provider: LocalAgentProvider) {
+function fixture(
+  provider: LocalAgentProvider,
+  beforeRequest?: (type: string, payload: unknown) => void,
+  activeCodexDir?: () => Promise<string | undefined>
+) {
   const probe: LocalAgentProbe = {
     state: "ready",
     identity: "private-identity",
@@ -79,10 +91,12 @@ function fixture(provider: LocalAgentProvider) {
   };
   const setup = new LocalAgentSetup(provider, {
     directory,
+    ...(activeCodexDir ? { activeCodexDir } : {}),
     choose: async () => program.executable,
     hasRun: () => false,
     openExternal: vi.fn(async () => {}),
     async request(target, command) {
+      beforeRequest?.(command.type, command.payload);
       if (
         target === "core" &&
         command.type === "core.antigravity_prepare_runtime"
@@ -140,6 +154,121 @@ it.each(["codex", "claude-code", "pi"] as const)(
     expect((await fixture(provider).setup.setup("state")).enabled).toBe(false);
   }
 );
+it("prepares Pi without the Antigravity account and keeps local failures distinct from connectivity", async () => {
+  const { setup } = fixture("pi", (type, payload) => {
+    if (
+      type === "core.antigravity_prepare_runtime" &&
+      (payload as { agent?: string }).agent !== "pi"
+    )
+      throw new Error("Antigravity configuration unavailable");
+  });
+  expect(await setup.setup("enable")).toMatchObject({
+    state: "ready",
+    version: program.version
+  });
+  const broken = fixture("pi", () => {
+    throw new Error("local filesystem");
+  });
+  expect((await broken.setup.setup("enable")).state).toBe("unavailable");
+});
+
+it("keeps Pi login and plugin detection independent of a broken Codex account index", async () => {
+  const { setup } = fixture("pi", undefined, async () => {
+    throw new Error("invalid Codex index");
+  });
+  expect(await setup.setup("enable")).toMatchObject({
+    state: "ready",
+    pi: { codexAuthReuse: "unavailable", subagents: { state: "ready" } }
+  });
+});
+
+it("reports utility timeouts separately from network errors", async () => {
+  const { setup } = fixture("pi", (type) => {
+    if (type === "agent.local_inspect")
+      throw new UtilityCommandTimeoutError("inspect");
+  });
+  expect(await setup.setup("enable")).toMatchObject({
+    version: program.version,
+    state: "timeout",
+    pi: { subagents: { state: "ready" } }
+  });
+});
+
+it("keeps fresh Pi version and plugin state when the first inspection fails, without enabling runs", async () => {
+  const { setup, selection } = fixture("pi", (type) => {
+    if (type === "agent.local_inspect")
+      throw new Error("Invalid local response");
+  });
+  expect(await setup.setup("enable")).toMatchObject({
+    version: program.version,
+    state: "unavailable",
+    pi: { subagents: { state: "ready", version: "0.91.0" } }
+  });
+  expect(() => setup.requireEnabled(selection)).toThrow();
+});
+
+it("keeps the plugin result on a first offline response and lets users retry sign-in", async () => {
+  const { setup, probe } = fixture("pi");
+  probe.state = "offline";
+  expect(await setup.setup("enable")).toMatchObject({
+    state: "offline",
+    version: program.version,
+    pi: { subagents: { state: "ready" } },
+    models: []
+  });
+  probe.state = "ready";
+  expect((await setup.setup("login-chatgpt")).state).toBe("ready");
+});
+
+it("routes Pi, npm and ChatGPT sign-in independently and honors the switch on redetection", async () => {
+  vi.mocked(resolveAntigravityProxy).mockImplementation(async (enabled, url) =>
+    !enabled
+      ? undefined
+      : url === "https://registry.npmjs.org/"
+        ? "http://npm.local:7890"
+        : "socks5h://pi.local:1234"
+  );
+  const launches: unknown[] = [];
+  const { setup } = fixture("pi", (type, payload) => {
+    if (type === "agent.local_inspect") launches.push(payload);
+  });
+  vi.mocked(loginPiChatGPT).mockImplementation(async ({ fetch }) => {
+    await fetch("https://auth.openai.com/oauth/token", {});
+  });
+  for (const enabled of [true, false]) {
+    vi.mocked(inspectPiSubagents).mockResolvedValueOnce({
+      status: { state: "missing" }
+    });
+    await setup.setup(enabled ? "enable" : "proxy-off");
+    expect(launches.at(-1)).toMatchObject({
+      proxyUrl: enabled ? "socks5h://pi.local:1234" : undefined
+    });
+    expect(installPiSubagents).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        proxyUrl: enabled ? "http://npm.local:7890" : undefined
+      })
+    );
+    await setup.setup("login-chatgpt");
+    expect(fetchAntigravity).toHaveBeenLastCalledWith(
+      "https://auth.openai.com/oauth/token",
+      {},
+      enabled
+    );
+    await setup.setup("update");
+    expect(updateLocalProgram).toHaveBeenLastCalledWith(
+      "pi",
+      directory,
+      directory,
+      enabled ? "http://npm.local:7890" : undefined,
+      program.executable
+    );
+  }
+  expect(resolveAntigravityProxy).toHaveBeenCalledWith(
+    true,
+    "https://chatgpt.com/"
+  );
+});
+
 it("prepares a missing Pi extension automatically and keeps it current with CLI upgrades", async () => {
   const { setup } = fixture("pi");
   vi.mocked(inspectPiSubagents).mockResolvedValueOnce({

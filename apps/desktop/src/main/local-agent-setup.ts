@@ -18,8 +18,9 @@ import {
   type AntigravityUtilityRequest
 } from "./antigravity";
 import { findLocalProgram, updateLocalProgram } from "./local-agent-program";
-import { PiSetup, PiSetupError } from "./local-pi-setup";
+import { PiSetup, PiSetupError, piChatGPT, piRegistry } from "./local-pi-setup";
 import { LocalCodexAccounts } from "./local-codex-accounts";
+import { UtilityCommandTimeoutError } from "./supervisor";
 
 const settingsSchema = z
   .object({
@@ -128,6 +129,8 @@ export class LocalAgentSetup {
       delete config.confirmed;
     }
     const { enabled, useSystemProxy, executable, confirmed } = config;
+    const prepare = () =>
+      prepareLocalAgentDirectories(this.deps.request, this.provider);
     let updateContext:
       | {
           cwd: string;
@@ -137,8 +140,11 @@ export class LocalAgentSetup {
         }
       | undefined;
     if (action === "update") {
-      const context = await prepareLocalAgentDirectories(this.deps.request);
-      const proxyUrl = await resolveAntigravityProxy(useSystemProxy);
+      const context = await prepare();
+      const proxyUrl = await resolveAntigravityProxy(
+        useSystemProxy,
+        this.pi ? piRegistry : undefined
+      );
       updateContext = {
         ...context,
         proxyUrl
@@ -180,13 +186,9 @@ export class LocalAgentSetup {
     };
     if (!enabled) return { ...summary, state: "disabled" };
     const previous = this.state;
+    let detectedVersion: string | undefined;
     try {
-      const { cwd, home, tmp } =
-        updateContext ??
-        (await prepareLocalAgentDirectories(this.deps.request));
-      const proxyUrl =
-        updateContext?.proxyUrl ??
-        (await resolveAntigravityProxy(useSystemProxy));
+      const { cwd, home, tmp } = updateContext ?? (await prepare());
       const program = await findLocalProgram(
         this.provider,
         cwd,
@@ -195,6 +197,11 @@ export class LocalAgentSetup {
         executable
       );
       if (typeof program === "string") return { ...summary, state: program };
+      detectedVersion = program.version;
+      const proxyUrl = this.pi
+        ? await resolveAntigravityProxy(useSystemProxy, piChatGPT)
+        : (updateContext?.proxyUrl ??
+          (await resolveAntigravityProxy(useSystemProxy)));
       const launch = {
         provider: this.provider,
         cwd,
@@ -210,7 +217,8 @@ export class LocalAgentSetup {
       await this.pi?.prepare(
         launch,
         action,
-        Boolean(previous?.version && previous.version !== launch.version)
+        Boolean(previous?.version && previous.version !== launch.version),
+        useSystemProxy
       );
       const response = await this.deps.request(
         "agent",
@@ -230,7 +238,10 @@ export class LocalAgentSetup {
       };
       await this.accounts?.recordProbe(result, status.checkedAt);
       if (this.accounts) status.accounts = this.accounts.snapshot();
-      if (result.state === "offline") throw new LocalAgentUnavailable();
+      if (result.state === "offline") {
+        if (this.pi) return { ...status, models: previous?.models ?? [] };
+        throw new LocalAgentUnavailable();
+      }
       if (result.state !== "ready") return { ...status, models: [] };
       if (!identity || !result.models.length)
         return { ...status, state: "unavailable", models: [] };
@@ -259,7 +270,22 @@ export class LocalAgentSetup {
           staleLimitsAt: previous.staleLimitsAt ?? previous.checkedAt
         };
       return status;
-    } catch {
+    } catch (error) {
+      if (this.pi) {
+        return {
+          ...summary,
+          state:
+            error instanceof UtilityCommandTimeoutError
+              ? "timeout"
+              : "unavailable",
+          ...(detectedVersion
+            ? {
+                version: detectedVersion,
+                pi: await this.pi.describe([])
+              }
+            : {})
+        };
+      }
       return {
         ...(previous?.enabled ? previous : {}),
         ...summary,
@@ -363,14 +389,17 @@ export class LocalAgentSetup {
       );
       if (typeof program === "string" || program.fingerprint !== fingerprint)
         throw new LocalAgentUnavailable();
+      const useSystemProxy = this.state?.useSystemProxy ?? true;
       const proxyUrl = await resolveAntigravityProxy(
-        this.state?.useSystemProxy
+        useSystemProxy,
+        this.pi ? piChatGPT : undefined
       );
       const verified = { ...launch, proxyUrl };
       return {
         release,
         launch: verified,
-        preparePiTeam: () => this.pi?.prepare(verified, "state", false)
+        preparePiTeam: () =>
+          this.pi?.prepare(verified, "state", false, useSystemProxy)
       };
     } catch (error) {
       release();

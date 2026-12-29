@@ -1882,7 +1882,11 @@ it("cancels a managed download when re-detection finds a usable local CLI", asyn
     "downloads"
   );
   await vi.waitFor(async () => {
-    expect(await readFile(join(downloads, "1.5.25.exe.part"))).toHaveLength(3);
+    const parts = (await readdir(downloads)).filter((file) =>
+      file.endsWith(".part")
+    );
+    expect(parts).toHaveLength(1);
+    expect(await readFile(join(downloads, parts[0]!))).toHaveLength(3);
   });
   discover.mockResolvedValue(executable);
   await expect(setup.detect()).resolves.toMatchObject({
