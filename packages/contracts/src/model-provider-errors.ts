@@ -11,7 +11,10 @@ const CONTENT_BLOCK_CODE =
   /^(PROHIBITED_CONTENT|SAFETY|BLOCKLIST|SPII|RECITATION|content_filter)$/iu;
 const CONTENT_BLOCK_MESSAGE =
   /(?:Provider (?:stopped with|finish_reason):\s*|["'](?:finishReason|finish_reason|blockReason)["']\s*:\s*["'])(PROHIBITED_CONTENT|SAFETY|BLOCKLIST|SPII|RECITATION|content_filter)\b/iu;
-const CONTENT_BLOCK_MARKER = /\b(PROHIBITED_CONTENT|content_filter)\b/iu;
+const CONTENT_BLOCK_MARKER =
+  /\b(PROHIBITED_CONTENT|(?:output_)?content_filter)\b/iu;
+const OUTPUT_CONTENT_BLOCK_MESSAGE =
+  /\bOutput data may contain inappropriate content\b/iu;
 
 const DEVELOPER_ROLE_REJECTED =
   /(?:\brole\b|角色)[^.\n]{0,80}['"`]?\bdeveloper\b['"`]?[^.\n]{0,80}(?:invalid|unsupported|not\s+support(?:ed)?|not\s+allowed|unknown|unrecognized|illegal|unexpected|must\s+be|should\s+be|one\s+of|permitted|expected|enum|不支持|无效|非法|不允许)|(?:invalid|unsupported|not\s+support(?:ed)?|not\s+allowed|unknown|unrecognized|illegal|unexpected|不支持|无效|非法|不允许)[^.\n]{0,80}(?:\brole\b|角色)[^.\n]{0,40}['"`]?\bdeveloper\b['"`]?|(?:invalid|unsupported|not\s+support(?:ed)?|not\s+allowed|unknown|unrecognized|illegal|unexpected|不支持|无效|非法|不允许)[^.\n]{0,40}['"`]?\bdeveloper\b['"`]?[^.\n]{0,40}(?:\brole\b|角色)|['"`]?\bdeveloper\b['"`]?\s+(?:role\s+)?is\s+not\s+(?:a\s+valid|supported|allowed|one\s+of\b)|(?:\brole\b|messages(?:\[\d+\]|\.\d+)?\.role)[^.\n]{0,120}(?:must\s+be\s+one\s+of|should\s+be|permitted|expected|supported\s+values(?:\s+are)?)\s*:?\s*[[(]?\s*['"]?system['"]?\s*(?:,|\|)\s*['"]?user['"]?\s*(?:,|\|)\s*['"]?assistant['"]?/iu;
@@ -35,7 +38,10 @@ export function getModelContentBlockReason(
       CONTENT_BLOCK_CODE.exec(cause.trim()) ??
       CONTENT_BLOCK_MESSAGE.exec(cause) ??
       CONTENT_BLOCK_MARKER.exec(cause);
-    return match?.[1]?.toUpperCase();
+    if (match?.[1]) return match[1].toUpperCase();
+    return OUTPUT_CONTENT_BLOCK_MESSAGE.test(cause)
+      ? "OUTPUT_CONTENT_FILTER"
+      : undefined;
   }
   if (!cause || typeof cause !== "object" || depth >= 4) return undefined;
   const value = cause as Record<string, unknown>;

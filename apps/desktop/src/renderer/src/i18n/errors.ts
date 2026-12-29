@@ -102,6 +102,8 @@ function formatTimeoutWindow(timeoutMs: number): string {
 
 function formatKnownModelProviderError(cause: unknown): string | undefined {
   const reason = getModelContentBlockReason(cause);
+  if (reason === "OUTPUT_CONTENT_FILTER")
+    return t("foundation.modelOutputBlocked");
   if (reason) return t("foundation.modelContentBlocked", { reason });
   if (isUnsupportedDeveloperRoleError(cause)) {
     return t("foundation.devRoleError");

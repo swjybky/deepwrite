@@ -59,6 +59,8 @@ export default {
   catalogConflict: "本地文件已在其他位置更新，请重新加载后核对修改。",
   catalogBuiltinReadOnly:
     "内置资料库为只读，不能直接写入或修改。请先复制一份自定义库，或新建可写资料库后再保存。",
+  modelOutputBlocked:
+    "模型服务认为回复可能含有不当内容，已停止生成。请检查引用的原文和示例，调整要求后再试。",
   modelContentBlocked:
     "模型服务因内容限制中止了生成（{reason}）。请检查提示词、会话历史和作品上下文；若普通内容也频繁触发，请联系模型或反代服务确认限制。原样重试可能再次被拦截。",
   devRoleError: "不支持 developer 角色，请到「高级配置」开启兼容",

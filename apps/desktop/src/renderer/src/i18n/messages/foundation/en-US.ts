@@ -73,6 +73,8 @@ export default {
     "The local file changed elsewhere. Reload it and review your changes.",
   catalogBuiltinReadOnly:
     "Built-in libraries are read-only and cannot be modified. Duplicate a built-in library or create a writable library first.",
+  modelOutputBlocked:
+    "The model service stopped generation because the reply may contain inappropriate content. Review any quoted text or examples and revise your request before trying again.",
   modelContentBlocked:
     "The model service stopped generation due to a content restriction ({reason}). Review the prompt, conversation history, and manuscript context. If ordinary content is repeatedly blocked, contact your model or gateway service. Retrying unchanged content may be blocked again.",
   devRoleError:
