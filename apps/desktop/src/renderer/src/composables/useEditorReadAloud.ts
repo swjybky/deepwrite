@@ -2,6 +2,7 @@ import {
   computed,
   onScopeDispose,
   ref,
+  shallowRef,
   watch,
   type ComputedRef,
   type Ref
@@ -14,6 +15,10 @@ import editorReadAloudZh from "../i18n/messages/components/editorReadAloud/zh-CN
 import editorReadAloudEn from "../i18n/messages/components/editorReadAloud/en-US";
 import { formatError } from "../i18n/errors";
 import { uiMessage } from "../ui-feedback";
+import type { TextSelectionRange } from "../utils/boundedTextHistory";
+import { readAloudSource, readingParagraph } from "../utils/readAloud";
+import { richMarkdownEditorAt } from "../utils/richMarkdownBridge";
+import { useReadAloudFollow } from "./useReadAloudFollow";
 import { TTS_SPEED_PRESETS } from "./voiceTtsOptions";
 import { siteKeyRevision, siteToolActivity } from "./siteOfficialQuotaRequests";
 import {
@@ -38,7 +43,7 @@ export type EditorReadAloudState = "idle" | "connecting" | "playing" | "paused";
 export interface EditorReadAloudOptions {
   ownerKey: () => string;
   getText: () => string;
-  getSelectedText?: () => string;
+  getEditor?: () => HTMLElement | null;
   resumeOnStop?: boolean;
   onRequireSetup?: () => void;
 }
@@ -154,10 +159,12 @@ function handleStreamEvent(
       active.player.enqueuePcm16Base64(
         event.pcm16Base64,
         event.sampleRate,
-        event.segmentIndex
+        event.segmentIndex,
+        event.paragraphStart
       );
       break;
     case "tts-segment-done":
+      active.player.markSegmentComplete();
       active.firstIncompleteSegment = event.segmentIndex + 1;
       totalSegments.value = event.totalSegments;
       break;
@@ -181,6 +188,10 @@ function handleStreamEvent(
 
 export interface UseEditorReadAloudResult {
   isCurrentOwner: ComputedRef<boolean>;
+  hasSelection: Ref<boolean>;
+  paragraph: ComputedRef<TextSelectionRange | undefined>;
+  followPaused: ComputedRef<boolean>;
+  resumeFollowing(): void;
   status: ComputedRef<EditorReadAloudState>;
   segmentIndex: Ref<number>;
   totalSegments: Ref<number>;
@@ -203,6 +214,57 @@ export function useEditorReadAloud(
     isCurrentOwner.value ? state.value : "idle"
   );
 
+  const hasSelection = ref(false);
+  const current = shallowRef<{ content: string; offset: number }>();
+  const paragraph = computed(() => {
+    const position = current.value;
+    if (
+      !position ||
+      status.value === "idle" ||
+      position.content !== options.getText()
+    )
+      return undefined;
+    return readingParagraph(position.content, position.offset);
+  });
+  const follow = useReadAloudFollow(options.getEditor, paragraph);
+
+  function selectedRange(): TextSelectionRange | undefined {
+    if (!ttsState.settings.value.readSelectionOnly) return undefined;
+    const editor = options.getEditor?.();
+    if (!editor) return undefined;
+    if (editor instanceof HTMLTextAreaElement) {
+      return { start: editor.selectionStart, end: editor.selectionEnd };
+    }
+    const selection = window.getSelection();
+    if (
+      !selection?.anchorNode ||
+      selection.isCollapsed ||
+      !editor.contains(selection.anchorNode)
+    )
+      return undefined;
+    return richMarkdownEditorAt(editor)?.selection();
+  }
+
+  if (options.getEditor) {
+    watch(
+      [options.getEditor, () => ttsState.settings.value.readSelectionOnly],
+      ([element, enabled], _, cleanup) => {
+        function refresh() {
+          const range = selectedRange();
+          hasSelection.value = Boolean(
+            range && options.getText().slice(range.start, range.end).trim()
+          );
+        }
+        hasSelection.value = false;
+        if (!element || !enabled) return;
+        refresh();
+        document.addEventListener("selectionchange", refresh);
+        cleanup(() => document.removeEventListener("selectionchange", refresh));
+      },
+      { flush: "post" }
+    );
+  }
+
   async function start(): Promise<void> {
     const api = voiceTtsApi();
     if (!api) {
@@ -215,10 +277,12 @@ export function useEditorReadAloud(
       options.onRequireSetup?.();
       return;
     }
-    const selected = options.getSelectedText?.()?.trim() ?? "";
-    const selection =
-      ttsState.settings.value.readSelectionOnly && Boolean(selected);
-    const text = selection ? selected : options.getText().trim();
+    const content = options.getText();
+    const {
+      text,
+      selection,
+      start: sourceStart
+    } = readAloudSource(content, selectedRange());
     if (!text) {
       uiMessage.warning(t("emptyText"));
       return;
@@ -245,8 +309,12 @@ export function useEditorReadAloud(
     const requestId = createId("tts_req");
     const player = createTtsStreamPlayer({
       onLevel: updateLevel,
-      onSegment: (index) => {
-        if (session === active) segmentIndex.value = index;
+      onSegment: (index, paragraphStart) => {
+        if (session !== active) return;
+        segmentIndex.value = index;
+        const offset = sourceStart + paragraphStart;
+        if (options.getEditor && current.value?.offset !== offset)
+          current.value = { content, offset };
       },
       onEnded: () => {
         if (session !== active) return;
@@ -282,9 +350,13 @@ export function useEditorReadAloud(
       },
       unsubscribe: () => undefined
     };
-    active.unsubscribe = api.subscribe((event) =>
+    const unsubscribe = api.subscribe((event) =>
       handleStreamEvent(active, event)
     );
+    active.unsubscribe = () => {
+      current.value = undefined;
+      unsubscribe();
+    };
     session = active;
     activeOwnerKey.value = ownerKey;
     state.value = cached ? "playing" : "connecting";
@@ -302,8 +374,7 @@ export function useEditorReadAloud(
       const result = await api.speakStream({
         requestId,
         text,
-        startSegmentIndex,
-        speed: rate
+        startSegmentIndex
       });
       if (session !== active) return;
       if (result.totalSegments > 0) totalSegments.value = result.totalSegments;
@@ -364,6 +435,9 @@ export function useEditorReadAloud(
 
   return {
     isCurrentOwner,
+    hasSelection,
+    paragraph,
+    ...follow,
     status,
     segmentIndex,
     totalSegments,

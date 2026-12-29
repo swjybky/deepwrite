@@ -15,20 +15,23 @@ const props = defineProps<{
   matches: readonly { start: number; end: number }[];
   activeIndex: number;
   visible: boolean;
+  readingRange?: { start: number; end: number } | undefined;
 }>();
 
 const rootElement = ref<HTMLElement | null>(null);
 const overlayStyle = ref<Record<string, string>>({});
 const contentStyle = ref<Record<string, string>>({});
-const isActive = computed(() => props.visible && props.matches.length > 0);
 const segments = computed(() =>
-  isActive.value
+  props.visible && props.matches.length > 0
     ? buildEditorSearchHighlightSegments(
         props.content,
         props.matches,
         props.activeIndex
       )
     : []
+);
+const isActive = computed(() =>
+  Boolean(props.readingRange || segments.value.length)
 );
 
 let editor: HTMLTextAreaElement | null = null;
@@ -108,6 +111,20 @@ onBeforeUnmount(() => {
 <template>
   <div ref="rootElement" class="editor-search-highlight-surface">
     <div
+      v-if="readingRange"
+      class="editor-search-highlight-overlay"
+      :style="overlayStyle"
+      aria-hidden="true"
+    >
+      <div class="editor-search-highlight-content" :style="contentStyle">
+        {{ content.slice(0, readingRange.start)
+        }}<mark class="editor-reading-mark">{{
+          content.slice(readingRange.start, readingRange.end)
+        }}</mark
+        >{{ content.slice(readingRange.end) }}
+      </div>
+    </div>
+    <div
       v-if="segments.length"
       class="editor-search-highlight-overlay"
       :style="overlayStyle"
@@ -169,6 +186,14 @@ onBeforeUnmount(() => {
   border-radius: 2px;
   background: color-mix(in srgb, var(--accent) 24%, transparent);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 34%, transparent);
+  color: transparent;
+}
+
+.editor-reading-mark {
+  padding: 0;
+  border-radius: 3px;
+  background-color: var(--reading-highlight);
+  box-shadow: 0 0 0 2px var(--reading-highlight);
   color: transparent;
 }
 

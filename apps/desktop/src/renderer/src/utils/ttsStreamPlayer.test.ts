@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { stretchSpeech } from "./ttsTempo";
 import {
   computeRmsLevel,
   createTtsStreamPlayer,
@@ -132,6 +133,35 @@ describe("computeRmsLevel", () => {
   });
 });
 
+describe("pitch-preserving speech tempo", () => {
+  it("stretches a 5 ms segment tail without padding it with silence", () => {
+    const tail = new Float32Array(120).fill(0.25);
+    const output = stretchSpeech(tail, 24000, 0.5);
+    expect(output).toHaveLength(240);
+    expect(output.every((sample) => sample === 0.25)).toBe(true);
+  });
+
+  it.each([0.5, 0.85, 1, 1.25, 1.5, 2])(
+    "keeps a 217 Hz voice fundamental at %sx",
+    (rate) => {
+      const sampleRate = 24000;
+      const input = Float32Array.from({ length: sampleRate }, (_, i) =>
+        Math.sin((2 * Math.PI * 217 * i) / sampleRate)
+      );
+      const output = stretchSpeech(input, sampleRate, rate);
+      expect(output.length).toBe(Math.round(sampleRate / rate));
+      const cycles = output.filter(
+        (v, i) => v > 0 && output[i - 1]! <= 0
+      ).length;
+      // Counting full cycles is accurate to one period at the cut.
+      expect(
+        Math.abs(cycles - (217 * output.length) / sampleRate)
+      ).toBeLessThanOrEqual(1);
+      if (rate === 1) expect(output).toBe(input);
+    }
+  );
+});
+
 describe("createTtsStreamPlayer", () => {
   it("schedules chunks gaplessly with the current playback rate", () => {
     const { context, sources } = createFakeContext();
@@ -166,12 +196,35 @@ describe("createTtsStreamPlayer", () => {
       pcm16Base64(new Array(4_800).fill(1_000)),
       24_000
     );
-    expect(sources[0]!.playbackRate.value).toBe(2);
+    expect(sources[0]!.playbackRate.value).toBe(1);
+    expect(sources[0]!.buffer!.duration).toBeCloseTo(0.1);
     player.enqueuePcm16Base64(
       pcm16Base64(new Array(4_800).fill(1_000)),
       24_000
     );
     expect(sources[1]!.startedAt).toBeCloseTo(0.12);
+    player.dispose();
+  });
+
+  it("groups short network packets at speed, flushing each paragraph separately", () => {
+    const { context, sources } = createFakeContext();
+    const onSegment = vi.fn();
+    const player = createTtsStreamPlayer({
+      createContext: () => context as unknown as AudioContext,
+      onSegment
+    });
+    player.start(2);
+    const packet = pcm16Base64(new Array(960).fill(200));
+    for (let i = 0; i < 3; i++) player.enqueuePcm16Base64(packet, 24000, 0, 3);
+    player.enqueuePcm16Base64(packet, 24000, 1, 16);
+    player.markSegmentComplete();
+    expect(sources.map((s) => s.buffer!.duration)).toEqual([0.06, 0.02]);
+    expect(onSegment.mock.calls).toEqual([[0, 3]]);
+    sources[0]!.onended?.();
+    expect(onSegment.mock.calls).toEqual([
+      [0, 3],
+      [1, 16]
+    ]);
     player.dispose();
   });
 
@@ -237,14 +290,23 @@ describe("createTtsStreamPlayer", () => {
     });
     player.start();
     for (const segment of [0, 1, 1, 2])
-      player.enqueuePcm16Base64(pcm16Base64([1000, 1000]), 2, segment);
-    expect(onSegment.mock.calls).toEqual([[0]]);
+      player.enqueuePcm16Base64(
+        pcm16Base64([1000, 1000]),
+        2,
+        segment,
+        segment * 17
+      );
+    expect(onSegment.mock.calls).toEqual([[0, 0]]);
     context.currentTime = 1.52;
     sources[0]!.onended?.();
-    expect(onSegment.mock.calls).toEqual([[0], [1]]);
+    expect(onSegment.mock.calls).toEqual([
+      [0, 0],
+      [1, 17]
+    ]);
     player.pause();
     const position = player.getPosition(3);
     expect(position.segmentIndex).toBe(1);
+    expect(position.remainder[0]?.paragraphStart).toBe(17);
     expect(position.remainder.map((chunk) => chunk.offset)).toEqual([0.5, 0]);
     player.dispose();
 
@@ -279,20 +341,23 @@ describe("createTtsStreamPlayer", () => {
       createContext: () => context as unknown as AudioContext
     });
     player.start();
-    player.enqueuePcm16Base64(pcm16Base64([1_000]), 1, 0);
-    player.enqueuePcm16Base64(pcm16Base64([1_000]), 1, 1);
+    const second = pcm16Base64(new Array(24000).fill(1000));
+    player.enqueuePcm16Base64(second, 24000, 0);
+    player.enqueuePcm16Base64(second, 24000, 1);
     context.currentTime = 0.42;
     player.setRate(1.5);
     expect(sources[0]!.stopped).toBe(true);
-    expect(sources[2]!.playbackRate.value).toBe(1.5);
-    expect(sources[2]!.offset).toBeCloseTo(0.4);
+    expect(sources[2]!.playbackRate.value).toBe(1);
+    expect(sources[2]!.offset).toBeCloseTo(0.4 / 1.5);
     expect(sources[3]!.startedAt).toBeCloseTo(0.84);
     context.currentTime = 0.64;
     expect(player.getPosition(2).remainder[0]!.offset).toBeCloseTo(0.7);
     player.setRate(99);
-    expect(sources.at(-1)!.playbackRate.value).toBe(2);
+    expect(sources.at(-1)!.buffer!.duration).toBeCloseTo(0.5);
     player.setRate(0.1);
-    expect(sources.at(-1)!.playbackRate.value).toBe(0.5);
+    expect(sources.at(-1)!.buffer!.duration).toBeCloseTo(2);
+    player.setRate(Number.NaN);
+    expect(sources.at(-1)!.buffer!.duration).toBeCloseTo(1);
     player.dispose();
   });
 

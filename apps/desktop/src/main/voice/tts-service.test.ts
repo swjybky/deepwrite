@@ -259,6 +259,27 @@ describe("VoiceTtsService", () => {
     expect(JSON.stringify(events)).not.toContain("private-text");
   });
 
+  it("synthesizes at natural speed and tags each chunk with its source paragraph", async () => {
+    const fetcher = vi
+      .fn<VoiceFetcher>()
+      .mockImplementation(
+        async () => new Response(new Uint8Array([10, 0, 20, 0]))
+      );
+    const { service, events } = await setup({
+      activeProfileId: "openai-compatible",
+      fetcher
+    });
+    const text = "**一**。\n\n二。";
+    await service.speakStream({ requestId: "rate", text, speed: 2 }, 7);
+    await vi.waitFor(() => expect(kinds(events)).toContain("tts-done"));
+    expect(
+      fetcher.mock.calls.map(([, init]) => JSON.parse(String(init?.body)).speed)
+    ).toEqual([1, 1]);
+    expect(
+      events.filter((e) => e.kind === "tts-chunk").map((e) => e.paragraphStart)
+    ).toEqual([0, text.indexOf("二")]);
+  });
+
   it("streams cloud chunks in order and reports completion", async () => {
     const fetcher = vi.fn<VoiceFetcher>().mockImplementation(async () =>
       sseResponse([

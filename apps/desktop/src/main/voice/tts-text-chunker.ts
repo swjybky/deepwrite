@@ -48,10 +48,6 @@ function collectBoundaries(window: string): Boundary[] {
   const boundaries: Boundary[] = [];
   for (let index = 0; index < window.length; index += 1) {
     const character = window[index]!;
-    if (character === "\n") {
-      boundaries.push({ end: index + 1, rank: 3 });
-      continue;
-    }
     if (SENTENCE_ENDINGS.includes(character)) {
       let end = index + 1;
       while (
@@ -89,20 +85,34 @@ function speakable(segment: string): boolean {
   return /[\p{L}\p{N}]/u.test(segment);
 }
 
-/** Split cleaned text into short streaming-friendly segments. */
-export function splitTtsSegments(text: string): string[] {
-  const segments: string[] = [];
-  let remaining = text.trim();
-  while (remaining.length > 0) {
-    const target =
-      segments.length === 0 ? FIRST_SEGMENT_TARGET : SEGMENT_TARGET;
-    const window = remaining.slice(0, SEGMENT_HARD_LIMIT);
-    const boundary = chooseBoundary(window, target);
-    const end = boundary?.end ?? Math.min(remaining.length, SEGMENT_HARD_LIMIT);
-    const raw = remaining.slice(0, end).trim();
-    remaining = remaining.slice(end).trimStart();
-    if (raw && speakable(raw)) segments.push(raw);
-    if (end <= 0) break;
+export interface TtsSegment {
+  text: string;
+  paragraphStart: number;
+}
+
+/** Providers do not supply paragraph timestamps. Keep each request within one
+ * source paragraph and retain its UTF-16 offset through Markdown cleanup. */
+export function splitTtsSegments(text: string): TtsSegment[] {
+  const segments: TtsSegment[] = [];
+  const prose = text.replace(FENCED_CODE, (block) =>
+    block.replace(/[^\r\n]+/gu, (line) => " ".repeat(line.length))
+  );
+  for (const line of prose.matchAll(/[^\r\n]+/gu)) {
+    let remaining = prepareTextForTts(line[0]);
+    const endsAtBreak = line.index + line[0].length < prose.length;
+    while (remaining.length > 0) {
+      const target =
+        segments.length === 0 ? FIRST_SEGMENT_TARGET : SEGMENT_TARGET;
+      const window = remaining.slice(0, SEGMENT_HARD_LIMIT);
+      const end =
+        endsAtBreak && remaining.length <= SEGMENT_HARD_LIMIT
+          ? remaining.length
+          : (chooseBoundary(window, target)?.end ?? window.length);
+      const raw = remaining.slice(0, end).trim();
+      remaining = remaining.slice(end).trimStart();
+      if (speakable(raw))
+        segments.push({ text: raw, paragraphStart: line.index });
+    }
   }
   return segments;
 }

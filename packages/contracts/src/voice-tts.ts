@@ -314,6 +314,8 @@ export type VoiceTtsStreamEvent =
     }
   | {
       kind: "tts-chunk";
+      /** UTF-16 offset in the trimmed request text. */
+      paragraphStart: number;
       requestId: string;
       segmentIndex: number;
       totalSegments: number;

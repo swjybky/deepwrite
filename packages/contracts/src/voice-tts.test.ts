@@ -233,6 +233,7 @@ describe("voice read-aloud contracts", () => {
       },
       {
         kind: "tts-chunk",
+        paragraphStart: 0,
         requestId: "tts_test",
         segmentIndex: 0,
         totalSegments: 2,

@@ -1,14 +1,18 @@
+import { shallowReactive } from "vue";
+
 export interface RichMarkdownSelection {
   start: number;
   end: number;
 }
 export interface RichMarkdownBridge {
   selection(): RichMarkdownSelection;
+  textRange?(start: number, end: number): Range;
   select(start: number, end: number, focus?: boolean): void;
   focus(): void;
   hasFocus(): boolean;
 }
-const editors = new WeakMap<HTMLElement, RichMarkdownBridge>();
+// The preview viewport mounts before its lazy-loaded ProseMirror editor.
+const editors = shallowReactive(new WeakMap<HTMLElement, RichMarkdownBridge>());
 export function registerRichMarkdownEditor(
   element: HTMLElement,
   editor: RichMarkdownBridge

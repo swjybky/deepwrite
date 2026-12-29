@@ -45,7 +45,21 @@ describe("splitTtsSegments", () => {
   it("returns no segments for blank or punctuation-only text", () => {
     expect(splitTtsSegments("")).toEqual([]);
     expect(splitTtsSegments("。。。！！！")).toEqual([]);
-    expect(splitTtsSegments("。。。\n\n正文。")).toEqual(["正文。"]);
+    expect(splitTtsSegments("。。。\n\n正文。")).toEqual([
+      { text: "正文。", paragraphStart: 5 }
+    ]);
+  });
+
+  it("tracks repeated lines across markup, CRLF, skipped code and long splits", () => {
+    const prefix = "**灯亮了**。\r\n\r\n```ts\nconst 🐳 = 1;\n```\n![图](a)\n";
+    const next = "灯亮了。\n";
+    const start = prefix.length + next.length;
+    expect(splitTtsSegments(prefix + next + "字".repeat(300))).toEqual([
+      { text: "灯亮了。", paragraphStart: 0 },
+      { text: "灯亮了。", paragraphStart: prefix.length },
+      { text: "字".repeat(260), paragraphStart: start },
+      { text: "字".repeat(40), paragraphStart: start }
+    ]);
   });
 
   it("keeps the first segment short and every segment under the hard cap", () => {
@@ -54,7 +68,7 @@ describe("splitTtsSegments", () => {
       "他打开电脑，准备继续写作，却发现昨天保存的草稿不见了。" +
       "\n\n" +
       "他没有慌张，而是先检查了自动备份，又翻看了最近的历史版本。".repeat(8);
-    const segments = splitTtsSegments(text);
+    const segments = splitTtsSegments(text).map((segment) => segment.text);
     expect(segments.length).toBeGreaterThan(1);
     expect(segments[0]!.length).toBeLessThanOrEqual(55);
     for (const segment of segments) {
@@ -67,13 +81,15 @@ describe("splitTtsSegments", () => {
 
   it("hard-splits text without any natural boundary", () => {
     const segments = splitTtsSegments("字".repeat(700));
-    expect(segments.map((segment) => segment.length)).toEqual([260, 260, 180]);
+    expect(segments.map((segment) => segment.text.length)).toEqual([
+      260, 260, 180
+    ]);
   });
 
   it("prefers paragraph breaks before sentence punctuation", () => {
     const first = "短句。".repeat(25);
     const text = `${first}\n\n第二段内容足够长。`;
-    const segments = splitTtsSegments(text);
+    const segments = splitTtsSegments(text).map((segment) => segment.text);
     expect(segments[0]).toBe(first.trim());
     expect(segments[1]).toContain("第二段");
   });
