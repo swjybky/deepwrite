@@ -228,6 +228,17 @@ export async function runUi(layout, command, options) {
       case "hover":
         await requireLocator(page, options).hover();
         return { hovered: target };
+      case "wheel": {
+        const deltaY = Number(options.y);
+        if (!Number.isFinite(deltaY) || !deltaY)
+          throw new CliError(
+            "cli.invalid_args",
+            "wheel 需要非零滚动量，例如 --y=-600。"
+          );
+        await requireLocator(page, options).hover();
+        await page.mouse.wheel(0, deltaY);
+        return { wheeled: target, deltaY };
+      }
       case "click":
         await requireLocator(page, options).click();
         return { clicked: target };
