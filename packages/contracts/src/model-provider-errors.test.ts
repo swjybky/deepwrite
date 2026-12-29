@@ -15,6 +15,13 @@ it.each([
   ["Provider stopped with: BLOCKLIST", "BLOCKLIST"],
   ["Provider stopped with: RECITATION", "RECITATION"],
   ["Provider finish_reason: content_filter", "CONTENT_FILTER"],
+  ["Output data may contain inappropriate content.", "OUTPUT_CONTENT_FILTER"],
+  [
+    {
+      error: { message: "400 Output data may contain inappropriate content." }
+    },
+    "OUTPUT_CONTENT_FILTER"
+  ],
   [{ rawStopReason: "SPII", errorMessage: "503 upstream error" }, "SPII"],
   [{ error: { code: "prohibited_content" } }, "PROHIBITED_CONTENT"],
   [new Error("请求失败", { cause: { blockReason: "SAFETY" } }), "SAFETY"]
@@ -26,6 +33,12 @@ it.each([
   "503 Service Unavailable",
   "Safety settings are not supported",
   "Unable to load blocklist configuration",
+  "Unable to load inappropriate content settings",
+  {
+    content: [
+      { type: "text", text: "Output data may contain inappropriate content." }
+    ]
+  },
   "PROHIBITED_CONTENT_EXTRA",
   "Provider stopped with: OTHER",
   "maximum context length exceeded",

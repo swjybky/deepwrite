@@ -39,6 +39,17 @@ describe("structured application errors", () => {
     ).toContain("content restriction");
   });
 
+  it("explains an output block without blaming the prompt or rewriting the stored error", () => {
+    const raw = "Output data may contain inappropriate content.";
+    const error = { code: "pi_agent.provider_error", message: raw };
+    const zh = formatModelProviderError(raw);
+    expect(zh).toContain("回复可能含有不当内容");
+    expect(formatError(error, "fallback")).toBe(zh);
+    expect(getErrorPayload(error)?.message).toBe(raw);
+    setAppLanguage("en-US", "zh-CN");
+    expect(formatModelProviderError(raw)).toContain("the reply may contain");
+  });
+
   it("explains unsupported developer role errors and points to advanced settings", () => {
     const raw =
       "messages[0].role: Input should be 'system', 'user', 'assistant' or 'tool'";

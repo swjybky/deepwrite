@@ -252,7 +252,8 @@ describe("agent turn retry coordinator", () => {
   it.each([
     "Provider stopped with: PROHIBITED_CONTENT",
     "503 Provider returned error: Provider stopped with: PROHIBITED_CONTENT",
-    "502 gateway error: Provider stopped with: SAFETY"
+    "502 gateway error: Provider stopped with: SAFETY",
+    "503 Provider returned error: Output data may contain inappropriate content."
   ])(
     "does not retry content restrictions, including gateway wrappers: %s",
     async (errorMessage) => {
