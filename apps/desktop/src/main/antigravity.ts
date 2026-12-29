@@ -5,12 +5,15 @@ import {
   CommandEnvelopeSchema,
   compileDwPresetFixed,
   createEnvelope,
+  dwPresetMemberModes,
   getExternalManualRevisionSkillRules,
   getWorkGraphBuiltinSkillInstructions,
   getWorkGraphBuiltinSkillsForWorkspace,
   resolveDwPresetSelection,
   resolveSubagentChannelModel,
   scriptScreenplayFormatRequirements,
+  SHORT_AGENT_SUBAGENT_ID_MAX_LENGTH,
+  SHORT_AGENT_SUBAGENT_NAME_MAX_LENGTH,
   type AntigravityLaunch,
   type AntigravitySubagentModelTier,
   type CommandEnvelope,
@@ -27,6 +30,7 @@ import {
 } from "@deepwrite/contracts";
 import { createId } from "@deepwrite/shared";
 import { session, type Session } from "electron";
+import { createHash } from "node:crypto";
 import { resolveAntigravitySystemProxyUrl } from "./antigravity-proxy";
 import { getCapturedNodeHttpProxyEnv } from "./network-proxy-preference";
 
@@ -339,18 +343,26 @@ const dwPresetRules: Record<
   PromptLocale,
   {
     roster: (modeName: string, required: string) => string;
+    /** Extra modes of the member listed above, and their native description. */
+    mode: (modeName: string, required: string) => string;
     noRequired: string;
     separator: string;
+    modeNames: string;
     delegation: string;
   }
 > = {
   "zh-CN": {
     roster: (modeName, required) =>
       `DW 预设·零工具（搭配「${modeName}」；必填世界包：${required}）；只看得到委派时交给它的〈世界〉与〈需求〉，返回 <推演> 和 <交付>`,
+    mode: (modeName, required) =>
+      `搭配「${modeName}」；必填世界包：${required}`,
     noRequired: "无必填",
     separator: "、",
+    modeNames:
+      "  - 启用了多套搭配的成员，每套搭配各有一个名字：成员名本身是默认搭配，「成员名·搭配名」是其他搭配。搭配由派发的名字决定，写在〈需求〉里不会切换。点名了搭配就派给对应的名字，并按它自己的必填项给全世界包。",
     delegation: [
       "- 委派 DW 预设成员（掌世者）时：",
+      "  - 只能用上面列出的搭配。写作者点名的搭配不在列表里时，告诉写作者它没有启用，并列出可用的搭配，不要改用默认搭配代替。",
       "  - 它没有任何工具，看不到作品文档、素材和对话历史，也不支持 `@引用` 自动展开；先用 DeepWrite 工具或读素材拿到本次涉及的最新原文，再把内容直接组织进委派说明里。",
       "  - 每次调用实时组织世界包，不沿用以前交过的世界包。只挑本次推演涉及的规则、人物、条目、世界状态和前文；必填项必须提供；需要原文的地方贴原文，不要转述，不要塞大段拆解分析。按下面结构传入：",
       "    〈世界〉",
@@ -375,10 +387,15 @@ const dwPresetRules: Record<
   "en-US": {
     roster: (modeName, required) =>
       `DW preset, no tools (mode "${modeName}"; required world inputs: ${required}); sees only the 〈世界〉 world pack and 〈需求〉 task you pass, and returns <推演> and <交付>`,
+    mode: (modeName, required) =>
+      `mode "${modeName}"; required world inputs: ${required}`,
     noRequired: "none",
     separator: ", ",
+    modeNames:
+      "  - A member with several enabled modes has one name per mode: its own name runs the default mode, and `member·mode` runs another one. The name you dispatch to decides the mode; writing a mode in 〈需求〉 does not switch it. When a mode is requested, dispatch to its name and supply that mode's required world inputs.",
     delegation: [
       '- When delegating to a DW preset member ("world keeper"):',
+      "  - Only the modes listed above are available. If the writer names another mode, tell them it is not enabled and list the available ones. Never fall back to the default mode instead.",
       "  - It has no tools and cannot see work documents, materials, or conversation history, and `@ref` links are not auto-expanded. Read the relevant up-to-date source text yourself first through DeepWrite tools or material copies, then place it directly in the delegation prompt.",
       "  - Build the world pack fresh for every call and never reuse an earlier one. Include only the rules, characters, entries, world state, and previous text relevant to this run; always include the mode's required sections; paste original text where it matters instead of paraphrasing, and omit long breakdowns. Use this structure:",
       "    〈世界〉",
@@ -449,6 +466,28 @@ export type ExternalAgentMappingPayload =
 export type ExternalAgentMappingChannel =
   "antigravity" | "official-agent" | LocalAgentProvider;
 
+/** The default mode keeps the member's own identity; other modes get a stable one. */
+function dwPresetModeIdentity(
+  member: Pick<ShortAgentSubagentDefinition, "id" | "name">,
+  mode: { id: string; name: string },
+  takenNames: Set<string>
+) {
+  // Neither id may contain a dot, so this cannot match another member.
+  let id = `${member.id}.${mode.id}`;
+  if (id.length > SHORT_AGENT_SUBAGENT_ID_MAX_LENGTH) {
+    const digest = createHash("sha256").update(id).digest("hex").slice(0, 16);
+    id = `${id.slice(0, SHORT_AGENT_SUBAGENT_ID_MAX_LENGTH - 17)}.${digest}`;
+  }
+  for (let count = 1; ; count += 1) {
+    const suffix = `·${mode.name.slice(0, 36)}${count > 1 ? `（${count}）` : ""}`;
+    const name = `${member.name.slice(0, SHORT_AGENT_SUBAGENT_NAME_MAX_LENGTH - suffix.length)}${suffix}`;
+    const key = name.toLocaleLowerCase();
+    if (takenNames.has(key)) continue;
+    takenNames.add(key);
+    return { id, name };
+  }
+}
+
 /**
  * Shared mapping instructions/rules/team-member builder for local Antigravity,
  * local Codex / Claude Code SDK hosts, and cloud Official Agent workspaces.
@@ -476,82 +515,108 @@ export function buildExternalAgentMappingPayload(
   }
   const presetText = dwPresetRules[promptLocale];
   const worldLabels = dwPresetWorldInputLabels[promptLocale];
+  const enabledMembers = (teamMembers ?? []).filter(({ enabled }) => enabled);
+  const takenNames = new Set(
+    enabledMembers.map(({ name }) => name.toLocaleLowerCase())
+  );
   let hasDwPreset = false;
-  const members = (teamMembers ?? [])
-    .filter(({ enabled }) => enabled)
-    .map((member) => {
-      const { id, name, description, systemPrompt, agentMode, dwPreset } =
-        member;
-      const resolvedChannelModel =
-        channel === "antigravity"
-          ? resolveSubagentChannelModel(member, "antigravity")
-          : undefined;
-      const modelTier =
-        resolvedChannelModel?.kind === "override"
-          ? resolvedChannelModel.override.tier
-          : undefined;
-      if (dwPreset) {
-        hasDwPreset = true;
-        const selection = resolveDwPresetSelection(dwPreset.preset, {
-          memberDefaultMode: dwPreset.defaultMode,
-          memberOverrides: dwPreset.variantOverrides
-        });
-        if (!selection.ok) throw new Error(selection.error.message);
-        const compiled = compileDwPresetFixed(
-          dwPreset.preset,
-          selection.value,
-          {
-            locale: promptLocale,
-            dialogueMode: "system"
-          }
-        );
-        if (!compiled.ok) throw new Error(compiled.error.message);
-        const mode = dwPreset.preset.modes.find(
-          ({ id: modeId }) => modeId === selection.value.modeId
-        );
-        const required =
-          mode && mode.requiredInputs.length > 0
-            ? mode.requiredInputs
-                .map((input) => worldLabels[input])
-                .join(presetText.separator)
-            : presetText.noRequired;
-        return {
-          id,
-          name,
-          description,
-          prompt: compiled.value.system,
-          mcp: false,
-          tools: "none" as const,
-          ...(modelTier ? { modelTier } : {}),
-          rosterSummary: presetText.roster(selection.value.modeName, required)
-        };
-      }
-      const mcp = agentMode !== "pure-bare";
-      const advisor = agentMode === "pure-read";
-      const guidance = !mcp
-        ? team.memberNoTools
+  let hasModeNames = false;
+  const members = enabledMembers.flatMap((member) => {
+    const { id, name, description, systemPrompt, agentMode, dwPreset } = member;
+    const resolvedChannelModel =
+      channel === "antigravity"
+        ? resolveSubagentChannelModel(member, "antigravity")
+        : undefined;
+    const modelTier =
+      resolvedChannelModel?.kind === "override"
+        ? resolvedChannelModel.override.tier
+        : undefined;
+    if (dwPreset) {
+      hasDwPreset = true;
+      // External agents fix a subagent's system prompt in its file, and a
+      // delegation can only pick a name, so every enabled mode needs its own.
+      const modes = dwPresetMemberModes(dwPreset);
+      const defaultMode = modes.find(({ id }) => id === dwPreset.defaultMode);
+      if (!defaultMode)
+        throw new Error(`默认搭配「${dwPreset.defaultMode}」没有启用。`);
+      if (modes.length > 1) hasModeNames = true;
+      return [defaultMode, ...modes.filter((mode) => mode !== defaultMode)].map(
+        (mode) => {
+          const selection = resolveDwPresetSelection(dwPreset.preset, {
+            mode: mode.id,
+            memberOverrides: dwPreset.variantOverrides
+          });
+          if (!selection.ok) throw new Error(selection.error.message);
+          const compiled = compileDwPresetFixed(
+            dwPreset.preset,
+            selection.value,
+            { locale: promptLocale, dialogueMode: "system" }
+          );
+          if (!compiled.ok) throw new Error(compiled.error.message);
+          const required =
+            mode.requiredInputs.length > 0
+              ? mode.requiredInputs
+                  .map((input) => worldLabels[input])
+                  .join(presetText.separator)
+              : presetText.noRequired;
+          const shared = {
+            prompt: compiled.value.system,
+            mcp: false,
+            tools: "none" as const,
+            ...(modelTier ? { modelTier } : {})
+          };
+          if (mode === defaultMode)
+            return {
+              id,
+              name,
+              description,
+              ...shared,
+              rosterIndent: "  ",
+              rosterSummary: presetText.roster(mode.name, required)
+            };
+          const modeSummary = presetText.mode(mode.name, required);
+          return {
+            ...dwPresetModeIdentity(member, mode, takenNames),
+            description: `${modeSummary} — ${description}`,
+            ...shared,
+            rosterIndent: "    ",
+            rosterSummary: modeSummary
+          };
+        }
+      );
+    }
+    const mcp = agentMode !== "pure-bare";
+    const advisor = agentMode === "pure-read";
+    const guidance = !mcp
+      ? team.memberNoTools
+      : advisor
+        ? `${team.memberTools}\n${team.memberAdvisor}`
+        : team.memberTools;
+    return {
+      id,
+      name,
+      description,
+      prompt: `${systemPrompt}\n\n${guidance}`,
+      mcp,
+      tools: mcp ? ("full" as const) : ("none" as const),
+      ...(modelTier ? { modelTier } : {}),
+      rosterIndent: "  ",
+      rosterSummary: !mcp
+        ? team.withoutTools
         : advisor
-          ? `${team.memberTools}\n${team.memberAdvisor}`
-          : team.memberTools;
-      return {
-        id,
-        name,
-        description,
-        prompt: `${systemPrompt}\n\n${guidance}`,
-        mcp,
-        tools: mcp ? ("full" as const) : ("none" as const),
-        ...(modelTier ? { modelTier } : {}),
-        rosterSummary: !mcp
-          ? team.withoutTools
-          : advisor
-            ? team.advisor
-            : team.withTools
-      };
-    });
+          ? team.advisor
+          : team.withTools
+    };
+  });
   const roster = members.length
     ? `\n${team.main(team.dispatch[channel])}\n${members
-        .map(({ name, rosterSummary }) => `  - ${name}: ${rosterSummary}`)
-        .join("\n")}${hasDwPreset ? `\n${presetText.delegation}` : ""}`
+        .map(
+          ({ name, rosterIndent, rosterSummary }) =>
+            `${rosterIndent}- ${name}: ${rosterSummary}`
+        )
+        .join(
+          "\n"
+        )}${hasDwPreset ? `\n${presetText.delegation}` : ""}${hasModeNames ? `\n${presetText.modeNames}` : ""}`
     : `\n${team.single}`;
   const copies =
     channel === "pi"
@@ -605,7 +670,7 @@ export function buildExternalAgentMappingPayload(
       : "Antigravity file rules";
   const instructions = `${mainPrompt}\n\n## ${title}\n${rules}`;
   const mappedMembers: ExternalAgentMappingMember[] = members.map(
-    ({ rosterSummary: _rosterSummary, ...mapped }) => mapped
+    ({ rosterIndent: _indent, rosterSummary: _summary, ...mapped }) => mapped
   );
   const base = {
     workId: work.workId,
