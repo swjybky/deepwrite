@@ -1296,6 +1296,26 @@ describe("official-agent utility layer", () => {
     expect(gateway.receivedBlobBatches).toBe(0);
   });
 
+  it("only reads missing content during a partial cloud sync", async () => {
+    const { launch } = createRunFixture(gateway.wsUrl, "dwag_live_test_key");
+    const cached = launch.sources[1]!;
+    gateway.blobs.set(cached.sha256, Buffer.from(cached.content));
+    Object.defineProperty(cached, "content", {
+      get() {
+        throw new Error("The gateway already has this content");
+      }
+    });
+
+    const result = await syncWorkToGateway(
+      getOfficialAgentClient(launch),
+      launch
+    );
+    expect(result.uploadedBlobs).toBe(1);
+    expect(gateway.blobs.get(launch.sources[0]!.sha256)?.toString()).toBe(
+      launch.sources[0]!.content
+    );
+  });
+
   it("syncs via plan -> zstd binary putBlobs -> commit, then hits up_to_date fast path", async () => {
     const { launch } = createRunFixture(gateway.wsUrl, "dwag_live_test_key");
     const client = getOfficialAgentClient({
