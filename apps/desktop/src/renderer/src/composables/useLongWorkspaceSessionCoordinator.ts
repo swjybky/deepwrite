@@ -1,6 +1,7 @@
 import { takeSidebarRead } from "../api/workspaceStartupReads";
-import { formatError } from "../i18n/errors";
+import { formatError, getErrorCode, getErrorDetail } from "../i18n/errors";
 import { createScopedTranslator } from "../i18n";
+import type { UiMessageOptions } from "../ui-feedback";
 import {
   type LongArcId,
   type LongBookSummary,
@@ -29,10 +30,10 @@ import { useLongWorkspaceRefreshCoordinator } from "./useLongWorkspaceRefreshCoo
 const t = createScopedTranslator("workspace");
 
 export interface LongWorkspaceSessionNotifications {
-  error(message: string): void;
+  error(message: string, options?: UiMessageOptions): void;
   info(message: string): void;
   success(message: string): void;
-  warning(message: string): void;
+  warning(message: string, options?: UiMessageOptions): void;
 }
 
 export interface LongWorkspaceEditorPort {
@@ -131,6 +132,32 @@ export function useLongWorkspaceSessionCoordinator<TimerHandle>(
     catalogRetryTimer = undefined;
   }
 
+  function notifyBookListIssue(
+    kind: "error" | "warning",
+    message: string
+  ): void {
+    const duration = 10_000;
+    notifications[kind](message, {
+      duration,
+      action: {
+        label: t("longWorkspaceSessionCoordinator.copyError"),
+        async run() {
+          try {
+            await navigator.clipboard.writeText(message);
+            notifications.success(
+              t("longWorkspaceSessionCoordinator.errorCopied")
+            );
+          } catch {
+            notifications.error(
+              t("longWorkspaceSessionCoordinator.copyErrorFailed", { message }),
+              { duration }
+            );
+          }
+        }
+      }
+    });
+  }
+
   async function loadBookList(
     options: LoadLongBookListOptions = {}
   ): Promise<void> {
@@ -171,10 +198,12 @@ export function useLongWorkspaceSessionCoordinator<TimerHandle>(
           );
         }
         const first = unseen[0]!;
-        notifications.warning(
+        notifyBookListIssue(
+          "warning",
           t(
             "longWorkspaceSessionCoordinator.theLongFormProjectCouldNotBeRead",
             {
+              code: first.code,
               message: first.message,
               value:
                 unseen.length > 1
@@ -189,14 +218,18 @@ export function useLongWorkspaceSessionCoordinator<TimerHandle>(
       }
     } catch (error: unknown) {
       if (disposed) return;
-      const message = formatError(
-        error,
-        t(
-          "longWorkspaceSessionCoordinator.couldNotLoadTheLongFormWritingWorkspace"
-        )
-      );
       if (notify) {
-        notifications.error(message);
+        notifyBookListIssue(
+          "error",
+          t("longWorkspaceSessionCoordinator.bookListLoadFailed", {
+            code: getErrorCode(error) ?? "long.list_failed",
+            reason: formatError(
+              error,
+              getErrorDetail(error) ??
+                t("longWorkspaceSessionCoordinator.noReason")
+            )
+          })
+        );
       } else if (catalogRetryAttempts < 2 && catalogRetryTimer === undefined) {
         catalogRetryAttempts += 1;
         catalogRetryTimer = context.scheduler.setTimeout(() => {

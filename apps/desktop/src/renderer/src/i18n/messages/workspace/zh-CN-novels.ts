@@ -468,8 +468,13 @@ export default {
     movedSectionDown: "已下移小节“{title}”"
   },
   longWorkspaceSessionCoordinator: {
-    theLongFormProjectCouldNotBeRead: "长篇项目暂时无法读取：{message}{value}",
-    couldNotLoadTheLongFormWritingWorkspace: "加载长篇创作空间失败。",
+    theLongFormProjectCouldNotBeRead:
+      "长篇项目暂时无法读取：{message}（错误码：{code}）{value}",
+    bookListLoadFailed: "加载长篇列表失败：{reason}（错误码：{code}）",
+    noReason: "未提供具体原因",
+    copyError: "复制错误",
+    errorCopied: "已复制错误信息",
+    copyErrorFailed: "复制失败，请截图保存：{message}",
     theLongFormEditorIsNotReadyThisOperation:
       "长篇编辑器尚未准备好，已取消当前操作，请重试。",
     couldNotSaveLongFormChangesNavigationWasCanceled:

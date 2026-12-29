@@ -1,12 +1,13 @@
 # 长篇作品
 
-最近实测：2026-12-23。
+最近实测：2026-12-29（长篇列表刷新与错误复制）。
 
 用户在创作空间新建长篇作品后，侧栏展示五个根目录（世界观、人物设计、剧情设计、正文、连续性账本），默认自带「第一卷」和「第一章」。用户可在正文下新增分卷、在分卷下新增小节（同步生成章卡），并在长篇文件编辑器中编辑章节正文且自动保存。
 
 ## Sub-features
 
 - `long-create` 通过「新建书籍」→「长篇」页签新建长篇，默认创建第一卷与第一章。
+- `long-list` 刷新长篇列表。列表加载失败或单本作品不可读时可查看并复制原因和错误码。
 - `long-add-volume` 在「正文」下新建分卷，并在剧情设计同步生成卷纲。
 - `long-add-chapter` 在指定分卷下新建小节（章卡 + 正文 + 状态 + 接续包）。
 - `long-edit-autosave` 打开章节正文编辑内容，停止输入约 800ms 后自动保存。
@@ -16,6 +17,7 @@
 ## How to get to it (user POV)
 
 - 左侧栏顶部「新建书籍」（或 `Meta+N` / `Control+N`）→ 选「长篇」页签 → 填书名 → 点「创建长篇」。
+- 左侧「创作空间」旁的 `+` →「刷新长篇列表」。
 - 展开长篇的「正文」→ 点「在正文新增条目」新建分卷；点「在<卷名>新增小节」新建章节。
 - 点具体章节（如「第一章」）在右侧「长篇文件编辑器」中切换「章卡 / 正文 / 章末状态 / 下一章接续包」并编辑。
 - 打开章节正文，点工具栏的「手搓修改记录」。在「设置 → 正文文本 → 按钮定制」中可单独控制这个按钮。
@@ -28,6 +30,8 @@ Preconditions:
 
 - **打标记。** `pnpm -s dwtest logs mark before-long`。
 - **新建长篇。** 运行 `pnpm -s dwtest ui click --role button --name "新建书籍 Ctrl N"`、`pnpm -s dwtest ui click --dialog --role tab --name 长篇`、`pnpm -s dwtest ui fill --dialog --placeholder 请输入长篇书名 --value 长篇验证`。截图保存至 `<日期>-long-workspace/1-create-dialog.png`。点击 `pnpm -s dwtest ui click --dialog --role button --name 创建长篇`，等 `pnpm -s dwtest ui wait --role dialog --name 新建长篇作品 --gone`。侧栏出现「世界观」「人物设计」「剧情设计」「正文」「连续性账本」。
+- **刷新长篇列表。** `pnpm -s dwtest ui click --role button --name 创作空间新建或导入` → `pnpm -s dwtest ui click --role menuitem --name 刷新长篇列表`。成功时提示「长篇列表已刷新」，用 `pnpm -s dwtest app call list_works` 核对书目。
+- **复制错误。** 仅在独占的隔离环境里，确认 `profile/long-project-registry.lock` 不存在后，在该位置临时创建同名空目录。刷新长篇列表，提示应含「长篇项目注册表锁文件不安全」和 `catalog.command_failed`。点 `pnpm -s dwtest ui click --role button --name 复制错误 --exact`，应提示「已复制错误信息」。用 `rmdir` 仅移除自己创建的空目录，再刷新确认恢复。不要动已有锁文件。
 - **展开正文并新增分卷。** 运行 `pnpm -s dwtest ui click --role button --name 选择并展开正文`，可见「第一卷 1 章」。点 `pnpm -s dwtest ui click --role button --name 在正文新增条目`，在 `dialog "新建分卷"` 中运行 `pnpm -s dwtest ui fill --dialog --role textbox --name 分卷名称 --value 第二卷`、`pnpm -s dwtest ui click --dialog --role button --name 确认新建 --exact`、`pnpm -s dwtest ui wait --role dialog --name 新建分卷 --gone`。顶部提示同步生成卷纲。
 - **在第一卷新增小节。** 运行 `pnpm -s dwtest ui click --role button --name 在第一卷新增小节`，在 `dialog "新建小节"` 中运行 `pnpm -s dwtest ui fill --dialog --role textbox --name 小节名称 --value 第二章`、`pnpm -s dwtest ui click --dialog --role button --name 确认新建 --exact`、`pnpm -s dwtest ui wait --role dialog --name 新建小节 --gone`。第一卷自动展开并列出「第一章」「第二章」。
 - **空白章节的手搓修改记录。** 在新书中运行 `pnpm -s dwtest ui click --role button --name 第一章 --exact`。本章 0 字时点 `pnpm -s dwtest ui click --role button --name 手搓修改记录`，用 `pnpm -s dwtest ui snapshot --role dialog --name 手搓修改记录` 核对「开始手搓记录」「查看沉淀经验」「查看历史记录 0」。点 `pnpm -s dwtest ui click --dialog --role button --name 查看沉淀经验`，应选中「本书沉淀经验」并显示「暂无沉淀经验」。用 `pnpm -s dwtest ui click --dialog --role button --name 关闭 --nth 0` 关闭，再打开菜单，点「开始手搓记录」才提示「请先输入内容，再开始手搓记录。」。

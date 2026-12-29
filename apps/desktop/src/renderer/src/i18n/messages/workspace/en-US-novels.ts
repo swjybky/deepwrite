@@ -512,9 +512,13 @@ export default {
   },
   longWorkspaceSessionCoordinator: {
     theLongFormProjectCouldNotBeRead:
-      "The long-form project could not be read: {message}{value}",
-    couldNotLoadTheLongFormWritingWorkspace:
-      "Could not load the long-form writing workspace.",
+      "Could not read the long-form project: {message} (error code: {code}){value}",
+    bookListLoadFailed:
+      "Could not load the long-form book list: {reason} (error code: {code})",
+    noReason: "No reason provided",
+    copyError: "Copy error",
+    errorCopied: "Error details copied",
+    copyErrorFailed: "Could not copy. Take a screenshot instead: {message}",
     theLongFormEditorIsNotReadyThisOperation:
       "The long-form editor is not ready. This operation was canceled. Try again.",
     couldNotSaveLongFormChangesNavigationWasCanceled:
