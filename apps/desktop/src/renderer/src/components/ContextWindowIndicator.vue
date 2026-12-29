@@ -74,13 +74,7 @@ const panelMeasurement = computed<ContextWindowMeasurement | undefined>(() => {
   ) {
     return undefined;
   }
-  return {
-    usedTokens: 0,
-    contextWindow: contextWindow.value,
-    usedPercentage: 0,
-    remainingPercentage: 100,
-    drawRatio: 0
-  };
+  return createContextWindowMeasurement(0, contextWindow.value);
 });
 /** Antigravity without a window size: only the token count is known. */
 const tokensOnly = computed(() =>
@@ -389,6 +383,9 @@ onBeforeUnmount(() => {
           :stroke-dashoffset="dashOffset"
         />
       </svg>
+      <span v-if="usedPercentageLabel" aria-hidden="true">{{
+        usedPercentageLabel
+      }}</span>
     </button>
 
     <Teleport to="body">
