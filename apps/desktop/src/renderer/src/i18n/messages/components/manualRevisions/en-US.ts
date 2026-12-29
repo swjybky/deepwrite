@@ -124,5 +124,22 @@ export default {
   fileInvalid: "“{name}” is empty, over 5 MB, or not a text file",
   experienceConflict:
     "This book’s experience changed elsewhere, so it was not overwritten. Copy your edits, then reopen it.",
-  quotedTitle: "“{title}” "
+  quotedTitle: "“{title}” ",
+  clear: "Clear",
+  clearTitle: "Clear Revision Data",
+  clearRecordsOnly: "Clear revision records only ({count})",
+  clearExperienceOnly: "Clear distilled experience only",
+  clearAll: "Clear all (records and experience)",
+  clearWarning:
+    "Selected records or distilled experience for this book will be permanently removed.",
+  confirmClear: "Clear",
+  clearedRecords: "Cleared revision records",
+  clearedExperience: "Cleared distilled experience",
+  clearedAll: "Cleared all revision records and experience",
+  replaceExisting: "Replace existing records",
+  confirmReplaceRecords:
+    "This will replace all {count} existing revision records in this book. This cannot be undone.",
+  confirmReplaceAction: "Replace",
+  recordsReplaced: "Replaced with {count} records",
+  dropToImport: "Drop .md files to import"
 };

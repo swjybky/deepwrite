@@ -28,6 +28,9 @@ export const manualRevisions: ManualRevisionsApi = {
     }),
   delete: (input) =>
     callCommand("manualRevisions.delete", input, { resourceId: input.bookId }),
+  clear: (input) =>
+    callCommand("manualRevisions.clear", input, { resourceId: input.bookId }),
+  pickShareFiles: () => callCommand("manualRevisions.pickShareFiles", {}),
   readExperience: (input) =>
     callCommand("manualRevisions.readExperience", input, {
       resourceId: input.bookId

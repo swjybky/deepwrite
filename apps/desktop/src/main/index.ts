@@ -12,6 +12,8 @@ import {
   isVirtualDirectoryCommand
 } from "./ipc/virtual-directory-commands";
 import { handleManualRevisionCommands } from "./ipc/manual-revision-commands";
+import { createManualRevisionWatcher } from "./manual-revision-watcher";
+import { ExternalControlLocateProjectResultSchema } from "@deepwrite/contracts/external-control";
 import { handleWorkGraphCommands } from "./ipc/work-graph-commands";
 import {
   installBookImageProtocolHandler,
@@ -446,6 +448,41 @@ let officialAgentStore: OfficialAgentStore | undefined;
 let officialAgentStoreDir: string | undefined;
 let unsubscribeOfficialAgentStore: (() => void) | undefined;
 const officialAgentTokenCache = new OfficialAgentSessionTokenCache();
+const manualRevisionWatcher = createManualRevisionWatcher({
+  async resolveProjectDir(workspace, bookId) {
+    const source: "catalog" | "long" | "mystery" =
+      workspace === "mystery"
+        ? "mystery"
+        : workspace === "long"
+          ? "long"
+          : "catalog";
+    const result = await supervisor.requestCommand(
+      "core",
+      createEnvelope(
+        "externalControl.locateProject",
+        { source, projectId: bookId },
+        { id: createId("cmd_mr_locate") }
+      ),
+      10_000
+    );
+    if (result.status !== "accepted") return null;
+    const parsed = ExternalControlLocateProjectResultSchema.safeParse(
+      result.payload
+    );
+    return parsed.success ? parsed.data.projectDirectory : null;
+  },
+  onChanged(bookId) {
+    broadcastEvent(
+      SystemEventEnvelopeSchema.parse(
+        createEnvelope(
+          "externalControl.resource_changed",
+          { domain: "manual_revisions", resourceId: bookId },
+          { id: createId("evt_mr_watch") }
+        )
+      )
+    );
+  }
+});
 
 function isLoopbackHttpUrl(rawUrl: string): boolean {
   try {
@@ -1012,6 +1049,14 @@ const gracefulShutdown = createGracefulShutdown({
         "external-relay",
         2300,
         () => externalRelay.shutdown(!installUpdate && externalRestartPending),
+        logShutdownStep
+      ),
+      runShutdownStep(
+        "manual-revision-watcher",
+        1_000,
+        () => {
+          manualRevisionWatcher.closeAll();
+        },
         logShutdownStep
       ),
       runShutdownStep(
@@ -2504,7 +2549,22 @@ function registerIpc(): void {
       );
       if (versionResult) return versionResult;
       const manualRevisionResult = await handleManualRevisionCommands(
-        { supervisor },
+        {
+          supervisor,
+          dialog,
+          window: BrowserWindow.fromWebContents(event.sender) ?? mainWindow,
+          documentsPath: app.getPath("documents"),
+          userDataPath: app.getPath("userData"),
+          watcher: manualRevisionWatcher,
+          broadcastResourceChanged: (change) =>
+            broadcastEvent(
+              SystemEventEnvelopeSchema.parse(
+                createEnvelope("externalControl.resource_changed", change, {
+                  id: createId("evt_manual_revision_changed")
+                })
+              )
+            )
+        },
         command
       );
       if (manualRevisionResult) return manualRevisionResult;

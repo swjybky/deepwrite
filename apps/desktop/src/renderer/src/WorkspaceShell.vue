@@ -2889,6 +2889,7 @@ const startWorkspaceSystemEvents = (): (() => void) =>
       mysteryBridge
         .loadAllBooks(true)
         .finally(workspaceLifecycle.requestFocusRefresh),
+    refreshManualRevisions: (bookId) => manualUi.refreshBookById(bookId),
     allConversations,
     scheduleQueuedAgentEdits
   });

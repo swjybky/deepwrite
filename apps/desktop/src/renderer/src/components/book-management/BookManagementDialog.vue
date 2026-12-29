@@ -431,8 +431,10 @@ onBeforeUnmount(restoreTrigger);
     :book="experience.book.value"
     :experience="experience.draft.value"
     :record-ids="experience.records.value.map(({ id }) => id)"
+    :existing-record-count="experience.records.value.length"
     :save-experience="experience.save"
     :append-experience="experience.append"
+    :replace-experience="experience.replace"
     @close="experience.transfer.value = null"
   />
 </template>

@@ -140,9 +140,11 @@ describe("workspace system event routes", () => {
     const center = createSystemEventCenter();
     const { dependencies } = createDependencies();
     const refreshAfterExternalChange = vi.fn(async () => undefined);
+    const refreshManualRevisions = vi.fn(async () => undefined);
     registerWorkspaceSystemEventRoutes(center, {
       ...dependencies,
-      refreshAfterExternalChange
+      refreshAfterExternalChange,
+      refreshManualRevisions
     });
 
     center.publish(
@@ -153,6 +155,17 @@ describe("workspace system event routes", () => {
     );
 
     expect(refreshAfterExternalChange).toHaveBeenCalledOnce();
+    expect(refreshManualRevisions).toHaveBeenCalledWith("book-1");
+
+    center.publish(
+      event({
+        type: "externalControl.resource_changed",
+        payload: { domain: "manual_revisions", resourceId: "book-2" }
+      })
+    );
+
+    expect(refreshAfterExternalChange).toHaveBeenCalledOnce();
+    expect(refreshManualRevisions).toHaveBeenCalledWith("book-2");
     await Promise.resolve();
     expect(dependencies.onAsyncError).not.toHaveBeenCalled();
   });

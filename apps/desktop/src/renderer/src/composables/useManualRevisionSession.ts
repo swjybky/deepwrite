@@ -436,6 +436,32 @@ export function useManualRevisionSession(
       setRecords(records.value.filter((record) => record.id !== recordId));
     return result;
   }
+  async function clearData(input: {
+    recordIds?: string[];
+    clearAllRecords?: boolean;
+    clearExperience?: boolean;
+  }) {
+    const current = bookContext();
+    const result = await current.api.clear({ ...current.book, ...input });
+    if (generation === current.generation) {
+      if (input.clearAllRecords) {
+        setRecords([]);
+      } else if (result.deletedRecordIds.length) {
+        const removed = new Set(result.deletedRecordIds);
+        setRecords(records.value.filter((record) => !removed.has(record.id)));
+      }
+      if (input.clearExperience) {
+        experienceDoc.value = {
+          workspace: current.book.workspace,
+          bookId: current.book.bookId,
+          fileName: "manual-revisions/distilled-experience.md",
+          exists: false,
+          content: ""
+        };
+      }
+    }
+    return result;
+  }
   async function saveExperience(
     content: string,
     expectedUpdatedAt?: string | null
@@ -476,6 +502,7 @@ export function useManualRevisionSession(
     loadRecord,
     updateRecordMeta,
     deleteRecord,
+    clearData,
     saveExperience,
     navigateTarget: (target: DocumentVersionTarget) =>
       options.onNavigateTarget?.(target),

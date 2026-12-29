@@ -1,8 +1,12 @@
 <script lang="ts">
+import type { ManualRevisionShareFile } from "../utils/manualRevisionTransfer";
+
 export interface ManualRevisionTransferRequest {
   mode: "load" | "share";
   /** What the user was looking at, ticked to begin with. */
   from: "experience" | "records";
+  /** Pre-loaded files from drag-and-drop. */
+  files?: readonly ManualRevisionShareFile[];
 }
 </script>
 <script setup lang="ts">
@@ -25,14 +29,15 @@ import {
   type ManualRevisionBook
 } from "../composables/manualRevisionUiBridge";
 import { createScopedTranslator, locale } from "../i18n";
+import { uiConfirm } from "../ui-confirm";
 import { uiMessage } from "../ui-feedback";
 import { getErrorCode } from "../i18n/errors";
 import type { ManualRevisionExperienceSource } from "../utils/manualRevisionPrompt";
 import {
   buildManualRevisionShareFile,
+  parseManualRevisionShareText,
   readManualRevisionShareFile,
-  shareManualRevisions,
-  type ManualRevisionShareFile
+  shareManualRevisions
 } from "../utils/manualRevisionTransfer";
 import BookManagementChildDialog from "./book-management/BookManagementChildDialog.vue";
 import BookBindingsPicker from "./BookBindingsPicker.vue";
@@ -54,8 +59,12 @@ const props = defineProps<{
   /** This book's experience, including unsaved text. */
   experience: string;
   recordIds: readonly string[];
+  existingRecordCount?: number;
   saveExperience(): Promise<boolean>;
   appendExperience(sources: readonly ManualRevisionExperienceSource[]): number;
+  replaceExperience?(
+    sources: readonly ManualRevisionExperienceSource[]
+  ): boolean;
 }>();
 const emit = defineEmits<{ close: []; loadedExperience: [] }>();
 const t = createScopedTranslator("components.manualRevisions");
@@ -63,6 +72,8 @@ const bridge = inject(manualRevisionUiKey, null);
 const loading = props.request.mode === "load";
 const busy = ref(false);
 const search = ref("");
+const replaceExisting = ref(false);
+const dragDepth = ref(0);
 const selected = reactive(new Set<string>());
 const files = shallowRef<Row[]>([]);
 const body = ref<HTMLElement>();
@@ -154,7 +165,30 @@ async function run(task: () => Promise<void>) {
     busy.value = false;
   }
 }
+function addShareFiles(parsed: readonly ManualRevisionShareFile[]) {
+  if (!parsed.length) return;
+  const appended: Row[] = [];
+  for (const file of parsed) {
+    const row: Row = {
+      id: `file:${crypto.randomUUID()}`,
+      title: file.title,
+      tag: t("file"),
+      characters: file.experience.trim().length,
+      recordCount: file.records.length,
+      file
+    };
+    if (row.characters) kinds.experience = true;
+    if (row.recordCount) kinds.records = true;
+    appended.push(row);
+    selected.add(row.id);
+  }
+  files.value = [...files.value, ...appended];
+}
+
 onMounted(() => {
+  if (props.request.files?.length) {
+    addShareFiles(props.request.files);
+  }
   void nextTick(() =>
     body.value?.querySelector<HTMLElement>("input:not(:disabled)")?.focus()
   );
@@ -169,31 +203,70 @@ onMounted(() => {
 function toggle(id: string) {
   if (!selected.delete(id)) selected.add(id);
 }
+async function ingestFileList(picked: readonly File[]) {
+  const valid: ManualRevisionShareFile[] = [];
+  for (const source of picked) {
+    const file = await readManualRevisionShareFile(source);
+    if (!file) {
+      uiMessage.error(t("fileInvalid", { name: source.name }));
+      continue;
+    }
+    valid.push(file);
+  }
+  addShareFiles(valid);
+}
 function pickFiles(event: Event) {
   const input = event.target as HTMLInputElement;
   const picked = [...(input.files ?? [])];
   input.value = "";
+  void run(() => ingestFileList(picked));
+}
+function triggerImportFile() {
+  const picker = deepwriteApi()?.manualRevisions?.pickShareFiles;
+  if (!picker) {
+    fileInput.value?.click();
+    return;
+  }
   void run(async () => {
-    for (const source of picked) {
-      const file = await readManualRevisionShareFile(source);
-      if (!file) {
-        uiMessage.error(t("fileInvalid", { name: source.name }));
+    const result = await picker();
+    if (result.canceled || !result.files.length) return;
+    const valid: ManualRevisionShareFile[] = [];
+    for (const item of result.files) {
+      const parsed =
+        item.invalid || item.content === undefined
+          ? null
+          : parseManualRevisionShareText(item.name, item.content);
+      if (!parsed) {
+        uiMessage.error(t("fileInvalid", { name: item.name }));
         continue;
       }
-      const row: Row = {
-        id: `file:${crypto.randomUUID()}`,
-        title: file.title,
-        tag: t("file"),
-        characters: file.experience.trim().length,
-        recordCount: file.records.length,
-        file
-      };
-      if (row.characters) kinds.experience = true;
-      if (row.recordCount) kinds.records = true;
-      files.value = [...files.value, row];
-      selected.add(row.id);
+      valid.push(parsed);
     }
+    addShareFiles(valid);
   });
+}
+function hasDraggedFiles(event: DragEvent): boolean {
+  return Boolean(event.dataTransfer?.types.includes("Files"));
+}
+function onDragEnter(event: DragEvent) {
+  if (!loading || !hasDraggedFiles(event)) return;
+  dragDepth.value += 1;
+}
+function onDragOver(event: DragEvent) {
+  if (!loading || !hasDraggedFiles(event)) return;
+  event.preventDefault();
+  if (event.dataTransfer) event.dataTransfer.dropEffect = "copy";
+}
+function onDragLeave(event: DragEvent) {
+  if (!loading || !hasDraggedFiles(event)) return;
+  dragDepth.value = Math.max(0, dragDepth.value - 1);
+}
+function onDrop(event: DragEvent) {
+  if (!loading || !hasDraggedFiles(event)) return;
+  event.preventDefault();
+  dragDepth.value = 0;
+  const dropped = [...(event.dataTransfer?.files ?? [])];
+  if (dropped.length) void run(() => ingestFileList(dropped));
 }
 
 async function readExperiences(): Promise<ManualRevisionExperienceSource[]> {
@@ -215,22 +288,29 @@ async function readExperiences(): Promise<ManualRevisionExperienceSource[]> {
   );
 }
 /** Returns null when this book has no room for the records. */
-async function importRecords(): Promise<{ added: number } | null> {
+async function importRecords(
+  replace: boolean
+): Promise<{ added: number; replaced: boolean } | null> {
+  const recordRows = chosen.value.filter((item) => item.recordCount > 0);
   const total = { added: 0, invalid: 0 };
   let full = false;
-  for (const row of chosen.value.filter((item) => item.recordCount > 0)) {
+  let replaced = false;
+  for (const [index, row] of recordRows.entries()) {
+    const shouldReplace = replace && index === 0;
     try {
       const result = await api().importRecords({
         ...props.book,
         sourceTitle: row.title,
+        ...(shouldReplace ? { replace: true } : {}),
         source: row.file
-          ? { kind: "texts", texts: row.file.records }
+          ? { kind: "texts", texts: [...row.file.records] }
           : {
               kind: "book",
               workspace: row.book!.workspace,
               bookId: row.book!.bookId
             }
       });
+      if (shouldReplace) replaced = true;
       total.added += result.added;
       total.invalid += result.invalid;
     } catch (error) {
@@ -238,23 +318,48 @@ async function importRecords(): Promise<{ added: number } | null> {
       full = true;
     }
   }
-  if (total.added) {
+  if (total.added || replaced) {
     await bridge?.refreshBookData(props.book);
-    uiMessage.success(t("recordsLoaded", { count: total.added }));
+    uiMessage.success(
+      t(replaced ? "recordsReplaced" : "recordsLoaded", { count: total.added })
+    );
   }
   if (total.invalid)
     uiMessage.warning(t("recordsInvalid", { count: total.invalid }));
   if (full) uiMessage.error(t("limitReached"));
-  return full || total.invalid ? null : total;
+  return full || total.invalid ? null : { added: total.added, replaced };
 }
 const load = () =>
   run(async () => {
+    const recordRows = kinds.records
+      ? chosen.value.filter((item) => item.recordCount > 0)
+      : [];
+    const shouldReplaceRecords = replaceExisting.value && recordRows.length > 0;
+    if (
+      shouldReplaceRecords &&
+      (props.existingRecordCount ?? 0) > 0 &&
+      !(await uiConfirm({
+        message: t("confirmReplaceRecords", {
+          count: props.existingRecordCount ?? 0
+        }),
+        confirmLabel: t("confirmReplaceAction"),
+        danger: true
+      }))
+    )
+      return;
     const experiences = await readExperiences();
-    const records = kinds.records ? await importRecords() : { added: 0 };
-    if (props.appendExperience(experiences)) {
+    const records = kinds.records
+      ? await importRecords(shouldReplaceRecords)
+      : { added: 0, replaced: false };
+    const experienceChanged =
+      replaceExisting.value && props.replaceExperience && experiences.length
+        ? props.replaceExperience(experiences)
+        : props.appendExperience(experiences) > 0;
+    if (experienceChanged) {
       uiMessage.success(t("experienceLoaded"));
       emit("loadedExperience");
-    } else if (records?.added === 0) uiMessage.info(t("nothingNew"));
+    } else if (records && !records.added && !records.replaced)
+      uiMessage.info(t("nothingNew"));
     emit("close");
   });
 const merge = () =>
@@ -262,7 +367,7 @@ const merge = () =>
     const experiences = await readExperiences();
     // The agent reads the saved file, so unsaved text has to be there first.
     if (!(await props.saveExperience())) return;
-    if (kinds.records) await importRecords();
+    if (kinds.records) await importRecords(false);
     await bridge?.mergeExperience(props.book, experiences);
     emit("close");
   });
@@ -346,7 +451,15 @@ const exportFile = () =>
     @close="emit('close')"
     @submit="loading ? load() : share()"
   >
-    <div ref="body" class="revision-transfer-body">
+    <div
+      ref="body"
+      class="revision-transfer-body"
+      :class="{ 'is-drag-over': dragDepth > 0 }"
+      @dragenter="onDragEnter"
+      @dragover="onDragOver"
+      @dragleave="onDragLeave"
+      @drop="onDrop"
+    >
       <div class="revision-transfer-kinds">
         <label>
           <input
@@ -366,6 +479,11 @@ const exportFile = () =>
               : t("kindRecordsShared", { count: recordIds.length })
           }}
         </label>
+        <label v-if="loading" class="revision-transfer-replace">
+          <input v-model="replaceExisting" type="checkbox" />{{
+            t("replaceExisting")
+          }}
+        </label>
       </div>
       <BookBindingsPicker
         v-model:search="search"
@@ -379,7 +497,7 @@ const exportFile = () =>
       <input
         ref="fileInput"
         type="file"
-        accept=".md,.markdown,.txt,text/markdown,text/plain"
+        accept=".md,.markdown,.txt,*/*"
         multiple
         hidden
         :aria-label="t('importFile')"
@@ -392,7 +510,7 @@ const exportFile = () =>
         type="button"
         class="dialog-secondary-button revision-transfer-file"
         :disabled="busy"
-        @click="fileInput?.click()"
+        @click="triggerImportFile"
       >
         {{ t("importFile") }}
       </button>
@@ -438,6 +556,15 @@ const exportFile = () =>
   flex-direction: column;
   gap: 12px;
   height: min(340px, 50vh);
+  border-radius: 8px;
+  transition: outline-color 120ms ease;
+}
+.revision-transfer-body.is-drag-over {
+  outline: 2px dashed var(--accent);
+  outline-offset: 4px;
+}
+.revision-transfer-replace {
+  margin-inline-start: auto;
 }
 .revision-transfer-kinds {
   display: flex;

@@ -80,6 +80,12 @@ function setup(initial: ActiveManualRevisionSession | null = active) {
       fullTextAvailable: false
     })),
     delete: vi.fn(async () => ({ deleted: true })),
+    clear: vi.fn(async () => ({
+      deletedRecordIds: [],
+      deletedRecords: 0,
+      clearedExperience: false
+    })),
+    pickShareFiles: vi.fn(async () => ({ canceled: true, files: [] })),
     updateMeta: vi.fn(async () => ({ ...summary, title: "Updated" })),
     summarizeBooks: vi.fn(async () => []),
     exportRecords: vi.fn(async () => ({ records: [], invalid: 0 })),

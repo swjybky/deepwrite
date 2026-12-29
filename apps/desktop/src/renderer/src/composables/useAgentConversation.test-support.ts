@@ -320,6 +320,8 @@ function createDeferredApi(): {
       read: unusedRevision,
       updateMeta: unusedRevision,
       delete: unusedRevision,
+      clear: unusedRevision,
+      pickShareFiles: unusedRevision,
       readExperience: unusedRevision,
       writeExperience: unusedRevision,
       summarizeBooks: unusedRevision,
