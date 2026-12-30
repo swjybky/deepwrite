@@ -258,8 +258,8 @@ describe("Antigravity selection for new conversations", () => {
     });
 
     expect(prompt).not.toHaveBeenCalled();
-    expect(controller.conversationError.value).toBe(
-      "到 设置 → 外部提供商 → Antigravity 打开，或改选其他模型。"
+    expect(controller.conversationError.value).toMatch(
+      /Antigravity 已关闭.*设置 → 外部提供商 → Antigravity/u
     );
     expect(controller.draft.value).toBe("Synthetic draft");
     expect(storage.get(sessionKey(controller))).toBe(JSON.stringify(first));
@@ -792,7 +792,7 @@ describe("Antigravity selection for new conversations", () => {
 
     expect(prompt).not.toHaveBeenCalled();
     expect(controller.conversationError.value).toContain(
-      "已阻止回退到基础默认模型"
+      "未自动切换到默认模型"
     );
     expect(controller.draft.value).toBe(
       "Should not fall back to base default model"
