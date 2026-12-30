@@ -1,5 +1,10 @@
 import { z } from "zod";
 import { CatalogIdSchema, uniqueIds } from "./kinds";
+import { normalizeIdList } from "./resource-binding-primitives";
+export {
+  resolveResourceBindings,
+  withOptionalResourceEntryBindings
+} from "./resource-binding-primitives";
 
 export const MAX_LINKED_RESOURCE_ENTRY_LIBRARIES = 1_000;
 export const MAX_LINKED_RESOURCE_ENTRIES_PER_LIBRARY = 4_096;
@@ -75,18 +80,6 @@ export interface MovedResourceEntrySpec {
   readonly entryId: string;
 }
 
-function normalizeIdList(values: Iterable<string>): string[] {
-  const result: string[] = [];
-  const seen = new Set<string>();
-  for (const raw of values) {
-    const id = raw.trim();
-    if (!id || seen.has(id)) continue;
-    seen.add(id);
-    result.push(id);
-  }
-  return result;
-}
-
 /**
  * Normalizes per-library entry bindings for persistence and sync:
  * - Libraries already bound as whole libraries absorb their per-entry bindings.
@@ -112,28 +105,6 @@ export function canonicalizeResourceEntryBindings(
     }
   }
   return Object.keys(result).length > 0 ? result : undefined;
-}
-
-export function resolveResourceBindings(
-  wholeLibraryIds: Iterable<string>,
-  rawEntryMap?: Readonly<Record<string, readonly string[]>> | null
-): ResolvedResourceBindingSpec {
-  const wholeSet = new Set(normalizeIdList(wholeLibraryIds));
-  const entryIdsByLibrary = new Map<string, ReadonlySet<string>>();
-  if (rawEntryMap) {
-    for (const [rawLibId, rawEntries] of Object.entries(rawEntryMap)) {
-      const libId = rawLibId.trim();
-      if (!libId || wholeSet.has(libId) || !Array.isArray(rawEntries)) continue;
-      const entries = normalizeIdList(rawEntries);
-      if (entries.length > 0) {
-        entryIdsByLibrary.set(libId, new Set(entries));
-      }
-    }
-  }
-  return {
-    wholeLibraryIds: wholeSet,
-    entryIdsByLibrary
-  };
 }
 
 export function getLibraryBindingMode(
@@ -331,19 +302,6 @@ export function removeEntrySelection(
   return {
     wholeLibraryIds: whole,
     entryBindings: canonicalizeResourceEntryBindings(whole, nextEntriesMap)
-  };
-}
-
-export function withOptionalResourceEntryBindings(
-  linkedMaterialEntries?: LinkedResourceEntriesByLibrary,
-  linkedSkillEntries?: LinkedResourceEntriesByLibrary
-): {
-  linkedMaterialEntries?: LinkedResourceEntriesByLibrary;
-  linkedSkillEntries?: LinkedResourceEntriesByLibrary;
-} {
-  return {
-    ...(linkedMaterialEntries ? { linkedMaterialEntries } : {}),
-    ...(linkedSkillEntries ? { linkedSkillEntries } : {})
   };
 }
 

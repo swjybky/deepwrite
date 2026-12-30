@@ -208,7 +208,7 @@ export const LinkedMaterialIdsByKindInputSchema = z.object({
   draft: UniqueIdListSchema.optional(),
   other: UniqueIdListSchema.optional()
 });
-type LinkedMaterialIdsByKindInput = z.infer<
+export type LinkedMaterialIdsByKindInput = z.infer<
   typeof LinkedMaterialIdsByKindInputSchema
 >;
 
@@ -226,7 +226,7 @@ export const LinkedSkillIdsByKindInputSchema = z.object({
   style: UniqueIdListSchema.optional(),
   other: UniqueIdListSchema.optional()
 });
-type LinkedSkillIdsByKindInput = z.infer<
+export type LinkedSkillIdsByKindInput = z.infer<
   typeof LinkedSkillIdsByKindInputSchema
 >;
 
@@ -239,33 +239,10 @@ export const CatalogDocumentSchema = z.object({
 });
 export type CatalogDocument = z.infer<typeof CatalogDocumentSchema>;
 
-export function flattenMaterialIdsByKind(
-  byKind?: LinkedMaterialIdsByKindInput | null
-): string[] {
-  if (!byKind) return [];
-  const ordered: string[] = [];
-  for (const kind of MATERIAL_KINDS) {
-    for (const raw of byKind[kind] ?? []) {
-      const id = raw.trim();
-      if (id && !ordered.includes(id)) ordered.push(id);
-    }
-  }
-  return ordered;
-}
-
-export function flattenSkillIdsByKind(
-  byKind?: LinkedSkillIdsByKindInput | null
-): string[] {
-  if (!byKind) return [];
-  const ordered: string[] = [];
-  for (const kind of SKILL_KINDS) {
-    for (const raw of byKind[kind] ?? []) {
-      const id = raw.trim();
-      if (id && !ordered.includes(id)) ordered.push(id);
-    }
-  }
-  return ordered;
-}
+export {
+  flattenMaterialIdsByKind,
+  flattenSkillIdsByKind
+} from "./resource-binding-primitives";
 
 export function materialIdsToByKind(
   ids: readonly string[],
