@@ -383,10 +383,12 @@ describe("ConversationDatabase durability and isolation", () => {
     }
   );
 
-  it("updates streaming previews and statistics without rewriting position, role or running", async () => {
+  it("updates streaming previews and statistics without rewriting unchanged message indexes", async () => {
     const { database } = await open();
     const messageId = "message-1";
-    const value = { role: "assistant", status: "streaming", content: "短" };
+    // The preview cutoff splits the emoji, so its stored text differs from the JS prefix.
+    const content = "a".repeat(298) + "😀b";
+    const value = { role: "assistant", status: "streaming", content };
     const initial = batch({
       operations: [{ type: "putMessage", messageId, position: 0, value }]
     });
@@ -395,9 +397,16 @@ describe("ConversationDatabase durability and isolation", () => {
       CREATE TEMP TABLE index_writes(role, running);
       CREATE TEMP TRIGGER track_index_writes AFTER UPDATE OF position, role, running ON messages
       BEGIN INSERT INTO index_writes VALUES (NEW.role, NEW.running); END;
+      CREATE TEMP TABLE preview_writes(preview);
+      CREATE TEMP TRIGGER track_preview_writes AFTER UPDATE OF preview ON messages
+      BEGIN INSERT INTO preview_writes VALUES (NEW.preview); END;
     `);
 
-    function patch(change: ConversationHistoryChange, expected: typeof value) {
+    function patch(
+      change: ConversationHistoryChange,
+      expected: typeof value,
+      preview = expected.content
+    ) {
       const request = batch({
         batchId: `patch-${revision}`,
         expectedRevision: revision,
@@ -409,16 +418,22 @@ describe("ConversationDatabase durability and isolation", () => {
       expect(database.session(request)).toMatchObject({
         messageCount: 1,
         byteLength: Buffer.byteLength(JSON.stringify(expected)),
-        summary: {
-          preview: expected.content,
-          turnCount: expected.role === "user" ? 1 : 0
-        }
+        summary: { preview, turnCount: expected.role === "user" ? 1 : 0 }
       });
     }
 
+    patch(
+      { op: "append", path: ["content"], text: "续" },
+      { ...value, content: content + "续" },
+      "a".repeat(75) + "…"
+    );
     const streamed = { ...value, content: "短文" };
+    patch({ op: "set", path: ["content"], value: "短文" }, streamed);
+    expect(
+      database.database.prepare("SELECT * FROM preview_writes").all()
+    ).toEqual([{ preview: "短文" }]);
+
     const user = { ...streamed, role: "user" };
-    patch({ op: "append", path: ["content"], text: "文" }, streamed);
     patch({ op: "set", path: ["role"], value: "user" }, user);
     patch(
       { op: "set", path: ["status"], value: "completed" },

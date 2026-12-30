@@ -60,7 +60,7 @@ export class MessageRecords {
     messageId: string,
     position: number,
     ref: ValueRef,
-    mode?: "patch"
+    mode: "upsert" | "patch" = "upsert"
   ): void {
     const role = this.scalar(ref, ["role"]);
     const running = this.scalar(ref, ["status"]) === "streaming";
@@ -80,45 +80,35 @@ export class MessageRecords {
           reviewing ||= status === "accepting" || discarding;
         }
     }
-    const valueRef = JSON.stringify(ref);
-    if (mode === "patch" && running) {
+    const identity = [key, sessionId, messageId, position] as const;
+    const value = [JSON.stringify(ref), ref.bytes] as const;
+    const review = [pending ? 1 : 0, reviewing ? 1 : 0] as const;
+    if (mode === "patch") {
       // SQLite maintains indexes for columns in SET even when their values don't change.
-      const result = this.sql
+      const unchanged = this.sql
         .get(
-          `UPDATE messages SET value_ref = ?, byte_length = ?, preview = ?, pending = ?, reviewing = ?
-           WHERE scope_key = ? AND session_id = ? AND message_id = ? AND position = ? AND role = ? AND running = 1`
+          `UPDATE messages SET value_ref = ?, byte_length = ?
+           WHERE scope_key = ? AND session_id = ? AND message_id = ? AND position = ?
+             AND role = ? AND preview = ? AND running = ? AND pending = ? AND reviewing = ?`
         )
-        .run(
-          valueRef,
-          ref.bytes,
-          preview,
-          pending ? 1 : 0,
-          reviewing ? 1 : 0,
-          key,
-          sessionId,
-          messageId,
-          position,
-          role
-        );
-      if (result.changes) return;
+        .run(...value, ...identity, role, preview, running ? 1 : 0, ...review);
+      if (unchanged.changes) return;
+
+      if (running) {
+        const streamed = this.sql
+          .get(
+            `UPDATE messages SET value_ref = ?, byte_length = ?, preview = ?, pending = ?, reviewing = ?
+             WHERE scope_key = ? AND session_id = ? AND message_id = ? AND position = ? AND role = ? AND running = 1`
+          )
+          .run(...value, preview, ...review, ...identity, role);
+        if (streamed.changes) return;
+      }
     }
     this.sql
       .get(
         "INSERT INTO messages(scope_key, session_id, message_id, position, value_ref, byte_length, role, preview, running, pending, reviewing) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(scope_key, session_id, message_id) DO UPDATE SET position = excluded.position, value_ref = excluded.value_ref, byte_length = excluded.byte_length, role = excluded.role, preview = excluded.preview, running = excluded.running, pending = excluded.pending, reviewing = excluded.reviewing"
       )
-      .run(
-        key,
-        sessionId,
-        messageId,
-        position,
-        valueRef,
-        ref.bytes,
-        role,
-        preview,
-        running ? 1 : 0,
-        pending ? 1 : 0,
-        reviewing ? 1 : 0
-      );
+      .run(...identity, ...value, role, preview, running ? 1 : 0, ...review);
   }
 
   preview(ref: ValueRef): string {
