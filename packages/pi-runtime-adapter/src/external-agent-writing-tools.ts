@@ -23,7 +23,9 @@ import {
 } from "./manual-revision-experience-tool";
 import { createCoreManualRevisionReader } from "./manual-revision-read";
 import { creationWorkspaceBook } from "./builtin-workspace-skills";
+import { buildAntigravityAcademicTools } from "./academic-agent-tools/antigravity-tools";
 import { buildAntigravityLongTools } from "./long-agent-tools/antigravity-tools";
+import { buildAntigravityMysteryTools } from "./mystery/antigravity-tools";
 import { repairStructuredToolArguments } from "./kernel/define-tool";
 import { createPresetManagementRuntime } from "./preset-management-runtime";
 import type {
@@ -63,11 +65,23 @@ export function createExternalAgentWritingTools(
           trackedRequestUserInput,
           manualRevisionReader
         )
-      : buildAntigravityShortTools(
-          input,
-          trackedRequestUserInput,
-          manualRevisionReader
-        );
+      : input.workspaceContext?.academicWorkspace
+        ? buildAntigravityAcademicTools(
+            input,
+            trackedRequestUserInput,
+            manualRevisionReader
+          )
+        : input.workspaceContext?.mysteryWorkspace
+          ? buildAntigravityMysteryTools(
+              input,
+              trackedRequestUserInput,
+              manualRevisionReader
+            )
+          : buildAntigravityShortTools(
+              input,
+              trackedRequestUserInput,
+              manualRevisionReader
+            );
   const workspace =
     settles ?? buildAntigravityLongTools(input, manualRevisionReader);
   const experienceTool = manualRevisionReader
@@ -85,9 +99,13 @@ export function createExternalAgentWritingTools(
           promptLocale: input.promptLocale
         })
       : [];
-  const presetManagement = createPresetManagementRuntime(
-    input,
-    trackedRequestUserInput
+  const presetManagement = input.workspaceContext?.academicWorkspace
+    ? { tools: [] }
+    : createPresetManagementRuntime(input, trackedRequestUserInput);
+  const allowRankRadar = Boolean(
+    input.workspaceContext?.shortWorkspace ||
+    input.workspaceContext?.scriptWorkspace ||
+    input.workspaceContext?.longWorkspace
   );
   const executableTools = withBookRanksTool(
     [
@@ -95,7 +113,7 @@ export function createExternalAgentWritingTools(
       ...graphTools,
       ...presetManagement.tools
     ],
-    input.workspaceContext?.wemediaWorkspace ? undefined : input.rankRadar
+    allowRankRadar ? input.rankRadar : undefined
   );
   const allTools = [
     ...workspace.tools.map((tool) =>

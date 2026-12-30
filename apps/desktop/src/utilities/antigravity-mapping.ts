@@ -23,6 +23,7 @@ import {
   getWorkGraphBuiltinSkillInstructions,
   getWorkGraphBuiltinSkillsForWorkspace,
   LongBookIdSchema,
+  MysteryBookIdSchema,
   flattenMaterialIdsByKind,
   flattenSkillIdsByKind,
   getLibraryBindingMode,
@@ -37,6 +38,7 @@ import {
 } from "@deepwrite/contracts";
 import type { FolderCatalogStore } from "./folder-catalog-store";
 import type { LongWorkspaceService } from "./long-workspace-service";
+import type { MysteryWorkspaceService } from "./mystery-store";
 import { agentProjectFiles } from "./work-mapping-agents";
 import {
   AGENT_DIRECTORIES,
@@ -500,11 +502,22 @@ function renderMaterialRulesFile(
 async function mappedWork(
   input: PrepareWork,
   index: CatalogIndexSnapshot,
-  long: Pick<LongWorkspaceService, "open">
+  long: Pick<LongWorkspaceService, "open">,
+  mystery?: Pick<MysteryWorkspaceService, "open">
 ) {
   if (input.workType === "long") {
     const bookId = LongBookIdSchema.parse(input.workId);
     const { book } = await long.open({ bookId });
+    return { workId: bookId, title: book.title, links: book };
+  }
+  if (input.workType === "mystery") {
+    if (!mystery) {
+      throw new Error("Antigravity requires an existing mystery work.");
+    }
+    const bookId = MysteryBookIdSchema.pipe(
+      AntigravityWorkInputSchema.shape.workId
+    ).parse(input.workId);
+    const { book } = await mystery.open({ bookId });
     return { workId: bookId, title: book.title, links: book };
   }
   const { workId } = AntigravityWorkInputSchema.parse(input);
@@ -515,7 +528,9 @@ async function mappedWork(
         ? "Antigravity requires an existing script work."
         : input.workType === "wemedia"
           ? "Antigravity requires an existing WeMedia work."
-          : "Antigravity requires an existing short work."
+          : input.workType === "academic"
+            ? "Antigravity requires an existing academic work."
+            : "Antigravity requires an existing short work."
     );
   return { workId, title: work.title, links: work };
 }
@@ -533,14 +548,24 @@ interface BoundEntry {
 async function readBoundEntries(
   input: PrepareWork,
   catalog: Pick<FolderCatalogStore, "indexSnapshot" | "readDocument">,
-  long: Pick<LongWorkspaceService, "open">
+  long: Pick<LongWorkspaceService, "open">,
+  mystery?: Pick<MysteryWorkspaceService, "open">
 ) {
   const index = await catalog.indexSnapshot();
-  const { workId, title, links } = await mappedWork(input, index, long);
-  const materialWholeIds = flattenMaterialIdsByKind(
-    links.linkedMaterialIdsByKind
+  const { workId, title, links } = await mappedWork(
+    input,
+    index,
+    long,
+    mystery
   );
-  const skillWholeIds = flattenSkillIdsByKind(links.linkedSkillIdsByKind);
+  const materialWholeIds =
+    "linkedMaterialIds" in links
+      ? links.linkedMaterialIds
+      : flattenMaterialIdsByKind(links.linkedMaterialIdsByKind);
+  const skillWholeIds =
+    "linkedSkillIds" in links
+      ? links.linkedSkillIds
+      : flattenSkillIdsByKind(links.linkedSkillIdsByKind);
   const materialSpec = resolveResourceBindings(
     materialWholeIds,
     links.linkedMaterialEntries
@@ -618,13 +643,19 @@ const librarySource = (entry: BoundEntry, path: string): Source => ({
 export async function buildWorkMappingSources(
   input: PrepareWork,
   catalog: Pick<FolderCatalogStore, "indexSnapshot" | "readDocument">,
-  long: Pick<LongWorkspaceService, "open">
+  long: Pick<LongWorkspaceService, "open">,
+  mystery?: Pick<MysteryWorkspaceService, "open">
 ): Promise<{
   workId: string;
   treeHash: string;
   sources: OfficialAgentMappingSource[];
 }> {
-  const { workId, entries } = await readBoundEntries(input, catalog, long);
+  const { workId, entries } = await readBoundEntries(
+    input,
+    catalog,
+    long,
+    mystery
+  );
   const rawSources = agentProjectFiles(
     "antigravity",
     input,
@@ -770,7 +801,8 @@ export async function prepareAntigravityMapping(
   profile: string,
   input: PrepareWork,
   catalog: Pick<FolderCatalogStore, "indexSnapshot" | "readDocument">,
-  long: Pick<LongWorkspaceService, "open">
+  long: Pick<LongWorkspaceService, "open">,
+  mystery?: Pick<MysteryWorkspaceService, "open">
 ): Promise<{
   workId: string;
   home: string;
@@ -784,7 +816,8 @@ export async function prepareAntigravityMapping(
   const { workId, title, entries } = await readBoundEntries(
     input,
     catalog,
-    long
+    long,
+    mystery
   );
   const sources = localSources(agent, input, entries);
   const subagents = mappedSubagents(input.members);

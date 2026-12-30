@@ -48,18 +48,32 @@ export function agentRunScopeForDocument(document: WorkspaceDocument): string {
   return document.workspaceId ? `book:${document.workspaceId}` : "general";
 }
 
-/** Academic and mystery works cannot run these agents, so they get no default. */
+export function resolveAgentRunPreferencesForScope(
+  preferencesByScope: AgentRunPreferencesByScope,
+  scope: string
+): AgentRunPreferences | undefined {
+  return (
+    preferencesByScope[scope] ??
+    (scope.startsWith("mystery:") ? preferencesByScope.mystery : undefined)
+  );
+}
+
+/** External agents run in all creation workspaces (short, script, wemedia, academic, mystery, and long). */
 export function defaultExternalAgentForScope(
   selection: ExternalAgentSelection | null,
   scope: string,
   documents: readonly WorkspaceDocument[]
 ): ExternalAgentSelection | null {
-  if (!selection || scope.startsWith("long:")) return selection;
+  if (!selection || scope.startsWith("long:") || scope.startsWith("mystery:"))
+    return selection;
   const type = documents.find(
     (document) =>
       document.workspaceId && `book:${document.workspaceId}` === scope
   )?.workspaceType;
-  return type === "short" || type === "script" || type === "wemedia"
+  return type === "short" ||
+    type === "script" ||
+    type === "wemedia" ||
+    type === "academic"
     ? selection
     : null;
 }

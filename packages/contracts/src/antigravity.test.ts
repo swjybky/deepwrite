@@ -24,6 +24,16 @@ import {
 import { DEFAULT_LONG_AGENT_PROFILES } from "./long-workspace";
 import { DEFAULT_WEMEDIA_AGENT_PROFILES } from "./wemedia-agent-defaults";
 import { DEFAULT_WEMEDIA_STAGES } from "./wemedia-book";
+import {
+  ACADEMIC_TERMINOLOGY_DOCUMENT_ID,
+  ACADEMIC_THESIS_OVERVIEW_DOCUMENT_ID
+} from "./academic-book";
+import { DEFAULT_ACADEMIC_AGENT_PROFILES } from "./academic-agent-defaults";
+import {
+  buildEmptyMysteryWorkspaceIndex,
+  createDefaultMysteryTruthDocuments,
+  getDefaultMysteryAgentProfile
+} from "./mystery";
 
 const setupTimestamp = "2026-11-29T08:00:00.000Z";
 const prompt = {
@@ -778,4 +788,212 @@ it("validates managed account commands and only enables file credentials for an 
     GEMINI_HOME: "private",
     AGY_CLI_FORCE_FILE_TOKEN_STORAGE: "1"
   });
+});
+
+it("accepts academic and mystery works across prepare, official-agent sync, and prompt command schemas", () => {
+  for (const workType of ["academic", "mystery"] as const) {
+    const workId = workType === "mystery" ? "mys_01" : "book_acad_01";
+    expect(
+      CommandEnvelopeSchema.safeParse(
+        createEnvelope(
+          "antigravity.prepareWork",
+          { workId, workType },
+          { id: `prep_${workType}` }
+        )
+      ).success
+    ).toBe(true);
+    expect(
+      CommandEnvelopeSchema.safeParse(
+        createEnvelope(
+          "core.antigravity_prepare_work",
+          {
+            workId,
+            workType,
+            instructions: "# instructions",
+            rules: "# rules",
+            members: []
+          },
+          { id: `core_prep_${workType}` }
+        )
+      ).success
+    ).toBe(true);
+    expect(
+      CommandEnvelopeSchema.safeParse(
+        createEnvelope(
+          "core.official_agent_mapping_sources",
+          {
+            workId,
+            workType,
+            instructions: "# instructions",
+            rules: "# rules",
+            members: []
+          },
+          { id: `oa_sources_${workType}` }
+        )
+      ).success
+    ).toBe(true);
+  }
+
+  expect(
+    CommandEnvelopeSchema.safeParse(
+      createEnvelope(
+        "core.antigravity_prepare_work",
+        {
+          workId: "../escape",
+          workType: "mystery",
+          instructions: "# instructions",
+          rules: "# rules",
+          members: []
+        },
+        { id: "bad_mys_id" }
+      )
+    ).success
+  ).toBe(false);
+
+  const emptyRev = createShortWorkspaceContentRevision("");
+  const academicWorkspace = {
+    id: "book_acad_01",
+    title: "学术测试",
+    subtype: "empirical_paper" as const,
+    citationStyle: "gbt7714" as const,
+    readSource: "inline" as const,
+    projectRevision: 1,
+    foundation: {
+      thesisOverview: {
+        id: ACADEMIC_THESIS_OVERVIEW_DOCUMENT_ID,
+        title: "总述",
+        revision: emptyRev,
+        characters: 0
+      },
+      terminology: {
+        id: ACADEMIC_TERMINOLOGY_DOCUMENT_ID,
+        title: "术语",
+        revision: emptyRev,
+        characters: 0
+      },
+      cards: []
+    },
+    frameworkStages: [
+      {
+        id: "problem_and_gap",
+        title: "问题与缺口",
+        description: "说明",
+        enabled: true,
+        builtin: true,
+        document: {
+          id: "stage_1",
+          title: "问题与缺口",
+          revision: emptyRev,
+          characters: 0
+        }
+      }
+    ],
+    manuscript: {
+      chapters: [],
+      sections: [
+        {
+          id: "sec_1",
+          title: "引言",
+          wordCountRequirement: "",
+          order: 1,
+          brief: {
+            id: "s1_b",
+            title: "要旨",
+            revision: emptyRev,
+            characters: 0
+          },
+          body: {
+            id: "s1_body",
+            title: "正文",
+            revision: emptyRev,
+            characters: 0
+          },
+          state: {
+            id: "s1_s",
+            title: "状态",
+            revision: emptyRev,
+            characters: 0
+          }
+        }
+      ]
+    }
+  };
+  const mysteryManifest = {
+    kind: "deepwrite.mystery-book" as const,
+    schemaVersion: 1 as const,
+    id: "mys_01",
+    title: "雾钟山庄",
+    genre: "硬核推理" as const,
+    status: "editing" as const,
+    boardSpec: {
+      playerCount: 6,
+      actCountTarget: 3,
+      narrativePerson: "second" as const,
+      summary: ""
+    },
+    linkedMaterialIds: [],
+    linkedSkillIds: [],
+    truthDocuments: createDefaultMysteryTruthDocuments(),
+    roles: [{ id: "role_1", name: "沈修", tag: "", order: 1 }],
+    acts: [{ id: "act_1", title: "第一幕", order: 1 }],
+    clueRounds: [],
+    revision: 0,
+    createdAt: setupTimestamp,
+    updatedAt: setupTimestamp
+  };
+  const mysteryWorkspace = {
+    bookId: mysteryManifest.id,
+    title: mysteryManifest.title,
+    genre: mysteryManifest.genre,
+    activeAgentId: "mystery" as const,
+    focus: { stage: "truth" as const },
+    workspaceIndex: buildEmptyMysteryWorkspaceIndex(mysteryManifest)
+  };
+  const baseRuntime = {
+    provider: "antigravity" as const,
+    cwd: "/tmp/work",
+    home: "/tmp/home",
+    tmp: "/tmp/tmp",
+    sessionsFile: "/tmp/sessions.json",
+    executable: "/usr/bin/agy",
+    bridgeCommand: "/usr/bin/node",
+    bridgeEntry: "/tmp/bridge.js"
+  };
+
+  expect(
+    SessionPromptCommandPayloadSchema.safeParse({
+      ...prompt,
+      workspaceContext: { academicWorkspace }
+    }).success
+  ).toBe(true);
+  expect(
+    SessionPromptCommandPayloadSchema.safeParse({
+      ...prompt,
+      workspaceContext: { mysteryWorkspace }
+    }).success
+  ).toBe(true);
+  expect(
+    AgentPromptCommandPayloadSchema.safeParse({
+      ...prompt,
+      workspaceContext: { academicWorkspace },
+      academicAgentProfile: DEFAULT_ACADEMIC_AGENT_PROFILES[0],
+      externalAgentRuntime: { ...baseRuntime, workId: "book_acad_01" }
+    }).success
+  ).toBe(true);
+  expect(
+    AgentPromptCommandPayloadSchema.safeParse({
+      ...prompt,
+      workspaceContext: { mysteryWorkspace },
+      mysteryAgentProfile: getDefaultMysteryAgentProfile("mystery"),
+      externalAgentRuntime: { ...baseRuntime, workId: "mys_01" }
+    }).success
+  ).toBe(true);
+  expect(
+    AgentPromptCommandPayloadSchema.safeParse({
+      ...prompt,
+      workspaceContext: { mysteryWorkspace },
+      mysteryAgentProfile: getDefaultMysteryAgentProfile("mystery"),
+      externalAgentRuntime: { ...baseRuntime, workId: "mys_other" }
+    }).success
+  ).toBe(false);
 });

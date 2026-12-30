@@ -1,8 +1,9 @@
-import type {
-  AntigravityApi,
-  AntigravitySetupCommand,
-  AntigravitySetupState,
-  AntigravityUsageResult
+import {
+  isNonLongExternalAgentWorkType,
+  type AntigravityApi,
+  type AntigravitySetupCommand,
+  type AntigravitySetupState,
+  type AntigravityUsageResult
 } from "@deepwrite/contracts";
 import { callCommand } from "./command";
 import { desktopEvents } from "./desktop-events-api";
@@ -65,7 +66,7 @@ export const antigravity: AntigravityApi = {
   prepareWork: (workId, target) =>
     callCommand(
       "antigravity.prepareWork",
-      target === "short" || target === "script" || target === "wemedia"
+      isNonLongExternalAgentWorkType(target)
         ? { workId, workType: target }
         : { workId, longAgentId: target },
       undefined,

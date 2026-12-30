@@ -7,7 +7,8 @@ import {
   agentRunScopeForDocument,
   defaultExternalAgentForScope,
   parseAgentModelSelection,
-  parseAgentRunPreferences
+  parseAgentRunPreferences,
+  resolveAgentRunPreferencesForScope
 } from "./agentRunPreferences";
 
 function workspaceDocument(
@@ -39,12 +40,42 @@ describe("agent run preferences", () => {
     const resolve = (scope: string) =>
       defaultExternalAgentForScope(agent, scope, documents);
     expect(resolve("book:story")).toEqual(agent);
+    expect(resolve("book:paper")).toEqual(agent);
+    expect(resolve("mystery:mys_01")).toEqual(agent);
     expect(resolve("long:novel")).toEqual(agent);
-    for (const scope of ["book:paper", "mystery", "library:skill", "general"])
+    for (const scope of ["mystery", "library:skill", "general"])
       expect(resolve(scope)).toBeNull();
     expect(
       defaultExternalAgentForScope(null, "long:novel", documents)
     ).toBeNull();
+  });
+
+  it("falls back from per-book mystery scope preferences to legacy mystery scope", () => {
+    const legacy = {
+      temperature: 0.4,
+      approvalMode: "auto-approve" as const,
+      agentTeamMode: "normal" as const
+    };
+    const bookSpecific = {
+      temperature: 0.9,
+      approvalMode: "request-approval" as const,
+      agentTeamMode: "team" as const
+    };
+    expect(
+      resolveAgentRunPreferencesForScope(
+        { mystery: legacy, "mystery:mys_2": bookSpecific },
+        "mystery:mys_1"
+      )
+    ).toEqual(legacy);
+    expect(
+      resolveAgentRunPreferencesForScope(
+        { mystery: legacy, "mystery:mys_2": bookSpecific },
+        "mystery:mys_2"
+      )
+    ).toEqual(bookSpecific);
+    expect(
+      resolveAgentRunPreferencesForScope({ mystery: legacy }, "book:other")
+    ).toBeUndefined();
   });
 
   it("keeps the global model and thinking selection in a dedicated persisted value", () => {

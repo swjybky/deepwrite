@@ -1,6 +1,7 @@
-import type {
-  PresetManagementRuntimeContext,
-  WorkspaceRuntimeContext
+import {
+  supportsDwPresetMembers,
+  type PresetManagementRuntimeContext,
+  type WorkspaceRuntimeContext
 } from "@deepwrite/contracts";
 import type { AgentTeamConfigStore } from "./agent-team-config-store";
 import type { GeneralSettingsStore } from "./general-settings-store";
@@ -14,6 +15,7 @@ export async function preparePresetManagementRunContext(
   const scope = resolveWorkspaceManagementScope(workspace);
   if (
     !scope ||
+    !supportsDwPresetMembers(scope.bookType) ||
     typeof teams?.list !== "function" ||
     typeof generalSettings?.list !== "function"
   ) {

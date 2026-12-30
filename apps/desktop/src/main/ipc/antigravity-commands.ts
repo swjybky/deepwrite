@@ -2,6 +2,7 @@ import type { CommandEnvelope, CommandResult } from "@deepwrite/contracts";
 import {
   prepareAntigravityLongWork,
   prepareAntigravityWork,
+  resolveExternalWorkHardConstraints,
   type AntigravityUtilityRequest
 } from "../antigravity";
 import { AntigravityLoginError } from "../antigravity-login";
@@ -9,8 +10,10 @@ import {
   AntigravitySetupError,
   type AntigravitySetup
 } from "../antigravity-setup";
+import type { AcademicAgentConfigStore } from "../academic-agent-config-store";
 import { nativeLocale } from "../native-i18n";
 import type { LongAgentConfigStore } from "../long-agent-config-store";
+import type { MysteryAgentConfigStore } from "../mystery-agent-config-store";
 import type { WeMediaAgentConfigStore } from "../wemedia-agent-config-store";
 import type { WorkspaceAgentConfigStore } from "../workspace-agent-config-store";
 import { rejectedResult } from "./errors";
@@ -25,6 +28,8 @@ type AntigravityCommandContext = {
   requireWorkspaceAgentConfigStore: () => WorkspaceAgentConfigStore;
   requireLongAgentConfigStore: () => LongAgentConfigStore;
   requireWeMediaAgentConfigStore?: () => WeMediaAgentConfigStore;
+  requireAcademicAgentConfigStore?: () => AcademicAgentConfigStore;
+  requireMysteryAgentConfigStore?: () => MysteryAgentConfigStore;
   mainFrame: boolean;
   verificationAllowed: boolean;
   runForVerification: (input: VerificationInput) => Promise<unknown>;
@@ -56,6 +61,8 @@ export async function handleAntigravitySetupCommand(
     requireWorkspaceAgentConfigStore,
     requireLongAgentConfigStore,
     requireWeMediaAgentConfigStore,
+    requireAcademicAgentConfigStore,
+    requireMysteryAgentConfigStore,
     mainFrame,
     verificationAllowed,
     runForVerification
@@ -137,24 +144,42 @@ export async function handleAntigravitySetupCommand(
         if (workType === "wemedia" && !requireWeMediaAgentConfigStore) {
           throw new Error("自媒体智能体设置存储尚未初始化。");
         }
+        if (workType === "academic" && !requireAcademicAgentConfigStore) {
+          throw new Error("学术智能体设置存储尚未初始化。");
+        }
+        if (workType === "mystery" && !requireMysteryAgentConfigStore) {
+          throw new Error("剧本杀智能体设置存储尚未初始化。");
+        }
+        const profile =
+          workType === "wemedia"
+            ? await requireWeMediaAgentConfigStore!().resolve("wemedia")
+            : workType === "academic"
+              ? await requireAcademicAgentConfigStore!().resolve("academic")
+              : workType === "mystery"
+                ? await requireMysteryAgentConfigStore!().resolve("mystery")
+                : workType === "script"
+                  ? await requireWorkspaceAgentConfigStore().resolve(
+                      "script",
+                      "script"
+                    )
+                  : await requireWorkspaceAgentConfigStore().resolve(
+                      "short",
+                      "short"
+                    );
+        const hardConstraints = await resolveExternalWorkHardConstraints(
+          request,
+          workType,
+          workId
+        );
         return accepted(
           await prepareAntigravityWork(
             request,
             workId,
-            workType === "wemedia"
-              ? await requireWeMediaAgentConfigStore!().resolve("wemedia")
-              : workType === "script"
-                ? await requireWorkspaceAgentConfigStore().resolve(
-                    "script",
-                    "script"
-                  )
-                : await requireWorkspaceAgentConfigStore().resolve(
-                    "short",
-                    "short"
-                  ),
+            profile,
             nativeLocale(),
             undefined,
-            workType
+            workType,
+            hardConstraints
           )
         );
       }

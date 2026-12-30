@@ -26,10 +26,21 @@ import {
   mysteryDocumentExistsInManifest,
   mysteryStageForTarget
 } from "@deepwrite/contracts/renderer";
-import { computed, inject, onScopeDispose, ref, watch } from "vue";
+import { computed, inject, onScopeDispose, provide, ref, watch } from "vue";
 import { storeToRefs } from "pinia";
 import { SaveConflictDialog } from "../../components/lazyAppComponents";
 import AgentConversation from "../../components/AgentConversation.vue";
+import AntigravityWritebackCard from "../../components/AntigravityWritebackCard.vue";
+import {
+  ANTIGRAVITY_PICKER_CONTEXT,
+  useAntigravityPicker
+} from "../../composables/antigravityPickerContext";
+import {
+  OFFICIAL_AGENT_PICKER_CONTEXT,
+  useOfficialAgentPicker
+} from "../../composables/officialAgentPickerContext";
+import { useAntigravityWriteback } from "../../composables/useAntigravityWriteback";
+import { clipWriteApprovalTitle } from "../../composables/agent-conversation/write-approval";
 import { OPEN_WORKSPACE_RESOURCE } from "../../composables/composerContextNavigationContext";
 import { createConversationHistorySelection } from "../../composables/conversationHistorySelection";
 import { usePendingEditorReferences } from "../../composables/usePendingEditorReferences";
@@ -41,6 +52,7 @@ import type { AgentConversationController } from "../../composables/useAgentConv
 import { createScopedTranslator } from "../../i18n";
 import { formatError } from "../../i18n/errors";
 import { useLayoutStore } from "../../stores/layoutStore";
+import { useSettingsStore } from "../../stores/settingsStore";
 import { registerMysteryWorkspaceNavigation } from "../../stores/mysteryWorkspaceNavigation";
 import {
   mysteryConversationKey,
@@ -83,6 +95,7 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{
+  openAntigravitySettings: [];
   openBodyTextSettings: [];
 }>();
 
@@ -177,8 +190,30 @@ const agentProfile = ref<MysteryAgentProfile>(
   getDefaultMysteryAgentProfile("mystery")
 );
 
+const settingsStore = useSettingsStore();
 const conversationController = computed(() =>
-  props.conversationForKey(mysteryConversationKey(props.bookId), "mystery")
+  props.conversationForKey(
+    mysteryConversationKey(props.bookId),
+    `mystery:${props.bookId}`
+  )
+);
+const antigravityPicker = useAntigravityPicker(
+  () => props.bookId,
+  () => conversationController.value,
+  () => settingsStore.generalSettings.experimentalAntigravity,
+  () => emit("openAntigravitySettings")
+);
+provide(ANTIGRAVITY_PICKER_CONTEXT, antigravityPicker);
+const officialAgentPicker = useOfficialAgentPicker(
+  () => props.bookId,
+  () => conversationController.value,
+  () => "mystery"
+);
+provide(OFFICIAL_AGENT_PICKER_CONTEXT, officialAgentPicker);
+const writeback = useAntigravityWriteback(
+  () => props.bookId,
+  () => conversationController.value.sessionId.value,
+  () => conversationController.value.approvalMode.value === "auto-approve"
 );
 const manualUi = inject(manualRevisionUiKey, null);
 const conversationRef = ref<InstanceType<typeof AgentConversation> | null>(
@@ -657,10 +692,14 @@ function handleRemoveOrDelete(mode: "unregister" | "delete"): Promise<void> {
 async function handleAcceptProposal(proposalId: string): Promise<void> {
   try {
     const bookId = props.bookId;
+    const controller = conversationController.value;
+    const proposal = pendingProposals.value.find(
+      (item) => item.id === proposalId && item.status === "pending"
+    );
     const targetKey = mysteryDocumentTargetKey(selectedTarget.value);
-    const file = pendingProposals.value
-      .find((item) => item.id === proposalId && item.status === "pending")
-      ?.fileChanges.find((item) => item.targetKey === targetKey);
+    const file = proposal?.fileChanges.find(
+      (item) => item.targetKey === targetKey
+    );
     const gate = file
       ? await manualUi?.beforeExternalWrite(
           "mystery:" + bookId + ":" + targetKey,
@@ -670,11 +709,40 @@ async function handleAcceptProposal(proposalId: string): Promise<void> {
     if (gate === null || bookId !== props.bookId || !(await flushDocument()))
       return;
     await mysteryStore.applyProposal(bookId, proposalId);
+    if (proposal) {
+      controller.recordProposalOutcome(
+        proposal.sessionId,
+        proposal.runId,
+        proposal.id,
+        {
+          title: clipWriteApprovalTitle(proposal.summary),
+          status: "saved"
+        }
+      );
+    }
     await gate?.reset?.(file?.afterText);
     if (bookId === props.bookId) await loadDocument();
     uiMessage.success(mysteryT("proposalAcceptedToast"));
   } catch (error: unknown) {
     uiMessage.error(formatError(error, mysteryT("actionFailed")));
+  }
+}
+
+function handleRejectProposal(proposalId: string): void {
+  const proposal = pendingProposals.value.find(
+    (item) => item.id === proposalId && item.status === "pending"
+  );
+  mysteryStore.rejectProposal(props.bookId, proposalId);
+  if (proposal) {
+    conversationController.value.recordProposalOutcome(
+      proposal.sessionId,
+      proposal.runId,
+      proposal.id,
+      {
+        title: clipWriteApprovalTitle(proposal.summary),
+        status: "rejected"
+      }
+    );
   }
 }
 
@@ -799,16 +867,32 @@ onScopeDispose(
       @submit-user-input="conversationController.submitUserInput($event)"
       @retry-write-approval="conversationController.retryWriteApproval()"
     >
-      <template v-if="pendingProposals.length || lastRestore" #review>
+      <template
+        v-if="
+          pendingProposals.length ||
+          lastRestore ||
+          writeback.changes.value.length
+        "
+        #review
+      >
         <MysteryProposalBanner
+          v-if="pendingProposals.length || lastRestore"
           :proposals="pendingProposals"
           :last-restore="lastRestore"
           :busy="opBusy"
           :can-locate="canLocateTarget"
           @locate="locateTarget"
           @accept="handleAcceptProposal"
-          @reject="mysteryStore.rejectProposal(props.bookId, $event)"
+          @reject="handleRejectProposal"
           @undo="handleUndoLastProposal"
+        />
+        <AntigravityWritebackCard
+          v-if="writeback.changes.value.length"
+          :changes="writeback.changes.value"
+          :disabled="
+            writeback.pending.value || conversationController.isBusy.value
+          "
+          @settle="writeback.settle"
         />
       </template>
     </AgentConversation>

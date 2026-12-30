@@ -66,6 +66,7 @@ const emit = defineEmits<{
     book: import("@deepwrite/contracts").ChatAssistantProjectRef
   ];
   openImageSettings: [];
+  openAntigravitySettings: [];
   openBodyTextSettings: [];
   createIdentityBook: [];
   openDecompositionRef: [
@@ -522,6 +523,7 @@ const emit = defineEmits<{
     :pane-layout="module.paneLayout"
     :runtime-available="module.runtimeAvailable"
     :on-book-removed="module.onBookRemoved"
+    @open-antigravity-settings="emit('openAntigravitySettings')"
     @open-body-text-settings="emit('openBodyTextSettings')"
   />
 </template>

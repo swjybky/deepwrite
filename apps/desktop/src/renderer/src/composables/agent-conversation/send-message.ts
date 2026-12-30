@@ -277,6 +277,8 @@ export async function sendMessage(
     (contextSnapshot?.shortWorkspace ||
       contextSnapshot?.scriptWorkspace ||
       contextSnapshot?.wemediaWorkspace ||
+      contextSnapshot?.academicWorkspace ||
+      contextSnapshot?.mysteryWorkspace ||
       contextSnapshot?.longWorkspace)
   );
   if (siteAgent && (!supportsExternalAgent || virtualDirectoryBookId)) {

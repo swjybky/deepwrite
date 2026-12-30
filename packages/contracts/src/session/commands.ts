@@ -122,13 +122,15 @@ export const SessionPromptCommandPayloadSchema = z
       !value.workspaceContext?.shortWorkspace &&
       !value.workspaceContext?.scriptWorkspace &&
       !value.workspaceContext?.longWorkspace &&
-      !value.workspaceContext?.wemediaWorkspace
+      !value.workspaceContext?.wemediaWorkspace &&
+      !value.workspaceContext?.academicWorkspace &&
+      !value.workspaceContext?.mysteryWorkspace
     ) {
       context.addIssue({
         code: "custom",
         path: ["externalAgent"],
         message:
-          "An external agent requires a short, script, wemedia, or long workspace."
+          "An external agent requires a short, script, wemedia, academic, mystery, or long workspace."
       });
     }
     if (
@@ -300,6 +302,8 @@ export const AgentPromptCommandPayloadSchema =
     const scriptWorkspace = value.workspaceContext?.scriptWorkspace;
     const longWorkspace = value.workspaceContext?.longWorkspace;
     const wemediaWorkspace = value.workspaceContext?.wemediaWorkspace;
+    const academicWorkspace = value.workspaceContext?.academicWorkspace;
+    const mysteryWorkspace = value.workspaceContext?.mysteryWorkspace;
     if (
       value.externalAgent?.provider !== value.externalAgentRuntime?.provider ||
       (value.externalAgentRuntime &&
@@ -307,6 +311,8 @@ export const AgentPromptCommandPayloadSchema =
           (shortWorkspace?.id ??
             scriptWorkspace?.id ??
             wemediaWorkspace?.id ??
+            academicWorkspace?.id ??
+            mysteryWorkspace?.bookId ??
             longWorkspace?.bookId) ||
           value.runtimeConfig))
     ) {
@@ -317,8 +323,6 @@ export const AgentPromptCommandPayloadSchema =
           "External agent runtime must match the active work and cannot use a DeepWrite model."
       });
     }
-    const academicWorkspace = value.workspaceContext?.academicWorkspace;
-    const mysteryWorkspace = value.workspaceContext?.mysteryWorkspace;
     if (
       (value.subagentDefinitions !== undefined ||
         value.libraryManagement !== undefined ||

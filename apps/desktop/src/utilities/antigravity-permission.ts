@@ -28,8 +28,9 @@ export function normalizedArguments(raw: unknown): Record<string, unknown> {
 }
 
 /**
- * AGENTS.md and Distilled Experience belong to the main agent. Short, script
- * and WeMedia tools use kind; long tools address both by id.
+ * AGENTS.md, Distilled Experience, and Mystery board_spec belong to the main
+ * agent. Short, script, WeMedia, academic, and mystery tools use kind; long
+ * tools address AGENTS.md and manual_revision by id.
  */
 export function isWritingContextEdit(name: string, raw: unknown) {
   if (canonicalWritingToolName(name) !== "edit") return false;
@@ -37,6 +38,7 @@ export function isWritingContextEdit(name: string, raw: unknown) {
   return (
     kind === "agents_md" ||
     kind === "manual_revision" ||
+    kind === "board_spec" ||
     (typeof id === "string" &&
       /^(?:agents[_.-]md|manual_revision.*)$/iu.test(id.trim()))
   );

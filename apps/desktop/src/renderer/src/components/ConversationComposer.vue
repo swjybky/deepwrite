@@ -168,6 +168,8 @@ const enableAntigravity = computed(
     props.agentWorkspaceType === "short" ||
     props.agentWorkspaceType === "script" ||
     props.agentWorkspaceType === "wemedia" ||
+    props.agentWorkspaceType === "academic" ||
+    props.agentWorkspaceType === "mystery" ||
     props.agentWorkspaceType === "long"
 );
 const antigravitySelected = computed(

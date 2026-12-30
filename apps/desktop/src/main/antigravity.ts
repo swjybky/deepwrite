@@ -1,7 +1,9 @@
 import {
+  academicCitationStyleRequirements,
   AntigravityDirectoriesSchema,
   AntigravityMappingResultSchema,
   AntigravityWorkInputSchema,
+  CatalogIndexSnapshotSchema,
   CommandEnvelopeSchema,
   compileDwPresetFixed,
   createEnvelope,
@@ -9,11 +11,15 @@ import {
   getExternalManualRevisionSkillRules,
   getWorkGraphBuiltinSkillInstructions,
   getWorkGraphBuiltinSkillsForWorkspace,
+  MysteryBookIdSchema,
+  MysteryWorkspaceIndexResultSchema,
   resolveDwPresetSelection,
   resolveSubagentChannelModel,
   scriptScreenplayFormatRequirements,
   SHORT_AGENT_SUBAGENT_ID_MAX_LENGTH,
   SHORT_AGENT_SUBAGENT_NAME_MAX_LENGTH,
+  type AcademicAgentProfile,
+  type AcademicCitationStyle,
   type AntigravityLaunch,
   type AntigravitySubagentModelTier,
   type CommandEnvelope,
@@ -21,6 +27,9 @@ import {
   type DwPresetWorldInput,
   type LongAgentProfile,
   type LocalAgentProvider,
+  type MysteryAgentProfile,
+  type MysteryNarrativePerson,
+  type NonLongExternalAgentWorkType,
   type PresetManagementRuntimeContext,
   type PromptLocale,
   type ScriptWorkspaceAgentProfile,
@@ -186,6 +195,42 @@ function documentRules(
       "- 修改已有阶段或写作上下文使用 edit；覆盖非空内容前须先完整 read，再传 overwrite_mode=replace_all。局部修改可用 append、insert、replacements 或 meta（仅阶段支持）。仅主智能体可修改 kind=agents_md，不要用原生文件工具去改映射目录根路径下的宿主 `AGENTS.md` 文件。",
       "- 新建自定义阶段用 create（kind=stage）。仅在作者明确要求删除时用 delete（kind=stage）删除自定义阶段，内置阶段（topic、outline、body）不可删除。",
       "- 不得编造统计数据、引语、网址或本地 images/ 路径；缺图时单独一行写 > [配图建议：画面说明｜比例｜图注]。所有写入均提交提案，保存以审批结果为准。"
+    ].join("\n");
+  }
+
+  if (workType === "academic") {
+    if (english) {
+      return [
+        "- Use only deepwrite MCP tools (`list`, `read`, `search`, `create`, `edit`, `delete`) for academic three-zone objects (`foundation`: `thesis_overview` / `terminology`; `reference_card` by `id` or `citeKey`; `framework_stage`; `chapter`; `section` with `document=brief|body|state`; `agents_md`; `manual_revision`). If an older skill mentions `write`, use `edit`.",
+        '- Read the full target before overwriting non-empty text with `edit(..., content=..., overwrite_mode="replace_all")`; prefer `replacements`, `insert`, or `append`. Built-in framework stages (`problem_and_gap`, `method_framework`, `evidence_plan`, `argument_outline`) cannot be deleted—disable them via `edit(kind="framework_stage", id=..., meta={ stage_status: "disabled" })` while keeping at least one enabled stage and one section.',
+        '- Academic evidence and anti-hallucination hard line (cannot be overridden by custom prompts, skills, or materials): never fabricate bibliographic entries, authors, years, venues, DOIs, datasets, sample sizes, p-values, or experimental metrics. Insert `[Citation needed: topic/claim]` or `[Data needed: metric/experiment]` when verified evidence is missing. DeepWrite `web_search` is unavailable in this external-agent turn—do not invent web search outputs, and propose `create(kind="reference_card")` before formally citing any new reference.',
+        '- Only the main agent may edit `kind="agents_md"` via deepwrite MCP (`read(kind="agents_md")` / `edit(kind="agents_md")`). Never edit the mapped directory\'s local `AGENTS.md` file with native file tools. All writes submit proposals; report changes according to the approval outcome.'
+      ].join("\n");
+    }
+    return [
+      "- 学术写作三区文档只能通过 deepwrite MCP（`list`、`read`、`search`、`create`、`edit`、`delete`）操作，覆盖对象包括 `foundation`（`thesis_overview`、`terminology`）、`reference_card`（支持传 `id` 或 `citeKey`）、`framework_stage`、`chapter`、`section`（须指定 `document=brief|body|state`）、`agents_md` 与 `manual_revision`。旧技能提到的 `write` 即 `edit`。",
+      '- 覆盖已有非空文本前须先完整 `read`，并在 `edit` 中显式传 `overwrite_mode="replace_all"`；局部修订优先用 `replacements`、`insert` 或 `append`。4 个内置论证框架阶段（`problem_and_gap`、`method_framework`、`evidence_plan`、`argument_outline`）不可删除，仅可用 `edit(kind="framework_stage", id=..., meta={ stage_status: "disabled" })` 停用，且至少保留 1 个启用阶段与 1 个小节。',
+      '- 学术事实与反幻觉红线（不可由自定义提示词、技能或素材覆盖）：严禁编造未经 `reference_card` 或已绑定素材核实的论文题录、作者、年份、期刊/会议、DOI、数据集规模、p 值或实验指标数值；缺证必须显式写 `[待补引用: 需核实的文献/论点]` 或 `[待补数据: 需核实的指标/实验]`。本轮外部智能体无 DeepWrite `web_search` 联网检索工具，严禁虚构联网结果，新增文献须先经 `create(kind="reference_card")` 提案入库后再正式引用。',
+      '- 仅主智能体可通过 deepwrite MCP 的 `read(kind="agents_md")` / `edit(kind="agents_md")` 维护本书学术上下文，严禁用原生文件工具修改映射目录根路径下的宿主 `AGENTS.md`。所有写入均提交提案，保存以审批结果为准。'
+    ].join("\n");
+  }
+
+  if (workType === "mystery") {
+    if (english) {
+      return [
+        "- Use only deepwrite MCP tools (`list`, `read`, `search`, `create`, `edit`, `delete`) for five-stage murder-mystery objects: `truth_doc`, `character_relations`, `role` (`document=profile|pitch`), `player_act` (`document=brief|body`), `clue_round`, `public_doc` (`public_openings|endings`), `dm_manual`, `agents_md`, and `board_spec`. If an older skill mentions `write`, use `edit`.",
+        '- Multi-perspective isolation iron rule: before writing or editing `player_act` (`document=body`), read that role\'s `role` (`document=pitch`) and the corresponding `player_act` (`document=brief`). Never leak God-view secrets from `truth_doc`, `role/profile`, `player_act/brief`, `endings`, or `dm_manual` into player-visible files (`pitch`, `player_act/body`, `public_openings`, `clue_round`). Use `search(visibility="player_visible")` to audit spoiler leaks.',
+        "- When delegating player script prose to a `pure-bare` writer subagent, pass only the character's public persona, narrative person, that act's `brief`, and prior act continuity—never truth files, secrets, or other roles' scripts. Multi-candidate draw is unavailable in external-agent mode and degrades to a single blind write; delegate again if another take is needed.",
+        '- Built-in truth docs (`overview`, `core_truth`, `timeline_dispatch`) cannot be renamed, reordered, or deleted; keep at least 1 role and 1 act. Creating a role or act automatically expands the `roles × acts` matrix. Full-read before overwriting non-empty text with `edit(..., content=..., overwrite_mode="replace_all")`.',
+        '- Only the main agent may edit `kind="agents_md"` and `kind="board_spec"` via deepwrite MCP. Never edit the mapped directory\'s local `AGENTS.md` file with native file tools. All writes submit proposals; report changes according to the approval outcome.'
+      ].join("\n");
+    }
+    return [
+      "- 剧本杀五阶段文档只能通过 deepwrite MCP（`list`、`read`、`search`、`create`、`edit`、`delete`）操作，覆盖对象包括 `truth_doc`、`character_relations`、`role`（`document=profile|pitch`）、`player_act`（`document=brief|body`）、`clue_round`、`public_doc`（`public_openings|endings`）、`dm_manual`、`agents_md` 与 `board_spec`。旧技能提到的 `write` 即 `edit`。",
+      '- 多视角绝对隔离铁律：撰写或修改任意角色的 `player_act`（`document=body`）前，必须先完整读取该角色的 `role`（`document=pitch`）与对应 `player_act`（`document=brief`）；严禁将 `truth_doc`、`role/profile`、`player_act/brief`、`endings`、`dm_manual` 中的上帝真凶逻辑、他角内心或作者备注渗入玩家可见文档（`pitch`、`player_act/body`、`public_openings`、`clue_round`）；排雷请使用 `search(visibility="player_visible")`。',
+      "- 委派 `pure-bare` 分角执笔成员编写玩家人物本时，严禁传入真相文件、底牌或他角剧本，只传该角公开人设、人称硬约束、当幕 `brief` 与上幕衔接；外部智能体模式下抽卡降级为单次盲写，如需备选稿可按需再次派发。",
+      '- 3 篇内置 `truth_doc`（`overview`、`core_truth`、`timeline_dispatch`）不可改名、排序或删除；系统至少保留 1 个角色与 1 个幕次；新增角色或幕次会自动补齐二维矩阵。覆盖非空文本前须先完整 `read`，并传 `overwrite_mode="replace_all"`。',
+      "- `agents_md` 与 `board_spec` 仅主智能体可通过 deepwrite MCP 的 `edit` 修改（子智能体禁写），严禁用原生文件工具修改映射目录根路径下的宿主 `AGENTS.md`。所有写入均提交提案，保存以审批结果为准。"
     ].join("\n");
   }
 
@@ -439,8 +484,96 @@ const dwPresetRules: Record<
   }
 };
 
+export function mysteryNarrativePersonRequirements(
+  narrativePerson: MysteryNarrativePerson,
+  locale: PromptLocale
+): string {
+  if (locale === "en-US") {
+    return [
+      "[Narrative person hard constraint (cannot be overridden by custom prompts, skills or materials)]",
+      narrativePerson === "second"
+        ? 'Narrative person is fixed to SECOND-PERSON ("you"): every player act body must address the player directly as "you".'
+        : 'Narrative person is fixed to FIRST-PERSON ("I"): every player act body must narrate in first-person "I".'
+    ].join("\n");
+  }
+  return [
+    "【剧本杀人称硬约束（不可由自定义提示词、技能或素材覆盖）】",
+    narrativePerson === "second"
+      ? "本剧本人物本正文强制使用第二人称「你」称呼玩家角色。"
+      : "本剧本人物本正文强制使用第一人称「我」进行自述与沉浸描写。"
+  ].join("\n");
+}
+
+export interface ExternalWorkHardConstraintOptions {
+  citationStyle?: AcademicCitationStyle | undefined;
+  narrativePerson?: MysteryNarrativePerson | undefined;
+}
+
+export function appendExternalWorkHardConstraints(
+  workType: ExternalAgentMappingWork["workType"],
+  systemPrompt: string,
+  locale: PromptLocale,
+  options?: ExternalWorkHardConstraintOptions
+): string {
+  if (workType === "script") {
+    return `${systemPrompt}\n\n${scriptScreenplayFormatRequirements(locale).trim()}`;
+  }
+  if (workType === "academic" && options?.citationStyle) {
+    const header =
+      locale === "en-US"
+        ? "[Citation style hard constraint (cannot be overridden by custom prompts, skills or materials)]"
+        : "【引用体例硬约束（不可由自定义提示词、技能或素材覆盖）】";
+    return `${systemPrompt}\n\n${header}\n${academicCitationStyleRequirements(options.citationStyle, locale).trim()}`;
+  }
+  if (workType === "mystery" && options?.narrativePerson) {
+    return `${systemPrompt}\n\n${mysteryNarrativePersonRequirements(options.narrativePerson, locale)}`;
+  }
+  return systemPrompt;
+}
+
+export async function resolveExternalWorkHardConstraints(
+  request: AntigravityUtilityRequest,
+  workType: NonLongExternalAgentWorkType,
+  workId: string
+): Promise<ExternalWorkHardConstraintOptions> {
+  try {
+    if (workType === "academic") {
+      const reply = await request(
+        "core",
+        antigravityInternalCommand("catalog.snapshot", {}),
+        15_000
+      );
+      if (reply.status !== "accepted") return {};
+      const snapshot = CatalogIndexSnapshotSchema.safeParse(reply.payload);
+      if (!snapshot.success) return {};
+      const book = snapshot.data.books.find((item) => item.id === workId);
+      return book?.bookType === "academic" && book.citationStyle
+        ? { citationStyle: book.citationStyle }
+        : {};
+    }
+    if (workType === "mystery") {
+      const reply = await request(
+        "core",
+        antigravityInternalCommand("mystery.getWorkspaceIndex", {
+          bookId: workId
+        }),
+        15_000
+      );
+      if (reply.status !== "accepted") return {};
+      const parsed = MysteryWorkspaceIndexResultSchema.safeParse(reply.payload);
+      if (!parsed.success) return {};
+      return {
+        narrativePerson: parsed.data.workspaceIndex.boardSpec.narrativePerson
+      };
+    }
+  } catch {
+    // Standalone pre-sync degrades cleanly when Core metadata lookup is unavailable.
+  }
+  return {};
+}
+
 export type ExternalAgentMappingWork =
-  | { workId: string; workType: "short" | "script" | "wemedia" }
+  | { workId: string; workType: NonLongExternalAgentWorkType }
   | { workId: string; workType: "long" };
 
 export interface ExternalAgentMappingMember {
@@ -471,6 +604,20 @@ export type ExternalAgentMappingPayload =
   | {
       workId: string;
       workType: "wemedia";
+      instructions: string;
+      rules: string;
+      members: ExternalAgentMappingMember[];
+    }
+  | {
+      workId: string;
+      workType: "academic";
+      instructions: string;
+      rules: string;
+      members: ExternalAgentMappingMember[];
+    }
+  | {
+      workId: string;
+      workType: "mystery";
       instructions: string;
       rules: string;
       members: ExternalAgentMappingMember[];
@@ -668,19 +815,20 @@ export function buildExternalAgentMappingPayload(
         )
       ].join("\n\n")
     : "";
-  const presetManagementRules = presetManagement
-    ? english
-      ? [
-          "## DW preset management tools",
-          presetManagement.description,
-          "Only the main agent may call `list_dw_presets`, `read_dw_preset`, and `propose_dw_preset_change` through deepwrite MCP (never delegate preset edits to subagents). Always call `list_dw_presets` then `read_dw_preset` before `propose_dw_preset_change`. Prefer partial edits (`promptReplacements`, `contentReplacements`, `instructionReplacements` with `originalText` and `newText`) over full rewrites. Changes are saved only after explicit user acceptance on the review card."
-        ].join("\n")
-      : [
-          "## DW 预设管理工具",
-          presetManagement.description,
-          "仅主智能体可通过 deepwrite MCP 调用 `list_dw_presets`、`read_dw_preset` 和 `propose_dw_preset_change`（不要委派给子智能体）。修改预设前先调用 `list_dw_presets` 和 `read_dw_preset`，再用 `propose_dw_preset_change` 提交局部修改（优先使用 `promptReplacements`、`contentReplacements`、`instructionReplacements`，每项含 `originalText` 和 `newText`）。每次修改都会弹出审阅卡，仅在用户明确接受后才保存。"
-        ].join("\n")
-    : "";
+  const presetManagementRules =
+    presetManagement && work.workType !== "academic"
+      ? english
+        ? [
+            "## DW preset management tools",
+            presetManagement.description,
+            "Only the main agent may call `list_dw_presets`, `read_dw_preset`, and `propose_dw_preset_change` through deepwrite MCP (never delegate preset edits to subagents). Always call `list_dw_presets` then `read_dw_preset` before `propose_dw_preset_change`. Prefer partial edits (`promptReplacements`, `contentReplacements`, `instructionReplacements` with `originalText` and `newText`) over full rewrites. Changes are saved only after explicit user acceptance on the review card."
+          ].join("\n")
+        : [
+            "## DW 预设管理工具",
+            presetManagement.description,
+            "仅主智能体可通过 deepwrite MCP 调用 `list_dw_presets`、`read_dw_preset` 和 `propose_dw_preset_change`（不要委派给子智能体）。修改预设前先调用 `list_dw_presets` 和 `read_dw_preset`，再用 `propose_dw_preset_change` 提交局部修改（优先使用 `promptReplacements`、`contentReplacements`、`instructionReplacements`，每项含 `originalText` 和 `newText`）。每次修改都会弹出审阅卡，仅在用户明确接受后才保存。"
+          ].join("\n")
+      : "";
   const rules = [
     baseRules,
     presetManagementRules,
@@ -713,15 +861,22 @@ export function buildExternalAgentMappingPayload(
   if (work.workType === "wemedia") {
     return { ...base, workType: "wemedia" };
   }
+  if (work.workType === "academic") {
+    return { ...base, workType: "academic" };
+  }
+  if (work.workType === "mystery") {
+    return { ...base, workType: "mystery" };
+  }
   return { ...base, workType: "short" };
 }
 
 /**
- * Short, script, wemedia, and long works map the same way. Enabled members become
- * native subagents; DW preset and `pure-bare` members get no tools, and all
- * others get the DeepWrite MCP tools. A `pure-read` member is only asked to
- * read and advise, since not every agent can enforce it. Members use their Antigravity channel tier override when set,
- * otherwise inherit the main agent's Antigravity model.
+ * Short, script, wemedia, academic, mystery, and long works map the same way.
+ * Enabled members become native subagents; DW preset and `pure-bare` members
+ * get no tools, and all others get the DeepWrite MCP tools. A `pure-read`
+ * member is only asked to read and advise, since not every agent can enforce
+ * it. Members use their Antigravity channel tier override when set, otherwise
+ * inherit the main agent's Antigravity model.
  */
 function prepareMapping(
   request: AntigravityUtilityRequest,
@@ -747,23 +902,37 @@ export function prepareAntigravityWork(
   profile:
     | ShortWorkspaceAgentProfile
     | ScriptWorkspaceAgentProfile
-    | WeMediaAgentProfile,
+    | WeMediaAgentProfile
+    | AcademicAgentProfile
+    | MysteryAgentProfile,
   promptLocale: PromptLocale,
   teamMembers?: readonly ShortAgentSubagentDefinition[],
-  workType: "short" | "script" | "wemedia" = profile.id === "script"
+  workType: NonLongExternalAgentWorkType = profile.id === "script"
     ? "script"
     : profile.id === "wemedia"
       ? "wemedia"
-      : "short"
+      : profile.id === "academic"
+        ? "academic"
+        : profile.id === "mystery"
+          ? "mystery"
+          : "short",
+  hardConstraints?: ExternalWorkHardConstraintOptions
 ) {
-  const work = AntigravityWorkInputSchema.parse({ workId });
-  const mainPrompt =
-    workType === "script"
-      ? `${profile.systemPrompt}\n\n${scriptScreenplayFormatRequirements(promptLocale).trim()}`
-      : profile.systemPrompt;
+  const parsedWorkId =
+    workType === "mystery"
+      ? MysteryBookIdSchema.pipe(AntigravityWorkInputSchema.shape.workId).parse(
+          workId
+        )
+      : AntigravityWorkInputSchema.parse({ workId }).workId;
+  const mainPrompt = appendExternalWorkHardConstraints(
+    workType,
+    profile.systemPrompt,
+    promptLocale,
+    hardConstraints
+  );
   return prepareMapping(
     request,
-    { ...work, workType },
+    { workId: parsedWorkId, workType },
     mainPrompt,
     promptLocale,
     teamMembers

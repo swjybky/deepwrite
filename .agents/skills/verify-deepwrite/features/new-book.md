@@ -1,6 +1,6 @@
 # 新建书籍
 
-最近实测：2026-12-23。
+最近实测：2026-12-29。
 
 用户在创作空间新建一部作品：选创作类型（短篇、剧本、长篇、自媒体文、学术写作、剧本杀），填书名，选分类，可选绑定技能库、素材库和智能体团队，点「创建书籍」后侧栏出现新作品并自动打开，工作目录下多出作品文件夹。
 
@@ -8,8 +8,8 @@
 
 - `book-open-button` 侧栏「新建书籍」按钮打开弹窗。
 - `book-open-shortcut` `Meta+N` 或 `Control+N`（macOS 上两者都有效，焦点在输入框内也会触发）打开同一弹窗。
-- `book-create-short` 填书名、选分类，创建短篇并自动打开；空书名提交提示「请输入书名」。
-- `short-graphs` 从作品或人物菜单打开图谱并切换到独立浮窗。
+- `book-create-short` 填书名、选分类（可选整库或展开单条目绑定），创建短篇并自动打开；空书名提交提示「请输入书名」。
+- `short-graphs` 从作品或人物菜单打开图谱并切换到独立浮窗（智能体亦支持自动创建图谱与 `create_new` 目标模式）。
 - `short-stage-defaults` 新建短篇时选择本次和以后新书的默认剧情阶段，至少保留一项。
 - `book-templates` 管理短篇、剧本、自媒体文模板，按模板创建作品并复用模板的阶段与绑定。
 - `book-cancel` 点关闭/取消、按 `Escape` 或点弹窗背景关闭不建书。
@@ -35,7 +35,7 @@ Preconditions:
 - **打标记。** `pnpm -s dwtest logs mark before-new-book`。
 - **打开弹窗。** 点「新建书籍」。运行 `pnpm -s dwtest ui click --role button --name "新建书籍 Ctrl N"`，再 `pnpm -s dwtest ui wait --role dialog --name 新建短篇书籍`。弹窗标题「新建短篇书籍」，「创作类型」页签「短篇」为 `[selected]`，分类默认「世情」。
 - **短篇默认剧情阶段。** 先填书名，运行 `ui click --dialog --role button --name 短篇默认剧情阶段`。对照上次保存的勾选，点「恢复默认」再「取消」，重开确认未写入。用 `ui click --dialog --role checkbox --name 剧情设计` 切换该项，仅剩一项时核对它为 `[checked] [disabled]`。点「保存默认阶段」，书名应保留。创建后用 `app call get_work --args '{"workId":"<id>"}'` 对照 `stages` 的 `enabled`。
-- **填写。** 运行 `pnpm -s dwtest ui fill --dialog --role textbox --name 书名 --value 雾港来信` 和 `pnpm -s dwtest ui click --dialog --text 悬疑 --exact`。`pnpm -s dwtest ui snapshot --dialog --role group --name 短篇分类` 里 `radio "悬疑" [checked]`。
+- **填写。** 运行 `pnpm -s dwtest ui fill --dialog --role textbox --name 书名 --value 雾港来信` 和 `pnpm -s dwtest ui click --dialog --text 悬疑 --exact`。`pnpm -s dwtest ui snapshot --dialog --role group --name 短篇分类` 里 `radio "悬疑" [checked]`。若需测试单条目绑定，可在「绑定技能库 / 关联素材库」点 `button "展开「<库名>」"` 勾选单条或勾选下方「单个技能 / 单个素材」条目（部分勾选显示 `1/N` 与 `[checked=mixed]`，详情见 [素材库与技能库](./libraries.md)）。
 - **证据（前）。** `pnpm -s dwtest ui screenshot --out <日期>-new-book/1-dialog-filled.png`。
 - **创建。** 运行 `pnpm -s dwtest ui click --dialog --role button --name 创建书籍`，再 `pnpm -s dwtest ui wait --role dialog --name 新建短篇书籍 --gone`。顶部提示「已创建短篇“雾港来信”，素材库和技能库绑定已保存」，侧栏展开新书，右侧打开「导语」。
 - **证据（后）。** `pnpm -s dwtest ui screenshot --out <日期>-new-book/2-created.png` 和 `pnpm -s dwtest ui snapshot --role list --name 创作空间下的内容 --out <日期>-new-book/2-sidebar.aria.txt`。快照里有 `button "折叠雾港来信" [expanded]: 雾港来信 短篇`，下面是人物、剧情、正文（导语、第一节）。

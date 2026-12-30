@@ -1,4 +1,7 @@
-import type { OfficialAgentApi } from "@deepwrite/contracts";
+import {
+  isNonLongExternalAgentWorkType,
+  type OfficialAgentApi
+} from "@deepwrite/contracts";
 import { callCommand } from "./command";
 import { desktopEvents } from "./desktop-events-api";
 
@@ -20,10 +23,7 @@ export const officialAgent: OfficialAgentApi = {
     callCommand("officialAgent.setModelEnabled", { modelId, enabled }),
   syncWork: (workId, target) => {
     const payload =
-      target === "short" ||
-      target === "script" ||
-      target === "wemedia" ||
-      target === undefined
+      isNonLongExternalAgentWorkType(target) || target === undefined
         ? { workId, ...(target ? { workType: target } : {}) }
         : { workId, longAgentId: target };
     return callCommand("officialAgent.syncWork", payload);

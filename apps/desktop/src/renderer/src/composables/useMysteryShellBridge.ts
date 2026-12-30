@@ -98,7 +98,7 @@ export function useMysteryShellBridge(options: MysteryShellBridgeOptions) {
     activeBookId.value
       ? options.conversationForKey(
           mysteryConversationKey(activeBookId.value),
-          "mystery"
+          `mystery:${activeBookId.value}`
         )
       : null
   );

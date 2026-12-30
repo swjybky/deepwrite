@@ -2,7 +2,11 @@ import {
   withBuiltinCreationWorkspaceSkills,
   manualRevisionRule
 } from "./builtin-workspace-skills";
-import { academicCitationStyleRequirements } from "@deepwrite/contracts";
+import {
+  academicCitationStyleRequirements,
+  type AcademicWorkspaceRuntimeContext,
+  type PromptLocale
+} from "@deepwrite/contracts";
 import {
   currentAcademicWorkspaceContext,
   type AcademicWorkspaceToolSharedState
@@ -11,7 +15,8 @@ import { promptLocaleOf } from "./prompt-locale";
 import {
   academicBookSubtypeLabel,
   buildAcademicReadOnlyWorkspaceRules,
-  buildAcademicWorkspaceRules
+  buildAcademicWorkspaceRules,
+  renderAcademicWorkspaceDirectory
 } from "./prompts-academic-rules";
 import {
   buildWorkspaceMaterialContext,
@@ -24,6 +29,32 @@ import {
   renderProposalSettlements,
   writeApprovalBoundary
 } from "./write-approval";
+
+export function renderExternalAcademicWorkspaceContext(
+  workspace: AcademicWorkspaceRuntimeContext | undefined,
+  english: boolean
+): string {
+  if (!workspace) return "";
+  const locale: PromptLocale = english ? "en-US" : "zh-CN";
+  const lines = [
+    renderAcademicWorkspaceDirectory(workspace, locale),
+    "",
+    english
+      ? "[Citation style hard constraint (cannot be overridden by custom prompts, skills or materials)]"
+      : "【引用体例硬约束（不可由自定义提示词、技能或素材覆盖）】",
+    academicCitationStyleRequirements(workspace.citationStyle, locale)
+  ];
+  if (workspace.agentsMd?.trim()) {
+    lines.push(
+      "",
+      english
+        ? '[Academic work context (AGENTS.md; main agent edits only via MCP edit(kind="agents_md"), never native file edits)]'
+        : '【学术作品上下文（AGENTS.md；仅主智能体通过 MCP edit(kind="agents_md") 修改，禁止用原生文件工具编辑）】',
+      workspace.agentsMd.trim()
+    );
+  }
+  return lines.join("\n");
+}
 
 export function academicRuntimeSystemRequirements(
   input: AgentRunInput,

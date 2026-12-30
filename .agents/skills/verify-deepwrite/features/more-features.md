@@ -1,14 +1,15 @@
 # 更多功能
 
-最近实测：2026-12-23。资源广场、双端同步批量处理：2026-12-26。广场快捷发布：2026-12-27。
+最近实测：2026-12-29（侧栏跳出独立窗口、隐藏撤销、资源广场登录门禁）。资源广场、双端同步批量处理：2026-12-26。广场快捷发布：2026-12-27。
 
 侧栏「更多功能」收纳独立聊天助手、资源广场、风向标、拆书分析、双端同步与可按需开启的 6 项扩展工具（长篇整书拆解、长篇转素材库、修改分析、文风比对、书名·简介·封面、朱雀检测）；「DW 预设」和「智能体团队」也属于更多功能，默认置顶，显示在「更多功能」上方。底部「配置更多功能」直达设置页，可置顶、开关显示与排序并一键恢复默认。旧版「云端备份」已无界面入口。
 
 ## Sub-features
 
 - `more-default-items` 展开「更多功能」并打开默认显示的独立聊天助手、短篇拆书分析、长篇拆书分析与双端同步页。
-- `more-pin` 条目三点菜单第一项是「置顶」或「取消置顶」。置顶的条目移到「更多功能」上方，取消后回到列表里。「更多功能」自身没有三点菜单，显隐在设置页切换。
-- `more-marketplace-browse` 「广场」：必须登录才能浏览技能、团队、预设、经验、试笔五类；未登录只显示「请先登录账号」和「登录」按钮，不加载列表。
+- `more-pin` 条目三点菜单含「置顶 / 取消置顶」「跳出为窗口（打开后变为前置该窗口 / 还原到主窗口）」「隐藏（附带撤销提示）」。置顶的条目移到「更多功能」上方，取消后回到列表里；「更多功能」自身没有三点菜单，显隐在「设置 → 侧边栏与更多功能」切换。
+- `more-detach-window` 侧栏条目经「跳出为窗口」打开原生独立窗口，顶栏含「置顶窗口」「还原到主窗口」，可用 `dwtest ui ... --window more-feature:<功能ID>` 驱动。
+- `more-marketplace-browse` 「广场」：必须登录才能浏览技能、团队、预设、经验（详情含「经验 / 修改记录」页签）、试笔（「试笔 / 排行」切换、模型筛选与对比）五类；未登录只显示「请先登录账号」和「登录」按钮，不加载列表。
 - `more-marketplace-publish` 广场搜索旁的「发布」直达当前分类表单。顶部「发布」标签保留五个发布入口和「我的发布」列表，可按类型筛选、开关广场展示、编辑和删除。
 - `more-rank-radar` 「风向标」抓取番茄四个榜和起点两个榜，按分类和书籍展示，并把榜单交给聊天助手；智能体可用 `query_book_ranks` 查榜。
 - `more-device-sync` 「双端同步」先选同步方式，连上后有「同步」「记录」「设置」三个标签页（不提交真实凭据；连上后的功能用本机测试网盘验证）。「同步」页同方向有至少两项可处理时，卡片顶部出现相应的批量操作。删除分为「云端已删除」「本机已删除」两组。
@@ -29,16 +30,16 @@ Preconditions:
 
 - **打标记。** `pnpm -s dwtest logs mark before-more`。
 - **展开更多功能。** 运行 `pnpm -s dwtest ui click --role button --name 更多功能 --exact`。截图保存至 `<日期>-more-features/1-more-menu.png`。全新配置下默认列出：聊天、资源广场、风向标、短篇拆书分析、长篇拆书分析、双端同步与「配置更多功能」。
-- **置顶。** 点 `pnpm -s dwtest ui click --role button --name 资源广场的更多操作`、`pnpm -s dwtest ui click --role menuitem --name 置顶 --exact`，`ui snapshot --role navigation --name 主要功能` 里「资源广场」排到「更多功能」前面。再点同一菜单的「取消置顶」还原。设置页的按钮名是 `置顶<标题>`、`取消置顶<标题>`，上移下移只在本组内生效。
+- **置顶、跳出独立窗口与隐藏撤销。** 点 `pnpm -s dwtest ui click --role button --name 资源广场的更多操作`、`pnpm -s dwtest ui click --role menuitem --name 置顶 --exact`，`ui snapshot --role navigation --name 主要功能` 里「资源广场」排到「更多功能」前面；再点同一菜单的「取消置顶」还原。点 `ui click --role button --name 风向标的更多操作`、`ui click --role menuitem --name 跳出为窗口`，用 `ui snapshot --window more-feature:rank-radar` 核对独立窗口顶栏「置顶窗口」「还原到主窗口」与 `main "风向标"`，再运行 `ui click --window more-feature:rank-radar --role button --name 还原到主窗口` 回到主窗口。点 `ui click --role button --name 风向标的更多操作`、`ui click --role menuitem --name 隐藏`，确认底部提示条出现 `button "撤销"` 后点击撤销恢复显示。设置页（「侧边栏与更多功能」）的按钮名是 `置顶<标题>`、`取消置顶<标题>`，上移下移只在本组内生效。
 - **独立聊天助手。** 运行 `pnpm -s dwtest ui click --role button --name 打开独立聊天助手`，`ui snapshot` 出现浮动 `dialog "独立聊天助手"`；点 `pnpm -s dwtest ui click --role button --name 最小化聊天助手` 收起。
 - **资源广场。** 发布、点赞和评分会真实写入，只连本机小站验证：启动时加 `MAIN_VITE_DEEPWRITE_PUBLIC_DATA_API_BASE_URL=http://127.0.0.1:<端口> MAIN_VITE_DEEPWRITE_PUBLIC_DATA_API_KEY=<本机公共凭据>`，用本机测试账号登录。
-  - 未登录：`pnpm -s dwtest ui click --role button --name 资源广场` 后只有 `heading "请先登录账号"` 和 `button "登录"`，没有内容类型和列表；点 `登录` 或标签 `发布` 弹出 `dialog "登录 DeepWrite 账号"`。登录后依次点 `技能`、`团队`、`预设`、`经验`、`试笔` 都有列表。
+  - 未登录：运行 `pnpm -s dwtest ui click --role button --name "资源广场 技能、团队、预设、经验和试笔"`（避免与「资源广场的更多操作」冲突）后只有 `heading "请先登录账号"` 和 `button "登录"`，没有内容类型和列表；点 `登录` 或标签 `发布` 弹出 `dialog "登录 DeepWrite 账号"`。登录后依次点 `技能`、`团队`、`预设`、`经验`、`试笔` 都有列表（「试笔」支持「试笔 / 排行」切换、模型筛选与「按等级排行」对比）。
   - 快捷发布：在「试笔 → 文章」点 `pnpm -s dwtest ui click --role button --name 发布 --exact`，未登录时先弹登录框，已登录时直接出现 `heading "发布试笔"`。技能、团队、预设、经验同样核对对应标题。填写标题后切回「广场」，同类快捷发布应保留输入；换类时点「取消」应留在广场、保留草稿，点「放弃并继续」才切换表单。只验证跳转时不要提交。
   - 分页：每页 20 条，只有一页时只显示「共 N 条」。翻到第 2 页看详情或切到「发布」再回来，页码和筛选不变；改筛选回到第 1 页。
   - 账号：右上角 `button "账号 <昵称>"` 里是绑定邮箱和「退出登录」；退出后回到登录提示。
   - 发布区：`发布技能`、`发布团队`、`发布预设`、`发布经验`、`发布试笔` 打开对应表单，提交后回到「我的发布」第 1 页并显示「待审核」；填到一半切到「广场」再回来，内容还在。`编辑` 打开同类表单，`删除` 先弹 `alertdialog`。
   - 预设：小站收到的内容里 `samples` 为空；审核通过后在广场点「安装」，`presets/` 多出 `mkt_<编号>_v<版本>.json`。
-  - 经验：「来源作品」只列有沉淀经验的书；正文删改后提交，原书的 `manual-revisions/distilled-experience.md` 不变。「加载」可选多本书，内容追加在「来自《名称》」标题下。
+  - 经验：「来源作品」只列有沉淀经验的书，发布表单支持勾选「随经验一起发布修改记录」并选择记录，详情页分「经验」「修改记录」双页签；正文删改后提交，原书的 `manual-revisions/distilled-experience.md` 不变。「加载」可选多本书，内容追加在「来自《名称》」标题下。
 - **默认主视图项。** 依次按描述子串点击并核对右侧 `main` 出现（不点「开始分析」等真实模型调用按钮，也不点调用原生文件框的导入按钮）：
   - `pnpm -s dwtest ui click --role button --name "整篇分析，支持最多 10 本联合提炼"` → `main "短篇拆书分析"`（核对「导入文本」按钮及空态支持 `TXT` / `Markdown` / `EPUB` 提示）
   - `pnpm -s dwtest ui click --role button --name "分批提炼长篇剧情、人物与文风"` → `main "长篇拆书分析"`（核对「导入 TXT / EPUB」与「章节文件夹」按钮及 `TXT / Markdown / EPUB` 提示）

@@ -102,3 +102,16 @@ export function buildMysteryFollowUpContextLines(
 ): string[] {
   return ["【本轮刷新后的剧本杀工作区结构快照】", renderMysteryNavigation(ctx)];
 }
+
+export function renderExternalMysteryWorkspaceContext(
+  ctx: MysteryWorkspaceRuntimeContext | undefined,
+  english: boolean
+): string {
+  if (!ctx) return "";
+  return [
+    english
+      ? "[Current-turn mystery workspace snapshot (read documents on demand via MCP read; main agent updates agents_md and board_spec only via MCP edit)]"
+      : "【本轮剧本杀工作区结构快照（正文请按需用 MCP read 读取；agents_md 与 board_spec 仅主智能体通过 MCP edit 修改）】",
+    renderMysteryNavigation(ctx)
+  ].join("\n");
+}
