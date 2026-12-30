@@ -2,21 +2,20 @@
   "schemaVersion": 1,
   "enabled": true,
   "channel": "stable",
-  "version": "2.1.2",
-  "title": "DeepWrite 2.1.2",
-  "publishedAt": "2026-12-27T16:25:01Z",
+  "version": "2.1.3",
+  "title": "DeepWrite 2.1.3",
+  "publishedAt": "2026-12-30T13:41:22Z",
   "releaseNotes": [
-    "资源广场重做：技能、团队、预设、经验和试笔放在一起，登录后即可浏览和安装。手搓经验可以带着修改记录一起发布和加载，自己发布的内容集中在「发布」里管理。",
-    "长篇可以导出为 Word 和 EPUB：合并成一个 Word 时按番茄规则设置章名，EPUB 自动生成目录，也可以每章一个文件。",
-    "写作可以使用本机的 Pi，支持 ChatGPT 账号登录。Antigravity、Codex、Claude Code 和 Pi 统一放在「设置 → 外部提供商」。",
-    "语音和图片模型并入「自定义模型」，用标签切换。官方小站模型会显示价格，小站密钥也能用于 DeepSeek 语音和联网搜索。",
-    "「更多功能」里的功能可以置顶到侧栏，也能在单独的窗口里打开。DW 预设和智能体团队默认置顶。",
-    "双端同步遇到多项删除、冲突或异常时可以一次处理。网盘同步被限流或断线后会保留已完成的部分，下载中断后接着下。",
-    "外部智能体可以搜索整部作品，在长篇正文里追加和插入内容。连续性账本最新一条可以由智能体提议删除，必须由你确认才会生效。",
-    "修复智能体因工具参数出错而反复重试、Antigravity 无法修改 DW 预设等问题，Antigravity 连续追问时响应更快。"
+    "给作品绑定素材或技能时，可以选择整个库，也可以展开库，只勾选需要的条目。",
+    "单条消息最多可添加 20 个附件，其中图片最多 8 张。对话框会显示上下文已用百分比。",
+    "剧本杀和学术写作也能在「模型配置」中选择官方智能体和 Antigravity。",
+    "朗读短篇和长篇正文时，编辑器会跟随并高亮当前段落。手动滚动后，点「回到朗读位置」即可继续跟随。",
+    "手搓修改记录支持拖入 Markdown 文件、覆盖导入和按范围清空。长篇的空白章节也能查看全书记录和沉淀经验。",
+    "短篇选择紧凑排版后，导出 TXT 和 Markdown 时，章节标题和正文之间不再多出空行。",
+    "等待模型回复时不再误报排队。模型服务商拦截输出时会显示原因，长篇列表加载失败时可以复制错误详情和错误码。"
   ],
   "mandatory": false,
   "minimumSupportedVersion": "1.0.0",
-  "releasePage": "https://github.com/swjybky/deepwrite/releases/tag/v2.1.2",
+  "releasePage": "https://github.com/swjybky/deepwrite/releases/tag/v2.1.3",
   "feedUrl": "https://github.com/swjybky/deepwrite/releases/latest/download"
 }
