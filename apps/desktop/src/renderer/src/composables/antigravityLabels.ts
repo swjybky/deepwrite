@@ -8,7 +8,8 @@ export const antigravityT = registerFeatureMessages("antigravity", {
     updateCli: "请先将 Antigravity CLI 升级到 1.5.16 或更高版本。",
     nativeAgent: "原生智能体",
     disabled: "Antigravity 已关闭",
-    enableHelp: "到 设置 → 外部提供商 → Antigravity 打开，或改选其他模型。",
+    enableHelp:
+      "Antigravity 已关闭。请在「设置 → 外部提供商 → Antigravity」中启用，或改选其他模型。",
     saveFailed: "Antigravity 开关未保存，已恢复原设置。",
     modelMissing: "模型已下线",
     reselect: "所选 Antigravity 模型或思考等级不可用，请刷新模型列表后重选。",
@@ -33,9 +34,9 @@ export const antigravityT = registerFeatureMessages("antigravity", {
     relogin: "已重新登录。刷新以获取当前账号的模型。",
     model_missing: "所选模型不可用，请刷新后重选。",
     unsupportedWorkspace:
-      "当前上下文不支持 Antigravity，已阻止回退到基础默认模型。请切换模型或回到短篇/剧本/自媒体/学术/剧本杀/长篇作品后重试。",
+      "当前对话不支持所选智能体，未自动切换到默认模型。请打开作品或改选其他模型。",
     officialAgentUnsupportedWorkspace:
-      "当前上下文不支持官方智能体，已阻止回退到基础默认模型。请切换模型或回到短篇/剧本/自媒体/学术/剧本杀/长篇作品后重试。",
+      "当前对话不支持官方智能体，未自动切换到默认模型。请打开作品或改选其他模型。",
     refreshFailed: "刷新失败：{reason}。",
     keptList: "刷新失败：{reason}，继续使用 {time} 的列表。"
   },
@@ -46,7 +47,7 @@ export const antigravityT = registerFeatureMessages("antigravity", {
     nativeAgent: "Native agent",
     disabled: "Antigravity is off",
     enableHelp:
-      "Turn it on in Settings → External providers → Antigravity, or choose another model.",
+      "Antigravity is off. Turn it on in Settings → External providers → Antigravity or choose another model.",
     saveFailed:
       "Could not save the Antigravity switch. Restored the previous setting.",
     modelMissing: "Model no longer available",
@@ -74,9 +75,9 @@ export const antigravityT = registerFeatureMessages("antigravity", {
     model_missing:
       "The selected model is unavailable. Refresh and choose again.",
     unsupportedWorkspace:
-      "This context does not support Antigravity. Blocked silent fallback to the base default model—switch models or return to a short, script, WeMedia, academic, mystery, or novel work.",
+      "The selected agent isn't available in this chat. DeepWrite didn't switch to the default model. Open a writing project or choose another model.",
     officialAgentUnsupportedWorkspace:
-      "This context does not support Official Agent. Blocked silent fallback to the base default model—switch models or return to a short, script, WeMedia, academic, mystery, or novel work.",
+      "Official Agent isn't available in this chat. DeepWrite didn't switch to the default model. Open a writing project or choose another model.",
     refreshFailed: "Refresh failed: {reason}.",
     keptList: "Refresh failed: {reason}. Still using the list from {time}."
   }

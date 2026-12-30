@@ -90,7 +90,7 @@ export async function runAgent(
   )
     throw new ExternalControlError(
       "external.invalid_input",
-      "Antigravity 仅支持短篇、剧本、自媒体、学术、剧本杀和长篇作品。"
+      "Antigravity 和官方智能体只能用于作品。请传入 workId，而不是 libraryId。"
     );
   return parseRun(
     await context.windowRequest({

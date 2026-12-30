@@ -5,10 +5,11 @@ export const antigravitySettingsT = registerFeatureMessages(
   {
     "zh-CN": {
       intro:
-        "用 Google 的原生智能体写短篇、剧本、自媒体和长篇。需要 Antigravity CLI 和 Google 账号。",
+        "用 Google 的原生智能体辅助写作。需安装 Antigravity CLI 并登录 Google 账号。",
       enable: "启用",
-      useInFiction: "在短篇、剧本、自媒体和长篇中使用 Antigravity",
-      enableHint: "在短篇、剧本、自媒体和长篇的模型选择器中显示 Antigravity。",
+      useInFiction:
+        "在短篇、长篇、剧本、自媒体、剧本杀和学术写作中使用 Antigravity",
+      enableHint: "开启后，可在作品对话的「模型配置」中选择 Antigravity。",
       networkSection: "网络",
       systemProxy: "系统代理",
       systemProxyHint:
@@ -126,12 +127,12 @@ export const antigravitySettingsT = registerFeatureMessages(
     },
     "en-US": {
       intro:
-        "Write fiction, screenplays, and WeMedia articles with Google's native agent. Requires the Antigravity CLI and a Google account.",
+        "Write with Google's native agent. Install the Antigravity CLI and sign in with your Google account.",
       enable: "Enable",
       useInFiction:
-        "Use Antigravity in short fiction, screenplays, WeMedia, and long fiction",
+        "Use Antigravity for short stories, novels, scripts, WeMedia, murder mysteries, and academic writing",
       enableHint:
-        "Shows Antigravity in the model picker for short fiction, screenplays, WeMedia, and long fiction.",
+        "In a project chat, open Model settings and choose Antigravity.",
       networkSection: "Network",
       systemProxy: "System proxy",
       systemProxyHint:

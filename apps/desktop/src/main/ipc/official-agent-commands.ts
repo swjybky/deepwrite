@@ -613,7 +613,7 @@ export async function prepareOfficialAgentMappingBundle(
   } else {
     throw new OfficialAgentConfigError(
       "work_required",
-      "官方智能体需要在短篇、剧本、自媒体、学术、剧本杀或长篇作品空间中使用。"
+      siteAgentMessages[locale].work_required
     );
   }
 

@@ -99,7 +99,7 @@ export default {
     priceOutput: "Output",
     priceIn: "In",
     priceOut: "Out",
-    workRequired: "Use this model in a writing workspace.",
+    workRequired: "Open a writing project to select this model.",
     customModels: "Custom models",
     freeModels: "Free models",
     minimal: "Minimal",

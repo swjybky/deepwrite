@@ -93,7 +93,7 @@ export default {
     priceOutput: "输出",
     priceIn: "入",
     priceOut: "出",
-    workRequired: "该模型需在作品工作区内使用。",
+    workRequired: "请先打开作品，再选择此模型。",
     customModels: "自定义模型",
     freeModels: "免费模型",
     minimal: "最低",

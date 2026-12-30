@@ -2,7 +2,7 @@ import type { AppLocale } from "./locale";
 
 export const siteAgentMessages = {
   "zh-CN": {
-    work_required: "该模型需在作品工作区内使用。",
+    work_required: "请在作品工作区使用此模型。",
     site_insufficient_balance: "官方小站人民币余额不足，请充值或叠加新密钥。",
     all_projects_busy: "当前运行中的作品数已达上限，请等待任一任务结束后再试。",
     model_not_found: "此密钥无法使用该模型，请刷新模型目录。",
@@ -12,7 +12,7 @@ export const siteAgentMessages = {
     session_token_failed: "官方小站模型会话票据无效，请重试。"
   },
   "en-US": {
-    work_required: "Use this model in a writing workspace.",
+    work_required: "Open a writing project to use this model.",
     site_insufficient_balance:
       "Insufficient Official Site CNY balance. Top up or merge another key.",
     all_projects_busy:
