@@ -11,6 +11,7 @@ import {
 import { createHash } from "node:crypto";
 import {
   ANTIGRAVITY_MATERIAL_RULE_PATH,
+  buildWorkMappingSources,
   prepareAntigravityDirectories,
   prepareAntigravityMapping,
   readMappingFiles,
@@ -18,6 +19,7 @@ import {
 } from "./antigravity-mapping";
 import { MATERIAL_INDEX_PATH } from "./work-mapping-layout";
 import { LongWorkspaceService } from "./long-workspace-service";
+import { MysteryWorkspaceService } from "./mystery-store";
 import {
   antigravityMappingChanges,
   applyAntigravityMappingWriteback
@@ -1016,6 +1018,178 @@ describe("Antigravity Core mapping", () => {
         },
         store,
         unusedLong
+      );
+      expect(applied).toEqual([
+        {
+          path: material.path,
+          libraryId: materialLibrary.id,
+          status: "applied"
+        }
+      ]);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it("maps an academic work with flat linkedMaterialIds/linkedSkillIds and writes back edits", async () => {
+    const root = await makeTemporaryRoot("dw-ag-academic-");
+    try {
+      const store = new FolderCatalogStore({ userDataPath: root });
+      await store.migrateSnapshot(catalogFixture());
+      const created = await store.createAcademicBook({
+        title: "因果推断论文",
+        subtype: "empirical_paper",
+        citationStyle: "gbt7714"
+      });
+      const snapshot = await store.indexSnapshot();
+      const materialLibrary = snapshot.materials[0]!;
+      const skillLibrary = snapshot.skills[0]!;
+      await store.updateBook({
+        bookId: created.resource.id,
+        baseProjectRevision: created.resource.projectRevision,
+        linkedMaterialIds: [materialLibrary.id],
+        linkedSkillIds: [skillLibrary.id]
+      });
+      const { cwd } = await prepareAntigravityMapping(
+        root,
+        {
+          ...input,
+          workType: "academic",
+          workId: created.resource.id
+        },
+        store,
+        unusedLong
+      );
+      const files = await readMappingFiles(
+        join(cwd, ".deepwrite", "manifest.json"),
+        created.resource.id
+      );
+      const material = files.find(({ kind }) => kind === "material")!;
+      const skill = files.find(({ kind }) => kind === "skill")!;
+      expect(material).toBeTruthy();
+      expect(skill).toBeTruthy();
+      await writeFile(join(cwd, material.path), "学术更新后的素材\n");
+      const changes = await antigravityMappingChanges(
+        root,
+        created.resource.id,
+        store,
+        unusedLong
+      );
+      expect(changes).toHaveLength(1);
+      expect(changes[0]).toMatchObject({
+        path: material.path,
+        libraryId: materialLibrary.id,
+        conflict: false
+      });
+      const applied = await applyAntigravityMappingWriteback(
+        root,
+        {
+          workId: created.resource.id,
+          entries: [{ path: material.path, action: "apply" }]
+        },
+        store,
+        unusedLong
+      );
+      expect(applied).toEqual([
+        {
+          path: material.path,
+          libraryId: materialLibrary.id,
+          status: "applied"
+        }
+      ]);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it("maps a mystery work via MysteryWorkspaceService, builds cloud sources, and writes back edits", async () => {
+    const root = await makeTemporaryRoot("dw-ag-mystery-");
+    try {
+      const store = new FolderCatalogStore({ userDataPath: root });
+      await store.migrateSnapshot(catalogFixture());
+      const workspaceDir = join(root, "workspace");
+      await mkdir(workspaceDir, { recursive: true });
+      const mysteryService = new MysteryWorkspaceService({
+        userDataPath: root
+      });
+      const created = await mysteryService.createAtPath(workspaceDir, {
+        title: "雾钟山庄",
+        genre: "硬核推理",
+        boardSpec: {
+          playerCount: 6,
+          actCountTarget: 3,
+          narrativePerson: "second",
+          summary: "时钟诡计"
+        }
+      });
+      const snapshot = await store.indexSnapshot();
+      const materialLibrary = snapshot.materials[0]!;
+      const skillLibrary = snapshot.skills[0]!;
+      await mysteryService.updateBindings({
+        bookId: created.book.id,
+        expectedRevision: created.book.revision,
+        linkedMaterialIds: [materialLibrary.id],
+        linkedSkillIds: [skillLibrary.id]
+      });
+      const bundle = await buildWorkMappingSources(
+        {
+          ...input,
+          workType: "mystery",
+          workId: created.book.id
+        },
+        store,
+        unusedLong,
+        mysteryService
+      );
+      expect(bundle.workId).toBe(created.book.id);
+      expect(bundle.sources.some((source) => source.kind === "material")).toBe(
+        true
+      );
+      expect(bundle.sources.some((source) => source.kind === "skill")).toBe(
+        true
+      );
+
+      const { cwd } = await prepareAntigravityMapping(
+        root,
+        {
+          ...input,
+          workType: "mystery",
+          workId: created.book.id
+        },
+        store,
+        unusedLong,
+        mysteryService
+      );
+      const files = await readMappingFiles(
+        join(cwd, ".deepwrite", "manifest.json"),
+        created.book.id
+      );
+      const material = files.find(({ kind }) => kind === "material")!;
+      expect(material).toBeTruthy();
+      await writeFile(join(cwd, material.path), "剧本杀更新后的素材\n");
+      const changes = await antigravityMappingChanges(
+        root,
+        created.book.id,
+        store,
+        unusedLong,
+        () => Promise.resolve([]),
+        mysteryService
+      );
+      expect(changes).toHaveLength(1);
+      expect(changes[0]).toMatchObject({
+        path: material.path,
+        libraryId: materialLibrary.id,
+        conflict: false
+      });
+      const applied = await applyAntigravityMappingWriteback(
+        root,
+        {
+          workId: created.book.id,
+          entries: [{ path: material.path, action: "apply" }]
+        },
+        store,
+        unusedLong,
+        mysteryService
       );
       expect(applied).toEqual([
         {

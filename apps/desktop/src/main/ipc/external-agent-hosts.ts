@@ -3,9 +3,10 @@ import {
   type ExternalAgentTeamContext
 } from "./external-agent-team";
 import {
-  scriptScreenplayFormatRequirements,
   SiteModelRouteSchema,
-  type LocalAgentProvider
+  type AcademicAgentProfile,
+  type LocalAgentProvider,
+  type MysteryAgentProfile
 } from "@deepwrite/contracts";
 import type { LocalAgentSetup } from "../local-agent-setup";
 import { nativeLocale } from "../native-i18n";
@@ -22,6 +23,7 @@ import type {
   WeMediaAgentProfile
 } from "@deepwrite/contracts";
 import {
+  appendExternalWorkHardConstraints,
   buildExternalAgentMappingPayload,
   requestAntigravityWork
 } from "../antigravity";
@@ -70,7 +72,9 @@ type WorkArgs = [
     ShortWorkspaceAgentProfile | ScriptWorkspaceAgentProfile | undefined,
   longProfile: LongAgentProfile | undefined,
   wemediaProfile?: WeMediaAgentProfile | undefined,
-  presetManagement?: PresetManagementRuntimeContext | undefined
+  presetManagement?: PresetManagementRuntimeContext | undefined,
+  academicProfile?: AcademicAgentProfile | undefined,
+  mysteryProfile?: MysteryAgentProfile | undefined
 ];
 
 async function prepareMappedWork(
@@ -82,11 +86,19 @@ async function prepareMappedWork(
     shortProfile,
     longProfile,
     wemediaProfile,
-    presetManagement
+    presetManagement,
+    academicProfile,
+    mysteryProfile
   ]: WorkArgs
 ) {
-  const { longWorkspace, shortWorkspace, scriptWorkspace, wemediaWorkspace } =
-    payload.workspaceContext ?? {};
+  const {
+    longWorkspace,
+    shortWorkspace,
+    scriptWorkspace,
+    wemediaWorkspace,
+    academicWorkspace,
+    mysteryWorkspace
+  } = payload.workspaceContext ?? {};
   const work =
     longWorkspace && longProfile
       ? {
@@ -112,7 +124,27 @@ async function prepareMappedWork(
                 workType: "wemedia" as const,
                 agent: wemediaProfile
               }
-            : undefined;
+            : academicWorkspace && academicProfile
+              ? {
+                  workId: academicWorkspace.id,
+                  workType: "academic" as const,
+                  agent: academicProfile,
+                  hardConstraints: {
+                    citationStyle: academicWorkspace.citationStyle
+                  }
+                }
+              : mysteryWorkspace && mysteryProfile
+                ? {
+                    workId: mysteryWorkspace.bookId,
+                    workType: "mystery" as const,
+                    agent: mysteryProfile,
+                    hardConstraints: {
+                      narrativePerson:
+                        mysteryWorkspace.workspaceIndex.boardSpec
+                          .narrativePerson
+                    }
+                  }
+                : undefined;
   if (!work || !ctx.antigravityBridgeEntry)
     throw new Error("Missing local workspace or bridge.");
   const { workId, workType, agent } = work;
@@ -123,19 +155,19 @@ async function prepareMappedWork(
     workId,
     locale
   );
-  const mainPrompt =
-    workType === "script"
-      ? profile.systemPrompt +
-        "\n\n" +
-        scriptScreenplayFormatRequirements(locale).trim()
-      : profile.systemPrompt;
+  const mainPrompt = appendExternalWorkHardConstraints(
+    workType,
+    profile.systemPrompt,
+    locale,
+    "hardConstraints" in work ? work.hardConstraints : undefined
+  );
   const instructions = buildExternalAgentMappingPayload(
     { workId, workType },
     mainPrompt,
     locale,
     members,
     channel,
-    presetManagement
+    workType === "academic" ? undefined : presetManagement
   );
   const mapping = await requestAntigravityWork(
     ctx.supervisor.requestCommand.bind(ctx.supervisor),
@@ -367,7 +399,9 @@ export const externalAgentHosts = {
               | undefined,
             longProfile: LongAgentProfile | undefined,
             wemediaProfile?: WeMediaAgentProfile | undefined,
-            presetManagement?: PresetManagementRuntimeContext | undefined
+            presetManagement?: PresetManagementRuntimeContext | undefined,
+            academicProfile?: AcademicAgentProfile | undefined,
+            mysteryProfile?: MysteryAgentProfile | undefined
           ): Promise<ExternalAgentRuntime> {
             const { bundle, target } = await prepareOfficialAgentMappingBundle(
               ctx,
@@ -376,7 +410,9 @@ export const externalAgentHosts = {
               shortProfile,
               longProfile,
               wemediaProfile,
-              presetManagement
+              presetManagement,
+              academicProfile,
+              mysteryProfile
             );
             if (generation !== ticketContext.tokenCache.credentialGeneration)
               throw new OfficialAgentConfigError(

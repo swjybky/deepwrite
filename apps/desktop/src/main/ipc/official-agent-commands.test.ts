@@ -1,9 +1,21 @@
 import { describe, expect, it, vi } from "vitest";
+import {
+  ACADEMIC_TERMINOLOGY_DOCUMENT_ID,
+  ACADEMIC_THESIS_OVERVIEW_DOCUMENT_ID,
+  DEFAULT_ACADEMIC_AGENT_PROFILES,
+  buildEmptyMysteryWorkspaceIndex,
+  createDefaultMysteryTruthDocuments,
+  createShortWorkspaceContentRevision,
+  getDefaultMysteryAgentProfile
+} from "@deepwrite/contracts";
 import type {
   AntigravityUtilityRequest,
   ExternalAgentMappingPayload
 } from "../antigravity";
-import { fetchOfficialAgentMappingBundle } from "./official-agent-commands";
+import {
+  fetchOfficialAgentMappingBundle,
+  prepareOfficialAgentMappingBundle
+} from "./official-agent-commands";
 
 describe("fetchOfficialAgentMappingBundle", () => {
   it("preserves member tools configuration and parses subagent roster from core", async () => {
@@ -106,5 +118,130 @@ describe("fetchOfficialAgentMappingBundle", () => {
         nativeName: "story-designer-1a2b"
       }
     ]);
+  });
+
+  it("prepares official-agent mapping bundles for academic (with citation style) and mystery (with narrative person)", async () => {
+    const emptyRev = createShortWorkspaceContentRevision("");
+    const requestCommand = vi.fn<AntigravityUtilityRequest>(
+      async (_service, command) => ({
+        requestId: command.id,
+        status: "accepted" as const,
+        payload: {
+          workId: (command.payload as { workId: string }).workId,
+          treeHash: "a".repeat(64),
+          sources: []
+        }
+      })
+    );
+    const ctx = {
+      supervisor: { requestCommand },
+      requireAgentTeamConfigStore: () => ({}) as never
+    };
+
+    const academicResult = await prepareOfficialAgentMappingBundle(
+      ctx,
+      {
+        sessionId: "s_acad",
+        message: "润色引言",
+        workspaceContext: {
+          academicWorkspace: {
+            id: "book_acad_oa",
+            title: "学术论文",
+            subtype: "empirical_paper",
+            citationStyle: "ieee",
+            readSource: "inline",
+            projectRevision: 1,
+            foundation: {
+              thesisOverview: {
+                id: ACADEMIC_THESIS_OVERVIEW_DOCUMENT_ID,
+                title: "总述",
+                revision: emptyRev,
+                characters: 0
+              },
+              terminology: {
+                id: ACADEMIC_TERMINOLOGY_DOCUMENT_ID,
+                title: "术语",
+                revision: emptyRev,
+                characters: 0
+              },
+              cards: []
+            },
+            frameworkStages: [],
+            manuscript: { chapters: [], sections: [] }
+          }
+        }
+      },
+      "zh-CN",
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      DEFAULT_ACADEMIC_AGENT_PROFILES[0]
+    );
+    expect(academicResult.target).toBe("academic");
+    expect(academicResult.bundle.workId).toBe("book_acad_oa");
+    const acadPayload = requestCommand.mock.calls[0]![1].payload as {
+      workType: string;
+      instructions: string;
+    };
+    expect(acadPayload.workType).toBe("academic");
+    expect(acadPayload.instructions).toContain("IEEE");
+
+    const now = "2026-12-30T00:00:00.000Z";
+    const mysteryManifest = {
+      kind: "deepwrite.mystery-book" as const,
+      schemaVersion: 1 as const,
+      id: "mys_oa_01",
+      title: "雾钟山庄",
+      genre: "硬核推理" as const,
+      status: "editing" as const,
+      boardSpec: {
+        playerCount: 6,
+        actCountTarget: 3,
+        narrativePerson: "first" as const,
+        summary: ""
+      },
+      linkedMaterialIds: [],
+      linkedSkillIds: [],
+      truthDocuments: createDefaultMysteryTruthDocuments(),
+      roles: [{ id: "role_1", name: "沈修", tag: "", order: 1 }],
+      acts: [{ id: "act_1", title: "第一幕", order: 1 }],
+      clueRounds: [],
+      revision: 0,
+      createdAt: now,
+      updatedAt: now
+    };
+    const mysteryResult = await prepareOfficialAgentMappingBundle(
+      ctx,
+      {
+        sessionId: "s_mys",
+        message: "写第一幕",
+        workspaceContext: {
+          mysteryWorkspace: {
+            bookId: mysteryManifest.id,
+            title: mysteryManifest.title,
+            genre: mysteryManifest.genre,
+            activeAgentId: "mystery",
+            focus: { stage: "scripts" },
+            workspaceIndex: buildEmptyMysteryWorkspaceIndex(mysteryManifest)
+          }
+        }
+      },
+      "zh-CN",
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      getDefaultMysteryAgentProfile("mystery")
+    );
+    expect(mysteryResult.target).toBe("mystery");
+    expect(mysteryResult.bundle.workId).toBe("mys_oa_01");
+    const mysPayload = requestCommand.mock.calls[1]![1].payload as {
+      workType: string;
+      instructions: string;
+    };
+    expect(mysPayload.workType).toBe("mystery");
+    expect(mysPayload.instructions).toContain("第一人称「我」");
   });
 });

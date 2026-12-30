@@ -50,9 +50,13 @@ export type {
 } from "./mystery";
 export { buildAntigravityShortTools } from "./short-agent-tools/antigravity-tools";
 export { buildAntigravityWeMediaTools } from "./wemedia-agent-tools/antigravity-tools";
+export { buildAntigravityAcademicTools } from "./academic-agent-tools/antigravity-tools";
+export { buildAntigravityMysteryTools } from "./mystery/antigravity-tools";
 export { buildAntigravityLongTools } from "./long-agent-tools/antigravity-tools";
 export { createExternalAgentWritingTools } from "./external-agent-writing-tools";
 export { renderExternalLongWorkspaceContext } from "./prompts-long";
+export { renderExternalAcademicWorkspaceContext } from "./prompts-academic";
+export { renderExternalMysteryWorkspaceContext } from "./mystery/prompts-navigation";
 export { AsyncEventQueue } from "./kernel/async-event-queue";
 export {
   renderWriteApprovalResults,

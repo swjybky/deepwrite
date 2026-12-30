@@ -10,11 +10,13 @@ import {
   AntigravityWritebackResultSchema,
   type AntigravityMappingChange,
   type AntigravityWritebackEntry,
-  type AntigravityWritebackResult
+  type AntigravityWritebackResult,
+  type NonLongExternalAgentWorkType
 } from "./antigravity";
 import { EnvelopeBaseSchema } from "./envelope";
 import { type LongAgentId } from "./long-workspace/agents";
 import { LongBookIdSchema } from "./long-workspace/ids";
+import { MysteryBookIdSchema } from "./mystery/manifest";
 
 // Keep caller deadlines above the complete bounded handshake, including one
 // token renewal and retry. Individual stages report their own failures.
@@ -585,6 +587,21 @@ export const OfficialAgentCommandSchemas = [
         rules: z.string().min(1),
         members: z.array(OfficialAgentTeamMemberSchema)
       }),
+      AntigravityWorkInputSchema.extend({
+        workType: z.literal("academic"),
+        instructions: z.string().min(1),
+        rules: z.string().min(1),
+        members: z.array(OfficialAgentTeamMemberSchema)
+      }),
+      z.object({
+        workId: MysteryBookIdSchema.pipe(
+          AntigravityWorkInputSchema.shape.workId
+        ),
+        workType: z.literal("mystery"),
+        instructions: z.string().min(1),
+        rules: z.string().min(1),
+        members: z.array(OfficialAgentTeamMemberSchema)
+      }),
       z
         .object({
           workId: LongBookIdSchema,
@@ -691,7 +708,7 @@ export interface OfficialAgentApi {
   ): Promise<OfficialAgentConfigState>;
   syncWork(
     workId: string,
-    target?: LongAgentId | "short" | "script" | "wemedia"
+    target?: LongAgentId | NonLongExternalAgentWorkType
   ): Promise<OfficialAgentSyncWorkResult>;
   mappingChanges(workId: string): Promise<AntigravityMappingChange[]>;
   applyMappingWriteback(

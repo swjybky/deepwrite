@@ -75,7 +75,7 @@ export function useConversationModelOptions(options: {
       options.models,
       Boolean(
         options.agentBookId &&
-        ["short", "script", "wemedia", "long"].includes(
+        ["short", "script", "wemedia", "academic", "mystery", "long"].includes(
           options.agentWorkspaceType ?? ""
         )
       )

@@ -15,7 +15,9 @@ import { OfficialAgentTransportError } from "./official-agent-ws-transport";
 import {
   AsyncEventQueue,
   createExternalAgentWritingTools,
+  renderExternalAcademicWorkspaceContext,
   renderExternalLongWorkspaceContext,
+  renderExternalMysteryWorkspaceContext,
   renderProposalSettlements,
   type AgentRunInput,
   type AgentRuntimeEvent,
@@ -609,10 +611,22 @@ async function executeOfficialAgent(
       input.proposalSettlements,
       input.promptLocale
     );
-    const workspaceContext = renderExternalLongWorkspaceContext(
-      input.workspaceContext?.longWorkspace,
-      english
-    );
+    const workspaceContext = [
+      renderExternalLongWorkspaceContext(
+        input.workspaceContext?.longWorkspace,
+        english
+      ),
+      renderExternalAcademicWorkspaceContext(
+        input.workspaceContext?.academicWorkspace,
+        english
+      ),
+      renderExternalMysteryWorkspaceContext(
+        input.workspaceContext?.mysteryWorkspace,
+        english
+      )
+    ]
+      .filter(Boolean)
+      .join("\n\n");
     const prompt = [
       ...(settlements ? [{ type: "text" as const, text: settlements }] : []),
       ...(workspaceContext

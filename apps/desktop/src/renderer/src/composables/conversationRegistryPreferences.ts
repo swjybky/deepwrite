@@ -6,10 +6,11 @@ import type {
   AgentConversationController,
   AgentRunSettings
 } from "./useAgentConversation";
-import type {
-  AgentModelSelection,
-  AgentRunPreferences,
-  AgentRunPreferencesByScope
+import {
+  resolveAgentRunPreferencesForScope,
+  type AgentModelSelection,
+  type AgentRunPreferences,
+  type AgentRunPreferencesByScope
 } from "../utils/agentRunPreferences";
 import { RUN_PREFERENCES_PERSISTENCE_KEY } from "../stores/conversationStore";
 import { initialThinkingLevel } from "./agent-conversation/run-settings";
@@ -187,7 +188,10 @@ export function createConversationRegistryPreferences(
     }
     for (const [key, conversation] of entries) {
       const scope = options.store.scopeForKey(key) ?? "general";
-      const preferences = options.store.agentRunPreferences.value[scope];
+      const preferences = resolveAgentRunPreferencesForScope(
+        options.store.agentRunPreferences.value,
+        scope
+      );
       if (preferences) {
         applyAgentRunPreferences(conversation, preferences);
       }

@@ -127,3 +127,41 @@ it.each(["reject", "switch to automatic"] as const)(
     }
   }
 );
+
+it("isolates activeConversation scopes per mystery book id", () => {
+  setActivePinia(createPinia());
+  const calls: Array<{ key: string; scope: string }> = [];
+  const scope = effectScope();
+  try {
+    const bridge = scope.run(() =>
+      useMysteryShellBridge({
+        createBookDialogOpen: ref(false),
+        selectedResourceId: ref(""),
+        showConversation: vi.fn(),
+        fallbackResourceId: () => "",
+        conversationForKey: (key, conversationScope) => {
+          calls.push({ key, scope: conversationScope });
+          return {
+            key,
+            scope: conversationScope
+          } as unknown as AgentConversationController;
+        },
+        findConversation: () => undefined,
+        loadLongBooks: async () => undefined,
+        notifications: { error: vi.fn() }
+      })
+    )!;
+    const store = useMysteryWorkspaceStore();
+    store.activeBookId = "mys_book_a";
+    expect(bridge.activeConversation.value).toBeTruthy();
+    store.activeBookId = "mys_book_b";
+    expect(bridge.activeConversation.value).toBeTruthy();
+    expect(calls).toEqual([
+      { key: "mystery:mys_book_a:chat", scope: "mystery:mys_book_a" },
+      { key: "mystery:mys_book_b:chat", scope: "mystery:mys_book_b" }
+    ]);
+  } finally {
+    scope.stop();
+    setActivePinia(undefined);
+  }
+});

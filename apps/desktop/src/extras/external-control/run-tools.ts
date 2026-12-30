@@ -84,11 +84,13 @@ export async function runAgent(
     target.kind !== "short" &&
     target.kind !== "script" &&
     target.kind !== "wemedia" &&
+    target.kind !== "academic" &&
+    target.kind !== "mystery" &&
     target.kind !== "long"
   )
     throw new ExternalControlError(
       "external.invalid_input",
-      "Antigravity 仅支持短篇、剧本、自媒体和长篇作品。"
+      "Antigravity 仅支持短篇、剧本、自媒体、学术、剧本杀和长篇作品。"
     );
   return parseRun(
     await context.windowRequest({

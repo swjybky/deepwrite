@@ -43,6 +43,7 @@ import {
 } from "./antigravity-login.test-support";
 import { AntigravitySetup } from "./antigravity-setup";
 import { handleAntigravitySetupCommand } from "./ipc/antigravity-commands";
+import { preparePresetManagementRunContext } from "./preset-management-run-context";
 import type { IpcCommandContext } from "./ipc/command-types";
 import { releaseConversationRun } from "./ipc/conversation-operation-guard";
 import { handleSessionCommands } from "./ipc/session-commands";
@@ -2643,3 +2644,81 @@ it.each(["network", "timeout"] as const)(
     expect(catalog).toHaveBeenCalledTimes(2);
   }
 );
+
+it("builds academic and mystery external mapping rules with hard constraints and blocks DW presets for academic", async () => {
+  const academicPrompt = antigravity.appendExternalWorkHardConstraints(
+    "academic",
+    "Academic main prompt",
+    "zh-CN",
+    { citationStyle: "gbt7714" }
+  );
+  const academicPayload = antigravity.buildExternalAgentMappingPayload(
+    { workId: "book-acad-1", workType: "academic" },
+    academicPrompt,
+    "zh-CN",
+    undefined,
+    "antigravity",
+    {
+      scope: { bookType: "academic", bookId: "book-acad-1" },
+      description: "Should never appear for academic"
+    }
+  );
+  expect(academicPayload.workType).toBe("academic");
+  expect(academicPayload.instructions).toContain("GB/T 7714");
+  expect(academicPayload.rules).toContain("[待补引用:");
+  expect(academicPayload.rules).not.toContain("list_dw_presets");
+
+  const mysteryPrompt = antigravity.appendExternalWorkHardConstraints(
+    "mystery",
+    "Mystery main prompt",
+    "zh-CN",
+    { narrativePerson: "second" }
+  );
+  const mysteryPayload = antigravity.buildExternalAgentMappingPayload(
+    { workId: "mys_01", workType: "mystery" },
+    mysteryPrompt,
+    "zh-CN",
+    undefined,
+    "antigravity",
+    {
+      scope: { bookType: "mystery", bookId: "mys_01" },
+      description: "Mystery preset management"
+    }
+  );
+  expect(mysteryPayload.workType).toBe("mystery");
+  expect(mysteryPayload.instructions).toContain("第二人称「你」");
+  expect(mysteryPayload.rules).toContain("player_visible");
+  expect(mysteryPayload.rules).toContain("board_spec");
+  expect(mysteryPayload.rules).toContain("list_dw_presets");
+
+  const teams = {
+    list: async () => ({
+      builtinSubagents: {
+        preset: { enabled: true, description: "Manage presets" }
+      }
+    })
+  } as never;
+  const settings = {
+    list: async () => ({ settings: { experimentalDwPreset: true } })
+  } as never;
+  expect(
+    await preparePresetManagementRunContext(
+      {
+        academicWorkspace: { id: "book-acad-1" } as never
+      },
+      teams,
+      settings
+    )
+  ).toBeUndefined();
+  expect(
+    await preparePresetManagementRunContext(
+      {
+        mysteryWorkspace: { bookId: "mys_01" } as never
+      },
+      teams,
+      settings
+    )
+  ).toMatchObject({
+    scope: { bookType: "mystery", bookId: "mys_01" }
+  });
+});

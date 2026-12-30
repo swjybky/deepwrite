@@ -6,6 +6,7 @@ import {
   AntigravityMappingChangesSchema,
   AntigravityWorkInputSchema,
   CommandEnvelopeSchema,
+  MysteryBookIdSchema,
   OfficialAgentCoreWritebackResultSchema,
   OfficialAgentMappingBundleSchema,
   OfficialAgentPingResultSchema,
@@ -16,11 +17,13 @@ import {
   SiteModelRouteSchema,
   SystemEventEnvelopeSchema,
   createEnvelope,
-  scriptScreenplayFormatRequirements,
+  type AcademicAgentProfile,
   type CommandEnvelope,
   type CommandResult,
   type LongAgentId,
   type LongAgentProfile,
+  type MysteryAgentProfile,
+  type NonLongExternalAgentWorkType,
   type OfficialAgentConfigState,
   type OfficialAgentCredentialScope,
   type OfficialAgentMappingBundle,
@@ -42,7 +45,9 @@ import {
   hasActiveResourceRun
 } from "../active-resource-runs";
 import {
+  appendExternalWorkHardConstraints,
   buildExternalAgentMappingPayload,
+  resolveExternalWorkHardConstraints,
   type AntigravityUtilityRequest,
   type ExternalAgentMappingPayload
 } from "../antigravity";
@@ -57,7 +62,9 @@ import {
   transferSiteAgentQuota,
   type SiteAgentFetcher
 } from "../deepwrite-site-agent-api";
+import type { AcademicAgentConfigStore } from "../academic-agent-config-store";
 import type { LongAgentConfigStore } from "../long-agent-config-store";
+import type { MysteryAgentConfigStore } from "../mystery-agent-config-store";
 import { nativeLocale } from "../native-i18n";
 import { siteAgentMessages } from "../../localization/site-agent";
 import {
@@ -75,7 +82,7 @@ type OfficialAgentSyncWorkPayload = Extract<
 >["payload"];
 
 export type OfficialAgentSyncTarget =
-  LongAgentId | "short" | "script" | "wemedia";
+  LongAgentId | NonLongExternalAgentWorkType;
 
 export interface OfficialAgentActiveWork {
   workId: string;
@@ -103,6 +110,8 @@ export interface OfficialAgentCommandContext {
   requireWorkspaceAgentConfigStore: () => WorkspaceAgentConfigStore;
   requireLongAgentConfigStore: () => LongAgentConfigStore;
   requireWeMediaAgentConfigStore?: () => WeMediaAgentConfigStore;
+  requireAcademicAgentConfigStore?: () => AcademicAgentConfigStore;
+  requireMysteryAgentConfigStore?: () => MysteryAgentConfigStore;
   debouncedSync?: OfficialAgentDebouncedSync | undefined;
   fetch?: OfficialAgentFetcher | undefined;
   siteApiBaseUrl?: string | undefined;
@@ -445,14 +454,22 @@ export async function prepareOfficialAgentMappingBundle(
     ShortWorkspaceAgentProfile | ScriptWorkspaceAgentProfile | undefined,
   longProfile: LongAgentProfile | undefined,
   wemediaProfile?: WeMediaAgentProfile | undefined,
-  presetManagement?: PresetManagementRuntimeContext | undefined
+  presetManagement?: PresetManagementRuntimeContext | undefined,
+  academicProfile?: AcademicAgentProfile | undefined,
+  mysteryProfile?: MysteryAgentProfile | undefined
 ): Promise<{
   bundle: OfficialAgentMappingBundle;
   target: OfficialAgentSyncTarget;
 }> {
   const request = ctx.supervisor.requestCommand.bind(ctx.supervisor);
-  const { longWorkspace, shortWorkspace, scriptWorkspace, wemediaWorkspace } =
-    payload.workspaceContext ?? {};
+  const {
+    longWorkspace,
+    shortWorkspace,
+    scriptWorkspace,
+    wemediaWorkspace,
+    academicWorkspace,
+    mysteryWorkspace
+  } = payload.workspaceContext ?? {};
   let mappingPayload: ExternalAgentMappingPayload;
   let target: OfficialAgentSyncTarget;
 
@@ -505,7 +522,11 @@ export async function prepareOfficialAgentMappingBundle(
       workId,
       locale
     );
-    const mainPrompt = `${profile.systemPrompt}\n\n${scriptScreenplayFormatRequirements(locale).trim()}`;
+    const mainPrompt = appendExternalWorkHardConstraints(
+      "script",
+      profile.systemPrompt,
+      locale
+    );
     mappingPayload = buildExternalAgentMappingPayload(
       { workId, workType: "script" },
       mainPrompt,
@@ -535,10 +556,64 @@ export async function prepareOfficialAgentMappingBundle(
       presetManagement
     );
     target = "wemedia";
+  } else if (academicWorkspace && academicProfile) {
+    const { workId } = AntigravityWorkInputSchema.parse({
+      workId: academicWorkspace.id
+    });
+    const { members, profile } = await resolveExternalAgentTeam(
+      ctx,
+      payload.agentTeamMode,
+      academicProfile,
+      workId,
+      locale
+    );
+    const mainPrompt = appendExternalWorkHardConstraints(
+      "academic",
+      profile.systemPrompt,
+      locale,
+      { citationStyle: academicWorkspace.citationStyle }
+    );
+    mappingPayload = buildExternalAgentMappingPayload(
+      { workId, workType: "academic" },
+      mainPrompt,
+      locale,
+      members,
+      "official-agent"
+    );
+    target = "academic";
+  } else if (mysteryWorkspace && mysteryProfile) {
+    const workId = MysteryBookIdSchema.pipe(
+      AntigravityWorkInputSchema.shape.workId
+    ).parse(mysteryWorkspace.bookId);
+    const { members, profile } = await resolveExternalAgentTeam(
+      ctx,
+      payload.agentTeamMode,
+      mysteryProfile,
+      workId,
+      locale
+    );
+    const mainPrompt = appendExternalWorkHardConstraints(
+      "mystery",
+      profile.systemPrompt,
+      locale,
+      {
+        narrativePerson:
+          mysteryWorkspace.workspaceIndex.boardSpec.narrativePerson
+      }
+    );
+    mappingPayload = buildExternalAgentMappingPayload(
+      { workId, workType: "mystery" },
+      mainPrompt,
+      locale,
+      members,
+      "official-agent",
+      presetManagement
+    );
+    target = "mystery";
   } else {
     throw new OfficialAgentConfigError(
       "work_required",
-      "官方智能体需要在短篇、剧本、自媒体或长篇作品空间中使用。"
+      "官方智能体需要在短篇、剧本、自媒体、学术、剧本杀或长篇作品空间中使用。"
     );
   }
 
@@ -557,6 +632,8 @@ export async function syncOfficialAgentWork(
     | "requireWorkspaceAgentConfigStore"
     | "requireLongAgentConfigStore"
     | "requireWeMediaAgentConfigStore"
+    | "requireAcademicAgentConfigStore"
+    | "requireMysteryAgentConfigStore"
     | "debouncedSync"
     | "fetch"
     | "siteApiBaseUrl"
@@ -599,29 +676,55 @@ export async function syncOfficialAgentWork(
     activeTarget = input.longAgentId;
   } else {
     const workType = input.workType ?? "short";
-    const { workId } = AntigravityWorkInputSchema.parse({
-      workId: input.workId
-    });
+    const workId =
+      workType === "mystery"
+        ? MysteryBookIdSchema.pipe(
+            AntigravityWorkInputSchema.shape.workId
+          ).parse(input.workId)
+        : AntigravityWorkInputSchema.parse({ workId: input.workId }).workId;
     if (workType === "wemedia" && !ctx.requireWeMediaAgentConfigStore) {
       throw new OfficialAgentConfigError(
         "operation_failed",
         "自媒体智能体设置存储尚未初始化。"
       );
     }
+    if (workType === "academic" && !ctx.requireAcademicAgentConfigStore) {
+      throw new OfficialAgentConfigError(
+        "operation_failed",
+        "学术智能体设置存储尚未初始化。"
+      );
+    }
+    if (workType === "mystery" && !ctx.requireMysteryAgentConfigStore) {
+      throw new OfficialAgentConfigError(
+        "operation_failed",
+        "剧本杀智能体设置存储尚未初始化。"
+      );
+    }
     const profile =
       workType === "wemedia"
         ? await ctx.requireWeMediaAgentConfigStore!().resolve("wemedia")
-        : workType === "script"
-          ? await ctx
-              .requireWorkspaceAgentConfigStore()
-              .resolve("script", "script")
-          : await ctx
-              .requireWorkspaceAgentConfigStore()
-              .resolve("short", "short");
-    const mainPrompt =
-      workType === "script"
-        ? `${profile.systemPrompt}\n\n${scriptScreenplayFormatRequirements(locale).trim()}`
-        : profile.systemPrompt;
+        : workType === "academic"
+          ? await ctx.requireAcademicAgentConfigStore!().resolve("academic")
+          : workType === "mystery"
+            ? await ctx.requireMysteryAgentConfigStore!().resolve("mystery")
+            : workType === "script"
+              ? await ctx
+                  .requireWorkspaceAgentConfigStore()
+                  .resolve("script", "script")
+              : await ctx
+                  .requireWorkspaceAgentConfigStore()
+                  .resolve("short", "short");
+    const hardConstraints = await resolveExternalWorkHardConstraints(
+      ctx.request,
+      workType,
+      workId
+    );
+    const mainPrompt = appendExternalWorkHardConstraints(
+      workType,
+      profile.systemPrompt,
+      locale,
+      hardConstraints
+    );
     mappingPayload = buildExternalAgentMappingPayload(
       { workId, workType },
       mainPrompt,

@@ -211,7 +211,8 @@ async function handleCatalogCommand(
             resolvedUserDataPath,
             command.payload,
             await requireCatalogStore(),
-            longWorkspaceService
+            longWorkspaceService,
+            mysteryWorkspaceService
           );
         }
         const catalogStore = await requireCatalogStore();
@@ -220,7 +221,8 @@ async function handleCatalogCommand(
             resolvedUserDataPath,
             command.payload,
             catalogStore,
-            longWorkspaceService
+            longWorkspaceService,
+            mysteryWorkspaceService
           );
         if (command.type === "antigravity.applyMappingWriteback") {
           return AntigravityWritebackResultSchema.parse(
@@ -228,7 +230,8 @@ async function handleCatalogCommand(
               resolvedUserDataPath,
               command.payload,
               catalogStore,
-              longWorkspaceService
+              longWorkspaceService,
+              mysteryWorkspaceService
             )
           );
         }
@@ -244,7 +247,8 @@ async function handleCatalogCommand(
                 mysteryWorkspaceService.list()
               ]);
               return [...long.books, ...mystery.books];
-            }
+            },
+            mysteryWorkspaceService
           )
         );
       });
@@ -270,7 +274,8 @@ async function handleCatalogCommand(
           const bundle = await buildWorkMappingSources(
             command.payload,
             catalogStore,
-            longWorkspaceService
+            longWorkspaceService,
+            mysteryWorkspaceService
           );
           const subagents = mappedSubagents(command.payload.members);
           officialAgentWriteback.recordSources(bundle.workId, bundle.sources);

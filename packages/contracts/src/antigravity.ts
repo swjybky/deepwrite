@@ -2,7 +2,32 @@ import { z } from "zod";
 import { EnvelopeBaseSchema } from "./envelope";
 import { LongAgentIdSchema, type LongAgentId } from "./long-workspace/agents";
 import { LongBookIdSchema } from "./long-workspace/ids";
+import { MysteryBookIdSchema } from "./mystery/manifest";
 import { AntigravitySubagentModelTierSchema } from "./subagent-settings";
+
+export const NON_LONG_EXTERNAL_AGENT_WORK_TYPES = [
+  "short",
+  "script",
+  "wemedia",
+  "academic",
+  "mystery"
+] as const;
+export type NonLongExternalAgentWorkType =
+  (typeof NON_LONG_EXTERNAL_AGENT_WORK_TYPES)[number];
+export const EXTERNAL_AGENT_WORK_TYPES = [
+  ...NON_LONG_EXTERNAL_AGENT_WORK_TYPES,
+  "long"
+] as const;
+export type ExternalAgentWorkType = (typeof EXTERNAL_AGENT_WORK_TYPES)[number];
+
+export function isNonLongExternalAgentWorkType(
+  value: unknown
+): value is NonLongExternalAgentWorkType {
+  return (
+    typeof value === "string" &&
+    (NON_LONG_EXTERNAL_AGENT_WORK_TYPES as readonly string[]).includes(value)
+  );
+}
 
 const OptionSchema = z.object({
   id: z.string().min(1),
@@ -207,7 +232,10 @@ export const AntigravityWorkInputSchema = z.object({
     .refine((id) => !/^longbook_/iu.test(id))
 });
 const AntigravityLongWorkInputSchema = z.object({ workId: LongBookIdSchema });
-/** A short, script, wemedia, or long work, for the mapping operations they share. */
+const AntigravityMysteryWorkInputSchema = z.object({
+  workId: MysteryBookIdSchema.pipe(AntigravityWorkInputSchema.shape.workId)
+});
+/** A short, script, wemedia, academic, mystery, or long work, for the mapping operations they share. */
 export const AntigravityMappedWorkInputSchema = z.object({
   workId: AntigravityWorkInputSchema.shape.workId.or(LongBookIdSchema)
 });
@@ -226,7 +254,7 @@ const AntigravityTeamMemberSchema = z.object({
 });
 export const AntigravityPrepareWorkInputSchema = z.union([
   AntigravityWorkInputSchema.extend({
-    workType: z.enum(["short", "script", "wemedia"]).optional(),
+    workType: z.enum(NON_LONG_EXTERNAL_AGENT_WORK_TYPES).optional(),
     longAgentId: z.undefined().optional()
   }),
   AntigravityLongWorkInputSchema.extend({ longAgentId: LongAgentIdSchema })
@@ -607,6 +635,20 @@ export const AntigravityCommandSchemas = [
         members: z.array(AntigravityTeamMemberSchema),
         agent: mappedAgent
       }),
+      AntigravityWorkInputSchema.extend({
+        workType: z.literal("academic"),
+        instructions: z.string().min(1),
+        rules: z.string().min(1),
+        members: z.array(AntigravityTeamMemberSchema),
+        agent: mappedAgent
+      }),
+      AntigravityMysteryWorkInputSchema.extend({
+        workType: z.literal("mystery"),
+        instructions: z.string().min(1),
+        rules: z.string().min(1),
+        members: z.array(AntigravityTeamMemberSchema),
+        agent: mappedAgent
+      }),
       AntigravityLongWorkInputSchema.extend({
         workType: z.literal("long"),
         instructions: z.string().min(1),
@@ -663,7 +705,7 @@ export interface AntigravityApi {
   usage(): Promise<AntigravityUsageResult>;
   prepareWork(
     workId: string,
-    target?: LongAgentId | "short" | "script" | "wemedia"
+    target?: LongAgentId | NonLongExternalAgentWorkType
   ): Promise<AntigravityMappingResult>;
   runForVerification(
     input: import("./external-control/run-tools").AntigravityVerificationRunInput

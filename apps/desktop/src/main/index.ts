@@ -51,6 +51,7 @@ import {
   MutateAcademicManuscriptResultSchema,
   UpdateAcademicReferenceCardResultSchema,
   isDeepWriteSiteOfficialModel,
+  isNonLongExternalAgentWorkType,
   stripModelCallSnapshot
 } from "@deepwrite/contracts";
 import { nativeMessages, nativeText, setNativeLanguage } from "./native-i18n";
@@ -534,11 +535,13 @@ const officialAgentDebouncedSync = createOfficialAgentDebouncedSync(
         requireWorkspaceAgentConfigStore,
         requireLongAgentConfigStore,
         requireWeMediaAgentConfigStore,
+        requireAcademicAgentConfigStore,
+        requireMysteryAgentConfigStore,
         debouncedSync: officialAgentDebouncedSync,
         fetch: electronRemoteFetch,
         siteApiBaseUrl: resolveOfficialAgentSiteApiBaseUrl()
       },
-      target === "short" || target === "script" || target === "wemedia"
+      isNonLongExternalAgentWorkType(target)
         ? { workId, workType: target }
         : { workId, longAgentId: target },
       work
@@ -2499,6 +2502,8 @@ function registerIpc(): void {
             requireWorkspaceAgentConfigStore,
             requireLongAgentConfigStore,
             requireWeMediaAgentConfigStore,
+            requireAcademicAgentConfigStore,
+            requireMysteryAgentConfigStore,
             mainFrame: event.senderFrame === event.sender.mainFrame,
             verificationAllowed: isTestEnvironment(app.isPackaged),
             runForVerification: externalControl.runForVerification
@@ -2519,6 +2524,8 @@ function registerIpc(): void {
             requireWorkspaceAgentConfigStore,
             requireLongAgentConfigStore,
             requireWeMediaAgentConfigStore,
+            requireAcademicAgentConfigStore,
+            requireMysteryAgentConfigStore,
             debouncedSync: officialAgentDebouncedSync,
             fetch: electronRemoteFetch,
             siteApiBaseUrl: resolveOfficialAgentSiteApiBaseUrl(),

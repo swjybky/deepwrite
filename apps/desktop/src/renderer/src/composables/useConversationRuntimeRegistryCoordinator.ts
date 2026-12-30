@@ -243,7 +243,9 @@ export function useConversationRuntimeRegistryCoordinator(
         ? { externalAgentWorkId: scope.slice(5) }
         : scope.startsWith("long:")
           ? { externalAgentWorkId: scope }
-          : {}),
+          : scope.startsWith("mystery:")
+            ? { externalAgentWorkId: scope.slice(8) }
+            : {}),
       onPersistenceChange: scheduleConversation,
       ...(persistenceEnabled && options.store.flushPersistence
         ? {

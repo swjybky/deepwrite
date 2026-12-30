@@ -3231,6 +3231,7 @@ onBeforeUnmount(() => {
       @open-image-settings="
         featureHost.openSettings({ category: 'custom-models', tab: 'image' })
       "
+      @open-antigravity-settings="openAntigravitySettings"
       @open-body-text-settings="
         featureHost.openSettings({ category: 'body-text' })
       "

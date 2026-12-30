@@ -579,6 +579,35 @@ describe("useConversationRuntimeRegistryCoordinator", () => {
     );
   });
 
+  it("assigns distinct externalAgentWorkId per mystery book and falls back to legacy mystery preferences", () => {
+    const test = createHarness();
+    const first = test.coordinator.conversationForKey(
+      "mystery:mys_a:chat",
+      "mystery:mys_a"
+    );
+    const second = test.coordinator.conversationForKey(
+      "mystery:mys_b:chat",
+      "mystery:mys_b"
+    );
+    expect(test.hooks.get(first)?.externalAgentWorkId).toBe("mys_a");
+    expect(test.hooks.get(second)?.externalAgentWorkId).toBe("mys_b");
+
+    test.agentRunPreferences.value = {
+      mystery: {
+        temperature: 0.35,
+        approvalMode: "auto-approve",
+        agentTeamMode: "normal"
+      }
+    };
+    test.coordinator.applyModelSettingsToConversations(modelSettings());
+    expect(test.createdControllers[0]!.applyRunSettings).toHaveBeenCalledWith(
+      expect.objectContaining({
+        temperature: 0.35,
+        agentTeamMode: "normal"
+      })
+    );
+  });
+
   it("dispose invalidates and drains a late hydrate without publishing", async () => {
     const gate = deferred<unknown>();
     const test = createHarness({ persistence: true });

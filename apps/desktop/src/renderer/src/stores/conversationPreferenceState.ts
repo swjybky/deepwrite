@@ -1,10 +1,11 @@
 import { t } from "../i18n";
 import { markRaw, shallowRef, type ShallowRef } from "vue";
 import type { AgentConversationController } from "../composables/useAgentConversation";
-import type {
-  AgentModelSelection,
-  AgentRunPreferences,
-  AgentRunPreferencesByScope
+import {
+  resolveAgentRunPreferencesForScope,
+  type AgentModelSelection,
+  type AgentRunPreferences,
+  type AgentRunPreferencesByScope
 } from "../utils/agentRunPreferences";
 import {
   captureRunSettings,
@@ -52,7 +53,10 @@ export function createConversationPreferenceState(
     scope: string
   ): void {
     const selection = sessionAgentModelSelection.value;
-    const preferences = agentRunPreferences.value[scope];
+    const preferences = resolveAgentRunPreferencesForScope(
+      agentRunPreferences.value,
+      scope
+    );
     if (!selection && !preferences) return;
     controller.applyRunSettings({
       ...captureRunSettings(controller),

@@ -8,7 +8,9 @@ import {
 import {
   AsyncEventQueue,
   createExternalAgentWritingTools,
+  renderExternalAcademicWorkspaceContext,
   renderExternalLongWorkspaceContext,
+  renderExternalMysteryWorkspaceContext,
   renderProposalSettlements,
   type AgentRunInput,
   type AgentRuntimeEvent,
@@ -475,10 +477,22 @@ async function executeAntigravity(
       input.proposalSettlements,
       input.promptLocale
     );
-    const workspaceContext = renderExternalLongWorkspaceContext(
-      input.workspaceContext?.longWorkspace,
-      english
-    );
+    const workspaceContext = [
+      renderExternalLongWorkspaceContext(
+        input.workspaceContext?.longWorkspace,
+        english
+      ),
+      renderExternalAcademicWorkspaceContext(
+        input.workspaceContext?.academicWorkspace,
+        english
+      ),
+      renderExternalMysteryWorkspaceContext(
+        input.workspaceContext?.mysteryWorkspace,
+        english
+      )
+    ]
+      .filter(Boolean)
+      .join("\n\n");
     const prompt = [
       ...(history
         ? [{ type: "text", text: `Recent DeepWrite conversation:\n${history}` }]

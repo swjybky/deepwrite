@@ -1,6 +1,7 @@
 import { computed, ref, watch, type InjectionKey } from "vue";
 import type {
   LongAgentId,
+  NonLongExternalAgentWorkType,
   OfficialAgentHost
 } from "@deepwrite/contracts/renderer";
 import { externalThoughtOption } from "./thinkingLabels";
@@ -23,7 +24,7 @@ export const officialAgentOptionId = (model: string) =>
 export function useOfficialAgentPicker(
   workId: () => string | undefined,
   conversation: () => AgentConversationController | null,
-  target: () => LongAgentId | "short" | "script" | "wemedia" | undefined = () =>
+  target: () => LongAgentId | NonLongExternalAgentWorkType | undefined = () =>
     undefined,
   openAgentSettings?: () => void
 ) {

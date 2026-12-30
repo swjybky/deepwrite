@@ -93,6 +93,8 @@ export async function handleSessionCommands(
         ? (workspace?.shortWorkspace?.id ??
           workspace?.scriptWorkspace?.id ??
           workspace?.wemediaWorkspace?.id ??
+          workspace?.academicWorkspace?.id ??
+          workspace?.mysteryWorkspace?.bookId ??
           workspace?.longWorkspace?.bookId)
         : undefined;
     if (mappedWorkId && mappedWorkBusy(ctx.activeRuns, mappedWorkId))
@@ -139,7 +141,9 @@ export async function handleSessionCommands(
             workspace?.longWorkspace ||
             workspace?.shortWorkspace ||
             workspace?.scriptWorkspace ||
-            workspace?.wemediaWorkspace
+            workspace?.wemediaWorkspace ||
+            workspace?.academicWorkspace ||
+            workspace?.mysteryWorkspace
           )
         ) {
           return rejectedResult(
@@ -362,7 +366,9 @@ export async function handleSessionCommands(
         agentProfile,
         longAgentProfile,
         wemediaAgentProfile,
-        presetManagement
+        presetManagement,
+        academicAgentProfile,
+        mysteryAgentProfile
       );
       const internalCommand = CommandEnvelopeSchema.parse(
         createEnvelope(

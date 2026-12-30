@@ -1,8 +1,10 @@
 export {
   buildMysteryFixedContextLines,
   buildMysteryFollowUpContextLines,
+  renderExternalMysteryWorkspaceContext,
   renderMysteryNavigation
 } from "./prompts-navigation";
+export { buildAntigravityMysteryTools } from "./antigravity-tools";
 export {
   buildMysteryReadOnlyWorkspaceRules,
   buildMysteryWorkspaceRules

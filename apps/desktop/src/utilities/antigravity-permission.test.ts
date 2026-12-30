@@ -335,4 +335,61 @@ describe("Antigravity permission gate", () => {
     ])
       expect(await gate(dispatched(input))).toBeTruthy();
   });
+
+  it("blocks subagents from editing mystery board_spec while allowing the main agent", async () => {
+    const edits = new Set(["mcp_deepwrite_edit", "mcp_deepwrite_write"]);
+    const boardArgs = {
+      kind: "board_spec",
+      board_spec: { playerCount: 7, narrativePerson: "first" }
+    };
+    // Main agent allowed
+    expect(
+      await antigravityPermissionReason(
+        cwd,
+        {
+          kind: "other",
+          name: "mcp_deepwrite_edit",
+          toolCallId: "parent_call_1",
+          args: boardArgs
+        },
+        edits
+      )
+    ).toBeUndefined();
+    // Subagents denied (child toolCallId, missing toolCallId, call_mcp_tool, and legacy write alias)
+    for (const call of [
+      {
+        kind: "other",
+        name: "mcp_deepwrite_edit",
+        toolCallId: "child_1:call_2",
+        args: boardArgs
+      },
+      {
+        kind: "other",
+        name: "mcp_deepwrite_edit",
+        args: boardArgs
+      },
+      {
+        kind: "other",
+        name: "call_mcp_tool",
+        toolCallId: "child_1:call_3",
+        rawInput: {
+          ServerName: "deepwrite_work",
+          ToolName: "edit",
+          Arguments: JSON.stringify(boardArgs)
+        }
+      },
+      {
+        kind: "other",
+        name: "call_mcp_tool",
+        toolCallId: "child_1:call_4",
+        rawInput: {
+          ServerName: "deepwrite_work",
+          ToolName: "write",
+          Arguments: JSON.stringify(boardArgs)
+        }
+      }
+    ]) {
+      expect(await antigravityPermissionReason(cwd, call, edits)).toBeTruthy();
+    }
+  });
 });

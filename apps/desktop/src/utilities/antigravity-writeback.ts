@@ -34,6 +34,7 @@ import {
   type ManifestEntry
 } from "./antigravity-mapping";
 import type { LongWorkspaceService } from "./long-workspace-service";
+import type { MysteryWorkspaceService } from "./mystery-store";
 import {
   findBookFolder,
   isMappedCopyPath,
@@ -45,6 +46,7 @@ type Catalog = Pick<
   "indexSnapshot" | "readDocument" | "saveLibraryEntry"
 >;
 type LongWorks = Pick<LongWorkspaceService, "resolveProjectDirectory">;
+type MysteryWorks = Pick<MysteryWorkspaceService, "open">;
 export type RelatedBook =
   CatalogIndexBook | LongBookSummary | MysteryBookSummary;
 type Copy = ManifestEntry & {
@@ -83,35 +85,52 @@ async function openMapping(
   profile: string,
   workId: string,
   catalog: Catalog,
-  long: LongWorks
+  long: LongWorks,
+  mystery?: MysteryWorks
 ) {
   AntigravityMappedWorkInputSchema.parse({ workId });
   const index = await catalog.indexSnapshot();
-  if (LongBookIdSchema.safeParse(workId).success)
+  let mysteryBook:
+    Awaited<ReturnType<MysteryWorkspaceService["open"]>>["book"] | undefined;
+  let folderTitle: string | undefined;
+  if (LongBookIdSchema.safeParse(workId).success) {
     await long.resolveProjectDirectory(workId);
-  else if (
-    !index.books.some(
-      (book) =>
-        book.id === workId &&
-        (book.bookType === "short" ||
-          book.bookType === "script" ||
-          book.bookType === "wemedia")
-    )
-  )
-    throw new Error(
-      "Antigravity requires an existing short, script, or WeMedia work."
-    );
+  } else {
+    const catalogBook = index.books.find((book) => book.id === workId);
+    if (catalogBook) {
+      if (
+        catalogBook.bookType !== "short" &&
+        catalogBook.bookType !== "script" &&
+        catalogBook.bookType !== "wemedia" &&
+        catalogBook.bookType !== "academic"
+      ) {
+        throw new Error(
+          "Antigravity requires an existing short, script, WeMedia, academic, or mystery work."
+        );
+      }
+      folderTitle = catalogBook.title;
+    } else if (mystery) {
+      try {
+        mysteryBook = (await mystery.open({ bookId: workId })).book;
+        folderTitle = mysteryBook.title;
+      } catch {
+        throw new Error(
+          "Antigravity requires an existing short, script, WeMedia, academic, or mystery work."
+        );
+      }
+    } else {
+      throw new Error(
+        "Antigravity requires an existing short, script, WeMedia, academic, or mystery work."
+      );
+    }
+  }
   const profileRoot = await realpath(profile);
   const workspaceRoot = await resolveAntigravityWorkspaceRoot(profileRoot, {
     create: false
   });
   const works = join(workspaceRoot, "works");
   const folder = (await inspectMappingPath(works))?.isDirectory()
-    ? await findBookFolder(
-        works,
-        workId,
-        index.books.find(({ id }) => id === workId)?.title
-      )
+    ? await findBookFolder(works, workId, folderTitle)
     : undefined;
   const cwd = join(works, folder ?? "");
   const manifestPath = folder
@@ -119,6 +138,7 @@ async function openMapping(
     : undefined;
   return {
     index,
+    mysteryBook,
     cwd,
     manifestPath,
     files: manifestPath ? await readMappingFiles(manifestPath, workId) : []
@@ -163,6 +183,10 @@ export function bindsLibrary(
     | Pick<
         Awaited<ReturnType<LongWorkspaceService["open"]>>["book"],
         "linkedMaterialIdsByKind" | "linkedSkillIdsByKind"
+      >
+    | Pick<
+        Awaited<ReturnType<MysteryWorkspaceService["open"]>>["book"],
+        "linkedMaterialIds" | "linkedSkillIds"
       >,
   kind: Copy["kind"],
   id: string
@@ -222,13 +246,15 @@ export async function antigravityMappingChanges(
   workId: string,
   catalog: Catalog,
   long: LongWorks,
-  otherBooks: () => Promise<RelatedBook[]> = () => Promise.resolve([])
+  otherBooks: () => Promise<RelatedBook[]> = () => Promise.resolve([]),
+  mystery?: MysteryWorks
 ): Promise<AntigravityMappingChange[]> {
   const { index, cwd, manifestPath, files } = await openMapping(
     profile,
     workId,
     catalog,
-    long
+    long,
+    mystery
   );
   if (!manifestPath) return [];
   const changes: AntigravityMappingChange[] = [];
@@ -304,19 +330,21 @@ export async function editBoundLocalCopy(
   profile: string,
   edit: LocalCopyEdit,
   catalog: Catalog,
-  long: LongWorks & Pick<LongWorkspaceService, "open">
+  long: LongWorks & Pick<LongWorkspaceService, "open">,
+  mystery?: MysteryWorks
 ) {
   const { workId, path, previous, content } = edit;
-  const { index, cwd, files } = await openMapping(
+  const { index, mysteryBook, cwd, files } = await openMapping(
     profile,
     workId,
     catalog,
-    long
+    long,
+    mystery
   );
   const entry = files.find((item) => item.path === path);
   const book = LongBookIdSchema.safeParse(workId).success
     ? (await long.open({ bookId: workId })).book
-    : index.books.find((item) => item.id === workId);
+    : (mysteryBook ?? index.books.find((item) => item.id === workId));
   if (
     !book ||
     !entry ||
@@ -343,14 +371,15 @@ export async function applyAntigravityMappingWriteback(
   profile: string,
   input: unknown,
   catalog: Catalog,
-  long: LongWorks
+  long: LongWorks,
+  mystery?: MysteryWorks
 ): Promise<AntigravityWritebackResult> {
   const { workId, entries } = AntigravityWritebackInputSchema.parse(input);
   const {
     cwd,
     manifestPath,
     files: initialFiles
-  } = await openMapping(profile, workId, catalog, long);
+  } = await openMapping(profile, workId, catalog, long, mystery);
   let files = initialFiles;
   const copies = new Map(
     files.filter(isLibraryCopy).map((entry) => [entry.path, entry])
