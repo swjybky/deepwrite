@@ -28,7 +28,9 @@ describe("createManualRevisionWatcher", () => {
     });
     try {
       watcher.watchBook("short", "book-watch");
-      await wait(60);
+      // macOS can deliver the fixture directory's creation after watch() starts.
+      await wait(350);
+      onChanged.mockClear();
 
       await writeFile(join(revDir, ".tmp-ignore.tmp"), "tmp", "utf8");
       await wait(300);
