@@ -19,6 +19,7 @@ import {
   createEnvelope,
   conversationPromptBudgetError,
   subagentsNeedWebSearch,
+  type AgentTeamCatalogSnapshot,
   type CommandEnvelope,
   type CommandResult
 } from "@deepwrite/contracts";
@@ -311,35 +312,41 @@ export async function handleSessionCommands(
           : {}
       );
       ctx.pendingUsageContexts.set(command.context.correlationId, usageContext);
+      // Separate reads could mix permissions across a concurrent edit.
+      let teamSnapshot: Promise<AgentTeamCatalogSnapshot> | undefined;
       // Keep bound writing teams and material reads, but never grant their
       // management tools or write scopes to a virtual-directory turn.
-      const allowManagement = !externalAgent && !virtualDirectoryBookId;
+      const managementTeams =
+        !externalAgent && !virtualDirectoryBookId
+          ? {
+              list: () =>
+                (teamSnapshot ??= ctx.requireAgentTeamConfigStore().list())
+            }
+          : undefined;
       const [
         libraryManagement,
         teamManagement,
         presetManagement,
         materialWorkspaceContext
       ] = await Promise.all([
-        !allowManagement
+        !managementTeams
           ? Promise.resolve(undefined)
           : prepareLibraryManagementRunContext(
-              command.payload.workspaceContext,
-              ctx.requireAgentTeamConfigStore(),
+              workspace,
+              managementTeams,
               (query) => ctx.supervisor.requestCommand("core", query, 60_000)
             ),
-        !allowManagement
+        !managementTeams
           ? Promise.resolve(undefined)
-          : prepareTeamManagementRunContext(
-              command.payload.workspaceContext,
-              ctx.requireAgentTeamConfigStore()
-            ),
+          : prepareTeamManagementRunContext(workspace, managementTeams),
         virtualDirectoryBookId
           ? Promise.resolve(undefined)
           : preparePresetManagementRunContext(
-              command.payload.workspaceContext,
-              typeof ctx.requireAgentTeamConfigStore === "function"
-                ? ctx.requireAgentTeamConfigStore()
-                : undefined,
+              workspace,
+              managementTeams ??
+                (typeof ctx.requireAgentTeamConfigStore === "function"
+                  ? ctx.requireAgentTeamConfigStore()
+                  : undefined),
               typeof ctx.requireGeneralSettingsStore === "function"
                 ? ctx.requireGeneralSettingsStore()
                 : undefined

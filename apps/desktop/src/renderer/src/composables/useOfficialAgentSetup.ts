@@ -10,7 +10,6 @@ import type {
 import { computed, ref, shallowRef, watch } from "vue";
 import { deepwriteApi } from "../api/deepwrite";
 import { useSettingsStore } from "../stores/settingsStore";
-import { officialAgentConnectionDiagnostic } from "./officialAgentPanelLabels";
 import { uiMessage } from "../ui-feedback";
 import { submitOfficialAgentTransfer } from "../utils/officialAgentTransfer";
 import { formatCnyAmount, formatUsdAmount } from "../utils/officialAgentMoney";
@@ -48,8 +47,12 @@ type ToastTranslator = (
 
 export function useOfficialAgentSetup(
   active = () => true,
-  toastT?: ToastTranslator
+  feedback?: {
+    t: ToastTranslator;
+    diagnostic(state: OfficialAgentConfigState): string;
+  }
 ) {
+  const toastT = feedback?.t;
   const api = deepwriteApi()?.officialAgent;
   const refreshing = ref(false);
   const selectingHostId = ref<string | null>(null);
@@ -273,7 +276,7 @@ export function useOfficialAgentSetup(
     testing.value = true;
     try {
       const next = await request(() => api.testConnection(hostId));
-      if (toastT) {
+      if (feedback) {
         if (next.connectionStatus === "connected") {
           uiMessage.success(
             next.latencyMs !== undefined
@@ -283,8 +286,7 @@ export function useOfficialAgentSetup(
         } else {
           uiMessage.error(
             msg("testFailed", {
-              reason:
-                officialAgentConnectionDiagnostic(next) || msg("unknownError")
+              reason: feedback.diagnostic(next) || msg("unknownError")
             })
           );
         }

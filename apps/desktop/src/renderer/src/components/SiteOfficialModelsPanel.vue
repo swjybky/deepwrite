@@ -30,7 +30,10 @@ import {
 import { useWebSearchStatusStore } from "../stores/webSearchStatus";
 import { useVoiceTtsState } from "../composables/useVoiceTtsState";
 import { useOfficialAgentSetup } from "../composables/useOfficialAgentSetup";
-import { officialAgentPanelT } from "../composables/officialAgentPanelLabels";
+import {
+  officialAgentConnectionDiagnostic,
+  officialAgentPanelT
+} from "../composables/officialAgentPanelLabels";
 import { useSiteOfficialQuotaMerge } from "../composables/useSiteOfficialQuotaMerge";
 import { toModelInput } from "./modelSettingsDraft";
 import {
@@ -84,14 +87,14 @@ const quotaMerge = useSiteOfficialQuotaMerge({
   settingsStore,
   notifications: uiMessage
 });
-const agentSetup = useOfficialAgentSetup(
-  () => true,
-  (key, params) =>
+const agentSetup = useOfficialAgentSetup(() => true, {
+  t: (key, params) =>
     officialAgentPanelT(
       key as Parameters<typeof officialAgentPanelT>[0],
       params
-    )
-);
+    ),
+  diagnostic: officialAgentConnectionDiagnostic
+});
 
 const quotaMergeTrigger = ref<HTMLButtonElement | null>(null);
 const transferOpen = ref(false);

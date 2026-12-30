@@ -9,7 +9,6 @@ import {
   approvalItemsForMessage,
   hasWebSources,
   isWebFetchTool,
-  MODEL_QUEUE_LABEL_DELAY_MS,
   processingDisplayItems,
   processingItems,
   processingLabel,
@@ -344,7 +343,7 @@ describe("web fetch tool presentation", () => {
   });
 });
 
-describe("processingLabel connecting vs model queued", () => {
+describe("processingLabel while waiting for a model response", () => {
   it("labels only the live run whose stop is awaiting remote confirmation", async () => {
     const startMs = Date.parse(startedAt);
     const message: ChatMessage = {
@@ -356,9 +355,7 @@ describe("processingLabel connecting vs model queued", () => {
       status: "streaming"
     };
     const now = startMs + 13_000;
-    expect(processingLabel(message, now, "other")).toBe(
-      "模型排队中 · 已等待 13s"
-    );
+    expect(processingLabel(message, now, "other")).toBe("等待模型响应 · 13s");
     expect(processingLabel(message, now, "current")).toBe(
       "已请求停止，等待云端确认"
     );
@@ -374,7 +371,7 @@ describe("processingLabel connecting vs model queued", () => {
     }
   });
 
-  it("shows connecting label instead of model queued while Antigravity session is connecting (zh-CN & en-US)", async () => {
+  it("prioritizes the Antigravity connection label over the model response wait (zh-CN & en-US)", async () => {
     const startMs = Date.parse(startedAt);
     const connectingMessage: ChatMessage = {
       id: "assistant_ag_1",
@@ -394,23 +391,17 @@ describe("processingLabel connecting vs model queued", () => {
     expect(processingLabel(connectingMessage, startMs + 3_000)).toBe(
       "正在连接 Antigravity · 已等待 3s"
     );
-    expect(
-      processingLabel(
-        connectingMessage,
-        startMs + MODEL_QUEUE_LABEL_DELAY_MS + 5_000
-      )
-    ).toBe("正在连接 Antigravity · 已等待 15s");
+    expect(processingLabel(connectingMessage, startMs + 15_000)).toBe(
+      "正在连接 Antigravity · 已等待 15s"
+    );
 
     const previousLocale = locale.value;
     try {
       await ensureLocaleLoaded("en-US");
       locale.value = "en-US";
-      expect(
-        processingLabel(
-          connectingMessage,
-          startMs + MODEL_QUEUE_LABEL_DELAY_MS + 5_000
-        )
-      ).toBe("Connecting to Antigravity · Waited 15s");
+      expect(processingLabel(connectingMessage, startMs + 15_000)).toBe(
+        "Connecting to Antigravity · Waited 15s"
+      );
     } finally {
       locale.value = previousLocale;
     }
@@ -443,12 +434,9 @@ describe("processingLabel connecting vs model queued", () => {
     expect(processingLabel(connectingMessage, startMs + 4_000)).toBe(
       "正在连接云端 Antigravity · 已等待 4s"
     );
-    expect(
-      processingLabel(
-        connectingMessage,
-        startMs + MODEL_QUEUE_LABEL_DELAY_MS + 5_000
-      )
-    ).toBe("正在连接云端 Antigravity · 已等待 15s");
+    expect(processingLabel(connectingMessage, startMs + 15_000)).toBe(
+      "正在连接云端 Antigravity · 已等待 15s"
+    );
 
     const previousLocale = locale.value;
     try {
@@ -465,7 +453,7 @@ describe("processingLabel connecting vs model queued", () => {
     }
   });
 
-  it("switches to processed and then model queued only after the model turn starts without first output", async () => {
+  it("measures the response wait from the start of the model turn (zh-CN & en-US)", async () => {
     const startMs = Date.parse(startedAt);
     const turnStartedAt = new Date(startMs + 12_000).toISOString();
     const message: ChatMessage = {
@@ -485,9 +473,8 @@ describe("processingLabel connecting vs model queued", () => {
 
     // 4s after session/new completed: total elapsed is 16s, but model wait is only 4s (< 10s).
     expect(processingLabel(message, startMs + 16_000)).toBe("已处理 16秒");
-    // 10s after session/new completed with still no first output: now report model queued.
     expect(processingLabel(message, startMs + 22_000)).toBe(
-      "模型排队中 · 已等待 10s"
+      "等待模型响应 · 10s"
     );
 
     const previousLocale = locale.value;
@@ -495,14 +482,14 @@ describe("processingLabel connecting vs model queued", () => {
       await ensureLocaleLoaded("en-US");
       locale.value = "en-US";
       expect(processingLabel(message, startMs + 22_000)).toBe(
-        "Model queued · Waited 10s"
+        "Waiting for model response · 10s"
       );
     } finally {
       locale.value = previousLocale;
     }
   });
 
-  it("reports model queued after 10s without output for non-connecting runs", () => {
+  it("shows the response wait from 10s until the first output", () => {
     const startMs = Date.parse(startedAt);
     const message: ChatMessage = {
       id: "assistant_regular_1",
@@ -513,10 +500,13 @@ describe("processingLabel connecting vs model queued", () => {
       status: "streaming"
     };
 
-    expect(processingLabel(message, startMs + 9_000)).toBe("已处理 9秒");
-    expect(processingLabel(message, startMs + MODEL_QUEUE_LABEL_DELAY_MS)).toBe(
-      "模型排队中 · 已等待 10s"
+    expect(processingLabel(message, startMs + 9_999)).toBe("已处理 10秒");
+    expect(processingLabel(message, startMs + 10_000)).toBe(
+      "等待模型响应 · 10s"
     );
+    expect(
+      processingLabel({ ...message, content: "Hi" }, startMs + 11_000)
+    ).toBe("已处理 11秒");
   });
 
   it("distinguishes HTTP 524 gateway timeout retry labels from generic network jitter", async () => {
@@ -525,7 +515,7 @@ describe("processingLabel connecting vs model queued", () => {
       id: "assistant_retry_524",
       role: "assistant",
       content: "",
-      createdAt: startedAt,
+      createdAt: new Date(startMs - 12_000).toISOString(),
       status: "streaming",
       retry: {
         state: "scheduled",

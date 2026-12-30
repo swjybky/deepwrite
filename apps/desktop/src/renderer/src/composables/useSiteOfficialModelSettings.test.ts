@@ -45,6 +45,55 @@ function setup() {
 beforeEach(() => setActivePinia(createPinia()));
 
 describe("new-site quota loading and refresh feedback", () => {
+  it("lets the page query replace the same navigation's quota prefetch", async () => {
+    const { coordinator, models, store } = setup();
+
+    await Promise.all([
+      coordinator.loadSiteOfficialModels("navigation"),
+      coordinator.loadSiteOfficialModels()
+    ]);
+
+    expect(models.querySiteOfficialQuota).toHaveBeenCalledOnce();
+    expect(store.siteOfficialQuota).toEqual(quota);
+  });
+
+  it("still fetches quota when navigation does not trigger a page query", async () => {
+    const { coordinator, models, store } = setup();
+
+    await coordinator.loadSiteOfficialModels("navigation");
+
+    expect(models.querySiteOfficialQuota).toHaveBeenCalledOnce();
+    expect(store.siteOfficialQuota).toEqual(quota);
+  });
+
+  it("skips a navigation prefetch if settings change before dispatch", async () => {
+    const { coordinator, models, store } = setup();
+
+    const loading = coordinator.loadSiteOfficialModels("navigation");
+    await Promise.resolve();
+    store.modelSettings = { ...settings };
+    await loading;
+
+    expect(models.querySiteOfficialQuota).not.toHaveBeenCalled();
+    expect(store.siteOfficialQuota).toBeNull();
+  });
+
+  it("keeps both manual clicks and ignores the older reply arriving last", async () => {
+    const { coordinator, models, store } = setup();
+    models.querySiteOfficialQuota.mockImplementationOnce(async () => {
+      await Promise.resolve();
+      return { ...quota, remaining: 1 };
+    });
+
+    await Promise.all([
+      coordinator.loadSiteOfficialModels(),
+      coordinator.loadSiteOfficialModels()
+    ]);
+
+    expect(models.querySiteOfficialQuota).toHaveBeenCalledTimes(2);
+    expect(store.siteOfficialQuota).toEqual(quota);
+  });
+
   it("reports the quota error when opening the page instead of silently leaving it empty", async () => {
     const { coordinator, models, notifications, store } = setup();
     models.querySiteOfficialQuota.mockRejectedValueOnce(

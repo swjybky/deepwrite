@@ -75,6 +75,7 @@ export async function loadConversationHistoryRecord(
     signal?: AbortSignal;
     session?: ConversationHistorySession;
     allowDeleted?: boolean;
+    inlineEmptyToolCalls?: boolean;
   } = {}
 ) {
   if (options.signal?.aborted) throw new HistoryReadCancelledError();
@@ -137,6 +138,9 @@ export async function loadConversationHistoryRecord(
           limit: 100,
           key,
           sessionId,
+          ...(options.inlineEmptyToolCalls === true && {
+            inlineEmptyToolCalls: true
+          }),
           maxBytes: CONVERSATION_HISTORY_PAGE_BYTES
         }),
         [options.signal]

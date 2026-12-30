@@ -5,6 +5,8 @@ import {
   DEFAULT_WEMEDIA_SUBAGENTS,
   getDefaultWeMediaAgentProfile,
   createShortWorkspaceContentRevision,
+  createDefaultGeneralSettings,
+  defaultBuiltinSubagentSettings,
   CommandEnvelopeSchema,
   createEnvelope,
   type CommandEnvelope,
@@ -16,6 +18,7 @@ import {
 } from "../../../../../packages/pi-runtime-adapter/src/short-agent-tools.test-support";
 import type { IpcCommandContext } from "./command-types";
 import { setNativeLanguage } from "../native-i18n";
+import { releaseConversationRun } from "./conversation-operation-guard";
 import { handleSessionCommands } from "./session-commands";
 
 describe("session user-input commands", () => {
@@ -358,6 +361,80 @@ describe("virtual directory writing turns", () => {
       error: { code: "agent.invalid_workspace" }
     });
     expect(resolveModel).not.toHaveBeenCalled();
+  });
+});
+
+describe("session prompt management permissions", () => {
+  function fixture() {
+    const list = vi.fn(async () => ({
+      builtinSubagents: defaultBuiltinSubagentSettings()
+    }));
+    const teams = { list };
+    const { ctx, prompt, internalPayload } = promptFixture(undefined, {
+      requireWorkspaceAgentConfigStore: () => ({
+        resolveForWorkspace: async () => shortProfile()
+      }),
+      requireAgentTeamConfigStore: () => teams,
+      requireGeneralSettingsStore: () => ({
+        list: async () => ({ settings: createDefaultGeneralSettings() })
+      })
+    });
+    const send = () =>
+      handleSessionCommands(
+        ctx,
+        prompt({ workspaceContext: { shortWorkspace: shortWorkspace() } })
+      );
+    return { ctx, send, internalPayload, teams };
+  }
+
+  it("uses one snapshot for all managers and observes revocation on the next turn", async () => {
+    const { ctx, send, internalPayload, teams } = fixture();
+    const granted = defaultBuiltinSubagentSettings();
+    granted.team.enabled = true;
+    granted.preset.enabled = true;
+    teams.list.mockResolvedValueOnce({ builtinSubagents: granted });
+
+    expect(await send()).toMatchObject({ status: "accepted" });
+    const scope = { bookType: "short", bookId: shortWorkspace().id };
+    expect(internalPayload()).toMatchObject({
+      teamManagement: { scope },
+      presetManagement: { scope }
+    });
+    expect(teams.list).toHaveBeenCalledOnce();
+    expect(teams.list.mock.contexts[0]).toBe(teams);
+    const run = ctx.activeRuns.get("run_workspace_search")!;
+    releaseConversationRun(ctx.activeRuns, run.sessionId, run.promptRequestId!);
+    ctx.activeRuns.clear();
+
+    expect(await send()).toMatchObject({ status: "accepted" });
+    expect(teams.list).toHaveBeenCalledTimes(2);
+    const next = ctx.activeRuns.get("run_workspace_search");
+    expect(next).not.toHaveProperty("teamManagementScope");
+    expect(next).not.toHaveProperty("presetManagementScope");
+  });
+
+  it("retries a failed snapshot on the next prompt in the same session", async () => {
+    const { ctx, send, teams } = fixture();
+    teams.list.mockRejectedValueOnce(new Error("Invalid bindings"));
+    expect(await send()).toMatchObject({
+      status: "rejected",
+      error: { code: "ipc.agent_command_failed", message: "Invalid bindings" }
+    });
+    expect(teams.list).toHaveBeenCalledOnce();
+    expect(ctx.pendingUsageContexts.size).toBe(0);
+    expect(await send()).toMatchObject({ status: "accepted" });
+    expect(teams.list).toHaveBeenCalledTimes(2);
+  });
+
+  it("skips the team list without a work scope", async () => {
+    const list = vi.fn();
+    const { ctx, prompt } = promptFixture(undefined, {
+      requireAgentTeamConfigStore: () => ({ list })
+    });
+    expect(await handleSessionCommands(ctx, prompt())).toMatchObject({
+      status: "accepted"
+    });
+    expect(list).not.toHaveBeenCalled();
   });
 });
 

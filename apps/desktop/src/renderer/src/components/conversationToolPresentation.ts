@@ -313,7 +313,7 @@ export function hasFirstModelOutput(message: ChatMessage): boolean {
   );
 }
 
-export const MODEL_QUEUE_LABEL_DELAY_MS = 10_000;
+const MODEL_RESPONSE_WAIT_LABEL_DELAY_MS = 10_000;
 
 export function processingLabel(
   message: ChatMessage,
@@ -355,19 +355,19 @@ export function processingLabel(
       { arg0: seconds }
     );
   }
-  const queueStart = Date.parse(
+  const waitStart = Date.parse(
     message.modelTurnStartedAt ??
       message.processingStartedAt ??
       message.createdAt
   );
   if (
     message.status === "streaming" &&
-    Number.isFinite(queueStart) &&
-    end - queueStart >= MODEL_QUEUE_LABEL_DELAY_MS &&
+    Number.isFinite(waitStart) &&
+    end - waitStart >= MODEL_RESPONSE_WAIT_LABEL_DELAY_MS &&
     !hasFirstModelOutput(message)
   ) {
-    const queueSeconds = Math.max(1, Math.ceil((end - queueStart) / 1_000));
-    return t("modelQueuedWaitedValueS", { arg0: queueSeconds });
+    const waitSeconds = Math.max(1, Math.ceil((end - waitStart) / 1_000));
+    return t("waitingForModelResponseValueS", { arg0: waitSeconds });
   }
   return processedForSeconds(seconds);
 }
