@@ -494,7 +494,8 @@ export function createDefaultMoreFeaturesSettings(): MoreFeaturesSettings {
   }));
 }
 
-export const PROMPT_ATTACHMENT_MAX_ITEMS = 8;
+export const PROMPT_ATTACHMENT_MAX_ITEMS = 20;
+export const PROMPT_IMAGE_ATTACHMENT_MAX_ITEMS = 8;
 export const PROMPT_TEXT_ATTACHMENT_DEFAULT_CONTENT_LENGTH = 100_000;
 export const PROMPT_TEXT_ATTACHMENT_MAX_CONTENT_LENGTH = 200_000;
 export const PROMPT_TEXT_ATTACHMENTS_MAX_CONTENT_LENGTH = 200_000;

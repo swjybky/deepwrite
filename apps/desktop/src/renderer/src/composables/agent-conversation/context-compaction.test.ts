@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { SESSION_CONVERSATION_HISTORY_MAX_MESSAGE_LENGTH } from "@deepwrite/contracts/renderer";
+import {
+  PROMPT_ATTACHMENT_MAX_ITEMS,
+  SESSION_CONVERSATION_HISTORY_MAX_MESSAGE_LENGTH,
+  SESSION_PROMPT_MAX_MESSAGE_LENGTH
+} from "@deepwrite/contracts/renderer";
 import type { ChatMessage } from "../../types/conversation";
 import { parseStoredContextCompactions } from "./parse-context-compaction";
 import {
@@ -160,6 +164,28 @@ describe("persisted context checkpoints", () => {
     expect(
       buildConversationRestore([message("user", "one")]).checkpoint
     ).toBeUndefined();
+  });
+
+  it("restores a full-length message with every attachment name intact", () => {
+    const user = message(
+      "user",
+      "one",
+      "a".repeat(SESSION_PROMPT_MAX_MESSAGE_LENGTH)
+    );
+    user.attachments = Array.from(
+      { length: PROMPT_ATTACHMENT_MAX_ITEMS },
+      (_, i) => ({
+        id: `file-${i}`,
+        kind: "text",
+        mediaType: "text/plain",
+        name: `${i}.txt`.padStart(240, "a"),
+        size: 1
+      })
+    );
+    const [restored] = buildConversationRestore([user]).history;
+    expect(restored?.content).toContain(
+      user.attachments.map((file) => file.name).join("、")
+    );
   });
 
   it("fails explicitly rather than truncate an oversized restored payload", () => {

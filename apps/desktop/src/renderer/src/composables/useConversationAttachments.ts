@@ -3,6 +3,7 @@ import { createScopedTranslator, locale } from "../i18n";
 import { onBeforeUnmount, ref, watch } from "vue";
 import {
   PROMPT_ATTACHMENT_MAX_ITEMS,
+  PROMPT_IMAGE_ATTACHMENT_MAX_ITEMS,
   PROMPT_IMAGE_ATTACHMENTS_MAX_BYTES,
   type UserPromptAttachment
 } from "@deepwrite/contracts/renderer";
@@ -56,7 +57,7 @@ export function useConversationAttachments(options: {
   ): string | undefined {
     if (pendingAttachments.value.length >= PROMPT_ATTACHMENT_MAX_ITEMS) {
       return t("eachMessageCanIncludeUpToAttachments", {
-        PROMPT_ATTACHMENT_MAX_ITEMS: PROMPT_ATTACHMENT_MAX_ITEMS
+        PROMPT_ATTACHMENT_MAX_ITEMS
       });
     }
     if (attachment.kind === "text") {
@@ -72,8 +73,14 @@ export function useConversationAttachments(options: {
         });
       }
     } else {
-      const imageBytes = pendingAttachments.value.reduce(
-        (total, item) => total + (item.kind === "image" ? item.size : 0),
+      const images = pendingAttachments.value.filter(
+        (item) => item.kind === "image"
+      );
+      if (images.length >= PROMPT_IMAGE_ATTACHMENT_MAX_ITEMS) {
+        return t("imageCountLimit", { max: PROMPT_IMAGE_ATTACHMENT_MAX_ITEMS });
+      }
+      const imageBytes = images.reduce(
+        (total, item) => total + item.size,
         attachment.size
       );
       if (imageBytes > PROMPT_IMAGE_ATTACHMENTS_MAX_BYTES) {

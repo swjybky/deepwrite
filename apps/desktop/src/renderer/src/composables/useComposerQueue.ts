@@ -1,6 +1,9 @@
 import { nextTick, type Ref } from "vue";
 import type { UserPromptAttachment } from "@deepwrite/contracts";
-import { PROMPT_ATTACHMENT_MAX_ITEMS } from "@deepwrite/contracts/renderer";
+import {
+  PROMPT_ATTACHMENT_MAX_ITEMS,
+  PROMPT_IMAGE_ATTACHMENT_MAX_ITEMS
+} from "@deepwrite/contracts/renderer";
 import { uiMessage } from "../ui-feedback";
 import type { QueuedComposerMessage } from "./agent-conversation/follow-up-queue";
 
@@ -14,19 +17,18 @@ export function useComposerQueue(options: {
   tooManyAttachments: () => string;
 }) {
   function withdraw(item: QueuedComposerMessage): void {
+    const combined = [...item.attachments, ...options.pendingAttachments.value];
     if (
-      options.pendingAttachments.value.length + item.attachments.length >
-      PROMPT_ATTACHMENT_MAX_ITEMS
+      combined.length > PROMPT_ATTACHMENT_MAX_ITEMS ||
+      combined.filter((attachment) => attachment.kind === "image").length >
+        PROMPT_IMAGE_ATTACHMENT_MAX_ITEMS
     ) {
       uiMessage.warning(options.tooManyAttachments());
       return;
     }
     const taken = options.take(item.id);
     if (!taken) return;
-    options.pendingAttachments.value = [
-      ...taken.attachments,
-      ...options.pendingAttachments.value
-    ];
+    options.pendingAttachments.value = combined;
     const draft = options.draft();
     options.emitDraft(
       draft.trim() ? `${taken.content}\n${draft}` : taken.content

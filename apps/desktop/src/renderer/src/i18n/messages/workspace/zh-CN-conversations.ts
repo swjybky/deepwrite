@@ -165,6 +165,7 @@ export default {
       "每条消息最多上传 {PROMPT_ATTACHMENT_MAX_ITEMS} 个附件。",
     textAttachmentsCanContainUpToCharactersInTotal:
       "文本附件合计最多携带 {toLocaleString} 个字符。",
+    imageCountLimit: "每条消息最多上传 {max} 张图片。",
     imageAttachmentsCannotExceedMbInTotal: "图片附件合计不能超过 25 MB。",
     failedToRead: "读取“{name}”失败。",
     additionalAttachmentsWereNotAdded: "{value}（另有 {value2} 个附件未添加）",

@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import {
   PROMPT_ATTACHMENT_MAX_ITEMS,
+  PROMPT_IMAGE_ATTACHMENT_MAX_ITEMS,
   PROMPT_IMAGE_ATTACHMENTS_MAX_BYTES,
   PROMPT_IMAGE_ATTACHMENT_MAX_BYTES,
   PROMPT_TEXT_ATTACHMENTS_MAX_CONTENT_LENGTH,
@@ -9,6 +10,7 @@ import {
 } from "../renderer-primitives";
 export {
   PROMPT_ATTACHMENT_MAX_ITEMS,
+  PROMPT_IMAGE_ATTACHMENT_MAX_ITEMS,
   PROMPT_IMAGE_ATTACHMENTS_MAX_BYTES,
   PROMPT_IMAGE_ATTACHMENT_MAX_BYTES,
   PROMPT_TEXT_ATTACHMENTS_MAX_CONTENT_LENGTH,
@@ -107,6 +109,7 @@ export const UserPromptAttachmentsSchema = z
   .superRefine((attachments, context) => {
     const ids = new Set<string>();
     let textLength = 0;
+    let imageCount = 0;
     let imageBytes = 0;
     attachments.forEach((attachment, index) => {
       if (ids.has(attachment.id)) {
@@ -120,6 +123,7 @@ export const UserPromptAttachmentsSchema = z
       if (attachment.kind === "text") {
         textLength += attachment.content.length;
       } else {
+        imageCount += 1;
         imageBytes += attachment.size;
       }
     });
@@ -127,6 +131,12 @@ export const UserPromptAttachmentsSchema = z
       context.addIssue({
         code: "custom",
         message: "Text attachments exceed the total extracted-content limit."
+      });
+    }
+    if (imageCount > PROMPT_IMAGE_ATTACHMENT_MAX_ITEMS) {
+      context.addIssue({
+        code: "custom",
+        message: "Too many image attachments."
       });
     }
     if (imageBytes > PROMPT_IMAGE_ATTACHMENTS_MAX_BYTES) {

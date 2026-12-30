@@ -325,6 +325,35 @@ describe("DeepWrite desktop contracts: commands-models-and-prompts", () => {
     ).toThrow();
   });
 
+  it("allows 20 attachments per message but no more than 8 images", () => {
+    const files = Array.from({ length: 20 }, (_, index) => ({
+      id: `file-${index}`,
+      kind: "text",
+      name: `${index}.md`,
+      mediaType: "text/markdown",
+      size: 1,
+      content: "a"
+    }));
+    const images = Array.from({ length: 9 }, (_, index) => ({
+      id: `image-${index}`,
+      kind: "image",
+      name: `${index}.png`,
+      mediaType: "image/png",
+      size: 3,
+      data: "AQID"
+    }));
+    expect(UserPromptAttachmentsSchema.parse(files)).toEqual(files);
+    const mixed = [...files.slice(0, 12), ...images.slice(0, 8)];
+    expect(UserPromptAttachmentsSchema.parse(mixed)).toEqual(mixed);
+    expect(
+      UserPromptAttachmentsSchema.safeParse([...files, images[0]]).success
+    ).toBe(false);
+    expect(
+      UserPromptAttachmentsSchema.safeParse([...files.slice(0, 11), ...images])
+        .success
+    ).toBe(false);
+  });
+
   it("normalizes public model settings without exposing API keys", () => {
     const settings = ModelSettingsSchema.parse({
       defaultModelId: "deepseek",

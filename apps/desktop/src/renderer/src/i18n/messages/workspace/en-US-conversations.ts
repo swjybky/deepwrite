@@ -175,6 +175,7 @@ export default {
       "Each message can include up to {PROMPT_ATTACHMENT_MAX_ITEMS} attachments.",
     textAttachmentsCanContainUpToCharactersInTotal:
       "Text attachments can contain up to {toLocaleString} characters in total.",
+    imageCountLimit: "Each message can include up to {max} images.",
     imageAttachmentsCannotExceedMbInTotal:
       "Image attachments cannot exceed 25 MB in total.",
     failedToRead: "Failed to read “{name}”.",

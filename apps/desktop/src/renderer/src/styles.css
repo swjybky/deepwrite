@@ -2282,10 +2282,13 @@ html[data-theme="dark"]
   display: none;
 }
 
-.composer-editor-reference-list {
+.composer-editor-reference-list,
+.composer-attachment-list {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  max-height: min(170px, 25vh);
+  overflow-y: auto;
   gap: 7px;
   padding: 10px 12px 0;
 }
@@ -2351,19 +2354,12 @@ html[data-theme="dark"]
   opacity: 1;
 }
 
-.composer-attachment-list {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 7px;
-  padding: 10px 12px 0;
-}
-
 .composer-attachment-chip {
   display: grid;
   grid-template-columns: 34px minmax(0, 1fr) 24px;
   align-items: center;
-  width: min(218px, 100%);
+  flex: 1 1 180px;
+  max-width: 218px;
   min-width: 0;
   gap: 7px;
   padding: 5px;
