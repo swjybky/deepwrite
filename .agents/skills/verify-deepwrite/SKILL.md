@@ -55,6 +55,8 @@ pnpm -s dwtest env doctor
 ```bash
 pnpm -s dwtest ui snapshot [--role R --name N]        # 无障碍树：先看界面上有什么，再决定点哪里
 pnpm -s dwtest ui click  --role button --name 新建书籍 Ctrl N
+pnpm -s dwtest ui hover  --role button --name 雾港来信
+pnpm -s dwtest ui wheel  --role textbox --name 第一章正文 --y=-800   # 在目标上滚动鼠标滚轮，负数向上
 pnpm -s dwtest ui drag   --role button --name 展开书名 --to-role button --to-name 折叠分组 [--edge top|bottom]
 pnpm -s dwtest ui fill   --dialog --role textbox --name 书名 --value 雾港来信
 pnpm -s dwtest ui click  --dialog --text 悬疑 --exact
@@ -65,11 +67,13 @@ pnpm -s dwtest ui resize --width 1200 --height 800      # 调整窗口内容区�
 pnpm -s dwtest ui reload
 pnpm -s dwtest ui native-window state                  # 原生窗口可见性、PID 与 Quit 角色
 pnpm -s dwtest ui native-window close                  # 原生关窗操作，不强制销毁
+pnpm -s dwtest ui native-window move [--x X --y Y]     # 移动原生窗口位置
 pnpm -s dwtest ui backup-paths [--save <路径>] [--open <路径>] [--clear]   # 本地备份预设测试对话框路径（限定在当前 env 内）
 pnpm -s dwtest ui share-paths  [--save <路径>] [--open <路径>] [--clear]   # 作品迁移分享预设测试对话框路径（限定在当前 env 内）
+pnpm -s dwtest ui export-paths --save <文件> | --open <目录> | --clear      # 发布导出预设一次对话框路径（限当前 env 内，60 秒有效）
 ```
 
-定位顺序：`--role` + `--name`（可访问名，从 `ui snapshot` 里抄）→ `--label` → `--text` → `--placeholder`。`--dialog` 只在最上层弹窗里找，弹窗和侧栏有同名文字时必加；`--exact` 精确匹配；仍有多个时 `--nth <序号>`（从 0 起）。不用坐标。报 `ui.ambiguous` 就收窄定位；报 `ui.timeout` 先 `ui snapshot` 看现状，多半是被弹层挡住或元素名变了。
+定位顺序：`--role` + `--name`（可访问名，从 `ui snapshot` 里抄）→ `--label` → `--text` → `--placeholder`。`--dialog` 只在最上层弹窗里找，弹窗和侧栏有同名文字时必加；`--exact` 精确匹配；仍有多个时 `--nth <序号>`（从 0 起）；操作独立功能窗口时加 `--window <main|agent-teams|more-feature:功能ID>`。不用坐标。报 `ui.ambiguous` 就收窄定位；报 `ui.timeout` 先 `ui snapshot` 看现状，多半是被弹层挡住或元素名变了。
 
 原生关窗通过隔离 Main 的 BrowserWindow.close() 走生产 close 事件（与标题栏关闭按钮相同），不绕过保存或否决。验证自然退出不得用带信号升级的 env stop 代替；关窗到托盘后用 native-window state 核对 visible: false。
 
@@ -82,7 +86,7 @@ pnpm -s dwtest app call manage_work --args '{"action":"create","type":"short","t
 pnpm -s dwtest app wait-idle [--timeout 300000]      # 等智能体运行全部结束
 ```
 
-可用工具：`get_app_status`、`list_works`、`get_work`、`manage_work`、`get_catalog_structure`、`manage_catalog_structure`、`create_catalog_item`、`get_long_structure`、`preview_long_structure`、`manage_long_structure`、`restore_long_structure`、`create_long_item`、`get_work_context`、`update_work_context`、`get_work_bindings`、`update_work_bindings`、`read_document`、`write_document`、`manage_document`、`search_text`、`list_libraries`、`get_library`、`manage_library`、`read_entry`、`write_entry`、`manage_entry`、`list_agent_teams`、`save_agent_team`、`manage_agent_team`、`manage_team_preset_member`、`list_presets`、`save_preset`、`manage_preset`、`preset_test`、`run_agent`、`get_agent_run`、`stop_agent_run`、`answer_agent_question`、`list_trash`、`restore_trash_item`、`open_in_app`、`restart_app`。参数不对时拒绝信息会写明可选值。
+可用工具：`get_app_status`、`list_works`、`get_work`、`manage_work`、`get_catalog_structure`、`manage_catalog_structure`、`create_catalog_item`、`get_long_structure`、`preview_long_structure`、`manage_long_structure`、`restore_long_structure`、`create_long_item`、`get_work_context`、`update_work_context`、`get_work_bindings`、`update_work_bindings`、`read_document`、`write_document`、`manage_document`、`search_text`、`list_libraries`、`get_library`、`manage_library`、`read_entry`、`write_entry`、`manage_entry`、`list_agent_teams`、`save_agent_team`、`manage_agent_team`、`manage_team_preset_member`、`list_presets`、`save_preset`、`manage_preset`、`preset_test`、`run_agent`、`get_agent_run`、`stop_agent_run`、`answer_agent_question`、`get_manual_revisions`、`write_manual_experience`、`import_manual_revisions`、`delete_manual_revisions`、`run_manual_revision_optimize`、`list_trash`、`restore_trash_item`、`open_in_app`、`restart_app`。参数不对时拒绝信息会写明可选值。
 
 控制接口适合**准备前置数据**和**从第二个视角核对结果**；被验证的那一步本身要走用户路径（界面），不要用控制接口代替界面去“证明”界面功能。
 
