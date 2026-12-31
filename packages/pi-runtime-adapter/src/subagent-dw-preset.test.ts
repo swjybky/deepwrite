@@ -383,7 +383,80 @@ describe("DW preset call arguments", () => {
       );
     expect(() => plan({ extra: ["x"] })).toThrow(/没有字段 extra/u);
     expect(() => plan({ rules: ["@ref:"] })).toThrow(/引用写法无效/u);
+    expect(() => plan({ rules: ["@ref:#head=100"] })).toThrow(/引用写法无效/u);
     expect(() => plan({ rules: ["@ref:x#tail=0"] })).toThrow(/#tail/u);
+    expect(() => plan({ rules: ["@ref:x#head=0"] })).toThrow(/#head/u);
+    expect(() => plan({ rules: ["@ref:x#head=100001"] })).toThrow(/#head/u);
+    for (const bad of [
+      "@ref:第一节#lines=1-50",
+      "@ref:第一节#range=1-100",
+      "@ref:第一节#head=-10",
+      "@ref:第一节#head=abc",
+      "@ref:第一节#head=1.5",
+      "@ref:第一节#head=",
+      "@ref:第一节#tail=-5",
+      "@ref:第一节#tail=abc",
+      "@ref:第一节#tail=",
+      "@ref:第一节#head=100#tail=200",
+      "@ref:第一节#head=100 #tail=200"
+    ]) {
+      expect(() => plan({ rules: [bad] })).toThrow(/#head=字数.*#tail=字数/u);
+    }
+  });
+
+  it("parses #head references symmetrically with #tail and preserves non-modifier # in titles", () => {
+    const [task] = planSubagentTasks(
+      [
+        {
+          subagent_id: "keeper",
+          task: "写",
+          world: {
+            rules: ["@ref:C#入门", "@ref:第#1章"],
+            entries: [
+              "@ref:05-2·多方对峙、错位交锋与出人意料的破局·正文单章#head=3460",
+              "@ref: 沈清  #head=300"
+            ]
+          }
+        }
+      ],
+      [presetMember()]
+    );
+    expect(task!.dwPreset?.world).toEqual({
+      rules: [
+        { kind: "ref", ref: "C#入门" },
+        { kind: "ref", ref: "第#1章" }
+      ],
+      entries: [
+        {
+          kind: "ref",
+          ref: "05-2·多方对峙、错位交锋与出人意料的破局·正文单章",
+          head: 3460
+        },
+        { kind: "ref", ref: "沈清", head: 300 }
+      ]
+    });
+  });
+
+  it("documents both #head and #tail in the world parameter description", () => {
+    const { tool } = harness();
+    const params = tool.parameters as unknown as {
+      properties: {
+        tasks: {
+          items: {
+            anyOf?: { properties: { world?: { description?: string } } }[];
+            properties?: { world?: { description?: string } };
+          };
+        };
+      };
+    };
+    const worldDesc =
+      params.properties.tasks.items.anyOf?.find(
+        (branch) => branch.properties.world
+      )?.properties.world?.description ??
+      params.properties.tasks.items.properties?.world?.description ??
+      "";
+    expect(worldDesc).toContain("#head=");
+    expect(worldDesc).toContain("#tail=");
   });
 
   it("adds the preset fields to the tool schema only when a preset member exists", () => {
@@ -749,6 +822,82 @@ describe("DW preset references", () => {
     expect(text).not.toContain("文档31");
     expect(text).toContain("共 40 个，仅列前 30 个");
     expect(text).toContain("素材库/世界规则、文风样例");
+  });
+
+  it("resolves #head references for documents and materials symmetrically with #tail", async () => {
+    const { tool, contexts } = harnessWithTargets(
+      titled(["第十一章", "draft_section/sec-1/body"]),
+      [material(), read()]
+    );
+    await run(tool, [
+      {
+        ...baseTask,
+        world: {
+          ...baseTask.world,
+          rules: ["@ref:素材库/世界规则#head=4"],
+          previous: ["@ref:第十一章#head=5", "@ref:第十一章#tail=5"]
+        }
+      }
+    ]);
+    const pack = contexts[0]!.messages.at(-1)!.content as string;
+    expect(pack).toContain("世界规则");
+    expect(pack).not.toContain("世界规则正文。");
+    expect(pack).toContain("#### 第十一章\n前文一二三");
+    expect(pack).toContain("#### 第十一章\n七八九十。");
+  });
+
+  it("ranks close document and material candidates first when more than 30 exist", async () => {
+    const materialLines = [
+      ...Array.from(
+        { length: 32 },
+        (_, index) =>
+          `- 修仙初圣·正文单章写法分类素材 · 01-${index + 1}·常规铺垫章节 [style]（id=m${index + 1}）`
+      ),
+      "- 修仙初圣·正文单章写法分类素材 · 05-2·多方对峙、错位交锋与出人意料的破局 [style]（id=m33）",
+      "- 修仙初圣·正文单章写法分类素材 · 05-3·终局反杀 [style]（id=m34）"
+    ];
+    const listing = fakeTool(
+      "query_linked_material_entries",
+      { mode: Type.String() },
+      (params) =>
+        params.mode === "list"
+          ? `找到 ${materialLines.length} 条可读素材。\n${materialLines.join("\n")}`
+          : "没有找到同名的已附加素材条目。"
+    );
+    const manyDocs = Array.from({ length: 40 }, (_, index) => ({
+      title: `文档${index + 1}`,
+      locator: `draft_section/s${index + 1}/body`
+    }));
+    const { tool, contexts } = harnessWithTargets(manyDocs, [listing, read()]);
+
+    const materialMiss = await run(tool, [
+      {
+        ...baseTask,
+        world: {
+          ...baseTask.world,
+          entries: ["@ref:05-2·多方对峙、错位交锋与出人意料的破局·正文单章"]
+        }
+      }
+    ]);
+    expect(contexts).toHaveLength(0);
+    expect(materialMiss.text).toContain(
+      "修仙初圣·正文单章写法分类素材 · 05-2·多方对峙、错位交锋与出人意料的破局"
+    );
+    expect(materialMiss.text).toContain("共 34 个");
+    const materialSection = materialMiss.text.slice(
+      materialMiss.text.indexOf("已关联素材名：")
+    );
+    expect(materialSection).toMatch(
+      /^已关联素材名：修仙初圣·正文单章写法分类素材 · 05-2·多方对峙、错位交锋与出人意料的破局/u
+    );
+
+    const docMiss = await run(tool, [
+      {
+        ...baseTask,
+        world: { ...baseTask.world, rules: ["@ref:文档35章"] }
+      }
+    ]);
+    expect(docMiss.text).toMatch(/当前作品可引用的文档标题：文档35、/u);
   });
 
   const wemedia = (body: string) => {
