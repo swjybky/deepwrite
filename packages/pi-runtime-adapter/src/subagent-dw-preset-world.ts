@@ -16,14 +16,22 @@ import {
 } from "./subagent-types";
 
 export const DW_REF_PREFIX = "@ref:";
-export const DW_REF_TAIL_MAX = 100_000;
-const REF_PATTERN = /^@ref:\s*(\S[\s\S]*?)(?:\s*#tail=(\d+))?$/u;
+export const DW_REF_SLICE_MAX = 100_000;
+export const DW_REF_TAIL_MAX = DW_REF_SLICE_MAX;
+const TRAILING_MODIFIER_PATTERN = /\s*#([^\s#=]*)=([^#]*)$/u;
+const POSITIVE_INTEGER_PATTERN = /^\d+$/u;
+const REF_SUFFIX_HINT = "仅支持 #head=字数、#tail=字数，或不加后缀读取全文";
 const MATERIAL_TOOL = "query_linked_material_entries";
 
 interface RawPresetFields {
   mode?: unknown;
   variants?: unknown;
   world?: unknown;
+}
+
+interface DwRefSlice {
+  head?: number;
+  tail?: number;
 }
 
 function parseItem(value: unknown, field: string, key: string): DwWorldItem[] {
@@ -35,24 +43,52 @@ function parseItem(value: unknown, field: string, key: string): DwWorldItem[] {
   const text = value.trim();
   if (!text) return [];
   if (!text.startsWith(DW_REF_PREFIX)) return [{ kind: "text", text }];
-  const match = REF_PATTERN.exec(text);
-  if (!match) {
+
+  let ref = text.slice(DW_REF_PREFIX.length).trim();
+  const modifiers: { raw: string; key: string; value: string }[] = [];
+  while (true) {
+    const match = TRAILING_MODIFIER_PATTERN.exec(ref);
+    if (!match) break;
+    modifiers.unshift({
+      raw: match[0].trim(),
+      key: match[1]!,
+      value: match[2]!
+    });
+    ref = ref.slice(0, match.index).trim();
+  }
+
+  if (!ref) {
     throw new Error(
-      `任务 ${key} 的 world.${field} 引用写法无效：${text.slice(0, 80)}。应为 ${DW_REF_PREFIX}名称，可加 #tail=字数。`
+      `任务 ${key} 的 world.${field} 引用写法无效：${text.slice(0, 80)}。应为 ${DW_REF_PREFIX}名称，${REF_SUFFIX_HINT}。`
     );
   }
-  const tail = match[2] === undefined ? undefined : Number(match[2]);
-  if (tail !== undefined && (tail < 1 || tail > DW_REF_TAIL_MAX)) {
+  if (modifiers.length === 0) return [{ kind: "ref", ref }];
+  if (modifiers.length > 1) {
     throw new Error(
-      `任务 ${key} 的 world.${field} 的 #tail 必须在 1 到 ${DW_REF_TAIL_MAX} 之间。`
+      `任务 ${key} 的 world.${field} 引用不能同时使用多个后缀（${modifiers.map((modifier) => modifier.raw).join("、")}）：${REF_SUFFIX_HINT}。`
+    );
+  }
+  const modifier = modifiers[0]!;
+  if (modifier.key !== "head" && modifier.key !== "tail") {
+    throw new Error(
+      `任务 ${key} 的 world.${field} 引用后缀「${modifier.raw}」不支持：${REF_SUFFIX_HINT}。`
+    );
+  }
+  if (!POSITIVE_INTEGER_PATTERN.test(modifier.value)) {
+    throw new Error(
+      `任务 ${key} 的 world.${field} 引用后缀「${modifier.raw}」格式无效：#${modifier.key} 后必须是 1 到 ${DW_REF_SLICE_MAX} 的正整数（${REF_SUFFIX_HINT}）。`
+    );
+  }
+  const count = Number(modifier.value);
+  if (!Number.isSafeInteger(count) || count < 1 || count > DW_REF_SLICE_MAX) {
+    throw new Error(
+      `任务 ${key} 的 world.${field} 的 #${modifier.key} 必须在 1 到 ${DW_REF_SLICE_MAX} 之间（${REF_SUFFIX_HINT}）。`
     );
   }
   return [
-    {
-      kind: "ref",
-      ref: match[1]!.trim(),
-      ...(tail === undefined ? {} : { tail })
-    }
+    modifier.key === "head"
+      ? { kind: "ref", ref, head: count }
+      : { kind: "ref", ref, tail: count }
   ];
 }
 
@@ -190,10 +226,20 @@ function bodyOf(text: string, requireHeaderMark: boolean): string | undefined {
   return text.slice(separator + 2);
 }
 
-function tailOf(text: string, tail: number | undefined): string {
-  if (tail === undefined) return text;
-  const characters = Array.from(text);
-  return characters.length > tail ? characters.slice(-tail).join("") : text;
+function sliceOf(text: string, slice: DwRefSlice): string {
+  if (slice.head !== undefined) {
+    const characters = Array.from(text);
+    return characters.length > slice.head
+      ? characters.slice(0, slice.head).join("")
+      : text;
+  }
+  if (slice.tail !== undefined) {
+    const characters = Array.from(text);
+    return characters.length > slice.tail
+      ? characters.slice(-slice.tail).join("")
+      : text;
+  }
+  return text;
 }
 
 function readProperties(tool: AgentTool): Record<string, unknown> | undefined {
@@ -237,6 +283,62 @@ function locatorHint(tool: AgentTool | undefined): string {
 
 const CANDIDATE_LIMIT = 30;
 const MATERIAL_LINE = /^- (.+?)(?: \[[^\]]+\])? ?[（(]id=/u;
+const CANDIDATE_TOKEN_SEPARATORS =
+  /[\s/·・、，,。.:：（）()[\]【】《》|_—–]+/gu;
+
+function candidateTokens(text: string): string[] {
+  return [...new Set(text.split(CANDIDATE_TOKEN_SEPARATORS).filter(Boolean))];
+}
+
+function candidateBigrams(text: string): string[] {
+  const chars = Array.from(text.replace(CANDIDATE_TOKEN_SEPARATORS, ""));
+  const result = new Set<string>();
+  for (let index = 0; index < chars.length - 1; index += 1) {
+    result.add(`${chars[index]}${chars[index + 1]}`);
+  }
+  return [...result];
+}
+
+function candidateRelevance(candidate: string, query: string): number {
+  const cand = candidate.trim().toLowerCase();
+  const q = query.trim().toLowerCase();
+  if (!cand || !q) return 0;
+
+  let score = 0;
+  if (cand === q) score += 10_000;
+  if (cand.startsWith(q)) score += 5_000;
+  if (q.startsWith(cand)) score += 4_500 + cand.length * 10;
+  if (cand.includes(q)) score += 3_000;
+  if (q.includes(cand)) score += 2_500 + cand.length * 10;
+
+  for (const token of candidateTokens(q)) {
+    if (cand.includes(token)) {
+      score += token.length === 1 ? 20 : 100 + token.length * 10;
+    }
+  }
+  for (const token of candidateTokens(cand)) {
+    if (token.length >= 2 && q.includes(token)) {
+      score += 80 + token.length * 10;
+    }
+  }
+  for (const bigram of candidateBigrams(q)) {
+    if (cand.includes(bigram)) score += 15;
+  }
+  return score;
+}
+
+function rankCandidates(names: readonly string[], query: string): string[] {
+  const unique = [...new Set(names)];
+  if (unique.length <= 1) return unique;
+  return unique
+    .map((name, index) => ({
+      name,
+      index,
+      score: candidateRelevance(name, query)
+    }))
+    .sort((left, right) => right.score - left.score || left.index - right.index)
+    .map((entry) => entry.name);
+}
 
 /** Reads through the parent's own read-only tools, so scope and permissions stay the parent's. */
 function createReferenceReader(
@@ -245,7 +347,7 @@ function createReferenceReader(
     "buildChildTools" | "listReferenceTargets"
   >,
   signal?: AbortSignal
-): (ref: string, tail?: number) => Promise<ReadOutcome> {
+): (ref: string, slice: DwRefSlice) => Promise<ReadOutcome> {
   let tools: AgentTool[] | undefined;
   let targets: DwReferenceTarget[] | undefined;
   // A read tool answers a repeated read with "unchanged" instead of the text.
@@ -283,14 +385,14 @@ function createReferenceReader(
   };
   const readLocator = async (
     locator: string,
-    tail: number | undefined
+    slice: DwRefSlice
   ): Promise<ReadOutcome | undefined> => {
     const read = find("read");
     const params = read ? readParameters(read, locator) : undefined;
     if (!read || !params) return undefined;
     const key = JSON.stringify(params);
     const known = bodies.get(key);
-    if (known !== undefined) return { ok: true, text: tailOf(known, tail) };
+    if (known !== undefined) return { ok: true, text: sliceOf(known, slice) };
     const text = (await run(read, params)) ?? "";
     const body = bodyOf(text, false);
     const separator = text.indexOf("\n\n");
@@ -304,7 +406,7 @@ function createReferenceReader(
     )
       return undefined;
     bodies.set(key, body);
-    return { ok: true, text: tailOf(body, tail) };
+    return { ok: true, text: sliceOf(body, slice) };
   };
   const materialNames = async (): Promise<string[]> => {
     const material = find(MATERIAL_TOOL);
@@ -315,14 +417,14 @@ function createReferenceReader(
       return name ? [name] : [];
     });
   };
-  const listed = (names: readonly string[]): string => {
-    const unique = [...new Set(names)];
-    const shown = unique.slice(0, CANDIDATE_LIMIT).join("、") || "无";
-    return unique.length > CANDIDATE_LIMIT
-      ? `${shown}（共 ${unique.length} 个，仅列前 ${CANDIDATE_LIMIT} 个）`
+  const listed = (names: readonly string[], query: string): string => {
+    const ranked = rankCandidates(names, query);
+    const shown = ranked.slice(0, CANDIDATE_LIMIT).join("、") || "无";
+    return ranked.length > CANDIDATE_LIMIT
+      ? `${shown}（共 ${ranked.length} 个，仅列前 ${CANDIDATE_LIMIT} 个）`
       : shown;
   };
-  return async (ref, tail) => {
+  return async (ref, slice) => {
     const matches = (await listTargets()).filter(
       (target) => target.title === ref
     );
@@ -333,7 +435,7 @@ function createReferenceReader(
       };
     }
     if (matches[0]) {
-      const outcome = await readLocator(matches[0].locator, tail);
+      const outcome = await readLocator(matches[0].locator, slice);
       if (outcome) return outcome;
       return {
         ok: false,
@@ -347,14 +449,17 @@ function createReferenceReader(
         { mode: "read", entry_id: ref }
       ]) {
         const body = bodyOf((await run(material, params)) ?? "", true);
-        if (body !== undefined) return { ok: true, text: tailOf(body, tail) };
+        if (body !== undefined) return { ok: true, text: sliceOf(body, slice) };
       }
     }
-    const outcome = await readLocator(ref, tail);
+    const outcome = await readLocator(ref, slice);
     if (outcome) return outcome;
     return {
       ok: false,
-      message: `引用「${ref}」找不到。当前作品可引用的文档标题：${listed((await listTargets()).map((target) => target.title))}。已关联素材名：${listed(await materialNames())}。请改用其中的标题或名称${locatorHint(find("read"))}。`
+      message: `引用「${ref}」找不到。当前作品可引用的文档标题：${listed(
+        (await listTargets()).map((target) => target.title),
+        ref
+      )}。已关联素材名：${listed(await materialNames(), ref)}。请改用其中的标题或名称${locatorHint(find("read"))}。`
     };
   };
 }
@@ -393,7 +498,10 @@ export async function resolveDwPresetWorld(
         parts.push(item.text);
         continue;
       }
-      const outcome = await read(item.ref, item.tail);
+      const outcome = await read(item.ref, {
+        ...(item.head === undefined ? {} : { head: item.head }),
+        ...(item.tail === undefined ? {} : { tail: item.tail })
+      });
       if (!outcome.ok) return { ok: false, message: outcome.message };
       const text = outcome.text.trim();
       parts.push(items.length > 1 ? `#### ${item.ref}\n${text}` : text);

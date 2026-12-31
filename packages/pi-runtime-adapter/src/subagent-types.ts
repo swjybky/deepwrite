@@ -91,7 +91,9 @@ export const DW_WORLD_FIELDS = [
 export type DwWorldField = (typeof DW_WORLD_FIELDS)[number];
 
 export type DwWorldItem =
-  { kind: "text"; text: string } | { kind: "ref"; ref: string; tail?: number };
+  | { kind: "text"; text: string }
+  | { kind: "ref"; ref: string; head?: number; tail?: never }
+  | { kind: "ref"; ref: string; head?: never; tail?: number };
 
 export interface DwPresetTaskCall {
   mode?: string;
