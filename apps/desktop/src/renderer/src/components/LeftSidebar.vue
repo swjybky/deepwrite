@@ -56,7 +56,6 @@ const props = defineProps<{
     | "chat-assistant"
     | "skill-marketplace"
     | "agent-team-marketplace"
-    | "cloud-backup"
     | "device-sync"
     | "rank-radar"
     | "zhuque-detection"
@@ -75,7 +74,6 @@ const emit = defineEmits<{
   openAgentTeams: [];
   openMarketplace: [];
   openAgentTeamMarketplace: [];
-  openCloudBackup: [];
   openDeviceSync: [];
   openRankRadar: [];
   openZhuqueDetection: [];
@@ -243,10 +241,6 @@ function activateMoreFeature(id: MoreFeatureId): void {
   }
   if (id === "device-sync") {
     emit("openDeviceSync");
-    return;
-  }
-  if (id === "cloud-backup") {
-    emit("openCloudBackup");
     return;
   }
   if (id === "rank-radar") {

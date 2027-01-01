@@ -18,7 +18,7 @@ import {
   createEnvelope,
   WorkGraphCommandEnvelopeSchema
 } from "@deepwrite/contracts";
-import { collectProjectFiles } from "../../extras/cloud-backup/catalog-reader";
+import { collectSafeProjectFiles } from "../local-backup/inventory";
 import { handleWorkGraphCommands } from "../../main/ipc/work-graph-commands";
 import { FolderCatalogStore } from "../folder-catalog-store";
 import { LongWorkspaceService } from "../long-workspace-service";
@@ -214,9 +214,9 @@ it("copies graphs to a new identity while keeping history out of duplicates and 
     await source.store.read(input)
   );
   expect(await target.store.listHistory(other)).toEqual([]);
-  const paths = (await collectProjectFiles(source.root)).map(
-    (f) => f.relativePath
-  );
+  const paths = (
+    await collectSafeProjectFiles(source.root, new Set())
+  ).files.map((f) => f.relativePath);
   expect(paths).toContain("graphs/index.json");
   expect(paths.some((p) => p.includes("graph-history"))).toBe(false);
 });

@@ -6,8 +6,6 @@
 
 DeepWrite 将模型、提示词、写作技能、素材、文稿和工具组织在同一个桌面应用中。智能体可以理解当前作品的上下文，参与人物、剧情、大纲和正文创作，调用受控工具修改真实文稿，并将每一次变更交给你审阅。
 
-![DeepWrite 主工作台：左侧资源树、中间智能体对话、右侧内容编辑器](./docs/images/workspace-overview.png)
-
 ## 主要特性
 
 - **三栏写作工作台**：在同一界面管理项目与上下文、和智能体协作、阅读或编辑实际内容。
@@ -30,8 +28,6 @@ DeepWrite 参考 Codex 的交互方式，将写作过程中最常用的内容放
 
 选择不同的创作阶段或章节时，DeepWrite 会切换对应的智能体和上下文。浏览素材与技能不会打断当前文稿，章节也可以通过独立标签快速切换。
 
-![智能体协作写作与正文编辑](./docs/images/agent-manuscript.png)
-
 ### 让专业智能体参与写作流程
 
 短篇创作提供多种职责明确的智能体：
@@ -47,8 +43,6 @@ DeepWrite 参考 Codex 的交互方式，将写作过程中最常用的内容放
 ### 审阅后再写入文稿
 
 智能体不会直接覆盖你的文本。每次写入都会先生成差异对比，你可以查看新增和删除内容，再决定接受或拒绝。只有接受后的修改才会保存到本地；如果文稿已被其他操作更新，DeepWrite 会保留较新的版本，避免静默覆盖。
-
-![智能体修改 Diff 与接受或拒绝操作](./docs/images/edit-diff.png)
 
 ### 管理本地作品与知识库
 
@@ -177,8 +171,7 @@ deepwrite/
 ├── packages/pi-runtime-adapter/
 │                              # Agent Runtime 适配层
 ├── packages/shared/           # 共享类型与工具
-├── tools/                     # 校验、运行与打包脚本
-└── docs/images/               # README 与项目文档图片
+└── tools/                     # 校验、运行与打包脚本
 ```
 
 DeepWrite 采用 Electron 多进程架构：Renderer 负责界面，Main 管理窗口与安全 IPC，Core Utility 负责本地项目读写，Agent Utility 负责模型和智能体运行，Tool Utility 为受控工具执行提供边界。

@@ -13,7 +13,6 @@ export type WorkspaceMainView =
   | "agent-team"
   | "marketplace"
   | "agent-team-marketplace"
-  | "cloud-backup"
   | "device-sync"
   | "rank-radar"
   | "zhuque-detection"
@@ -32,7 +31,6 @@ export type PrimaryFeature =
   | "agent-teams"
   | "skill-marketplace"
   | "agent-team-marketplace"
-  | "cloud-backup"
   | "device-sync"
   | "rank-radar"
   | "zhuque-detection"
@@ -48,7 +46,6 @@ export function primaryFeatureForView(
       return "skill-marketplace";
     case "agent-team-marketplace":
     case "device-sync":
-    case "cloud-backup":
     case "rank-radar":
     case "zhuque-detection":
     case "dw-preset-workbench":

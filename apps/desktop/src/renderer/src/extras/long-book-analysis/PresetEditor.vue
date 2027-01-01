@@ -60,13 +60,13 @@ const domainOptions: PopupSelectOption[] = [
   {
     value: "material",
     get label() {
-      return t("cloudBackup.materialLibrary");
+      return t("common.materialLibrary");
     }
   },
   {
     value: "skill",
     get label() {
-      return t("cloudBackup.skillLibrary");
+      return t("common.skillLibrary");
     }
   }
 ];

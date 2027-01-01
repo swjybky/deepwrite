@@ -133,7 +133,7 @@ defineExpose({ open, pending });
           :disabled="pending"
           @click="opened = false"
         >
-          {{ t("cloudBackup.cancel") }}</button
+          {{ t("common.cancel") }}</button
         ><button
           type="button"
           class="is-primary"

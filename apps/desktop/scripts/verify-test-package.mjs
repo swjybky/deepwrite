@@ -229,7 +229,7 @@ try {
     validateSmokeSummary(summary, reopened);
     if (process.env.DEEPWRITE_REQUIRE_RELEASE_CONFIG === "1") {
       console.log(
-        `PACKAGE_RELEASE_CONFIG_OK reopened=${reopened} publicData=${summary.releaseConfig.publicData} cloudBackup=${summary.releaseConfig.cloudBackup}`
+        `PACKAGE_RELEASE_CONFIG_OK reopened=${reopened} publicData=${summary.releaseConfig.publicData}`
       );
     }
     console.log(

@@ -37,16 +37,6 @@ import {
 export const PRESET_TRASH_PREFIX = "preset:";
 const TEST_HISTORY = 20;
 
-export function assertPresetsEnabled(
-  context: Pick<MutationContext, "generalSettings">
-): void {
-  if (context.generalSettings().experimentalDwPreset !== true)
-    throw new ExternalControlError(
-      "external.invalid_input",
-      "DW 预设尚未启用。请让用户在 DeepWrite 的设置 →「DW 预设」里打开「启用 DW 预设」后再试。"
-    );
-}
-
 export function presetRevision(preset: Pick<DwPreset, "version">): string {
   return String(preset.version);
 }
@@ -77,7 +67,6 @@ export async function listPresets(
   context: MutationContext,
   input: ExternalListPresetsInput
 ) {
-  assertPresetsEnabled(context);
   const { presets, invalid } = await runCommand(
     context,
     "dwPreset.list",
@@ -114,7 +103,6 @@ export async function savePreset(
   context: MutationContext,
   input: ExternalSavePresetInput
 ) {
-  assertPresetsEnabled(context);
   const current = await getPreset(context, input.presetId);
   if (presetRevision(current) !== input.baseRevision)
     throw new ExternalControlError(
@@ -193,7 +181,6 @@ export async function managePreset(
   context: MutationContext,
   input: ExternalManagePresetInput
 ) {
-  assertPresetsEnabled(context);
   const run = async () => {
     switch (input.action) {
       case "create":
@@ -247,7 +234,6 @@ export async function managePreset(
 }
 
 export async function listPresetTrash(context: MutationContext) {
-  if (context.generalSettings().experimentalDwPreset !== true) return [];
   const { items } = await runCommand(
     context,
     "dwPreset.listTrash",
@@ -267,7 +253,6 @@ export async function restorePresetTrash(
   context: MutationContext,
   trashId: string
 ): Promise<ExternalMutationResult> {
-  assertPresetsEnabled(context);
   const { preset } = await runCommand(
     context,
     "dwPreset.restore",
@@ -368,7 +353,6 @@ export async function presetTest(
   context: MutationContext,
   input: ExternalPresetTestInput
 ) {
-  assertPresetsEnabled(context);
   if (input.action === "start") return startPresetTest(context, input);
   const testId = requireField(input.testId, input.action, "testId");
   const test = presetTests.get(testId);

@@ -82,7 +82,7 @@ Only when the user explicitly asks for it:
 
 ## DW presets
 
-A DW preset is one JSON object (`format: "deepwrite.dw-preset"`, `schemaVersion: 1`) in the preset library: a `persona` (name, prompt and an optional dialogue that ends with the persona), part `groups` whose `variants` hold the text, `modes` that pick one variant (or `null`) per group via `selection` and list their `requiredInputs` (`rules`, `characters`, `entries`, `state`, `previous`), and optional `samples` that hold a test world. These tools need the user to have turned on DW presets in DeepWrite (Settings → DW 预设); otherwise they fail with `external.invalid_input` saying so.
+A DW preset is one JSON object (`format: "deepwrite.dw-preset"`, `schemaVersion: 1`) in the preset library: a `persona` (name, prompt and an optional dialogue that ends with the persona), part `groups` whose `variants` hold the text, `modes` that pick one variant (or `null`) per group via `selection` and list their `requiredInputs` (`rules`, `characters`, `entries`, `state`, `previous`), and optional `samples` that hold a test world.
 
 - Edit: read with `list_presets` and `presetId`, change the object, then `save_preset` with its `revision` as `baseRevision`. Ids may only use letters, digits, `_` and `-`. `manage_preset` creates, duplicates, imports (an object you wrote; a taken id or name gets renamed) or deletes.
 - Try: `preset_test` with `action: "start"`, a `presetId`, optional `mode` and `variants`, and a world (`sample` names a saved sample; `world.task` is required otherwise). It calls a real model and changes nothing. Poll `action: "get"` until `status` is not `running`; read `result.deduction` and `result.delivery`.

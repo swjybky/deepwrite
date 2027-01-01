@@ -1,4 +1,7 @@
 import { FEEDBACK_IMAGE_MAX_BYTES } from "@deepwrite/contracts/renderer";
+import { createScopedTranslator } from "../../i18n";
+
+const t = createScopedTranslator("extras.feedback");
 
 export interface FeedbackDraftImage {
   id: string;
@@ -34,7 +37,8 @@ function readDataUrl(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(String(reader.result));
-    reader.onerror = () => reject(reader.error ?? new Error("读取图片失败。"));
+    reader.onerror = () =>
+      reject(reader.error ?? new Error(t("imageReadFailed")));
     reader.readAsDataURL(blob);
   });
 }
@@ -61,7 +65,7 @@ export async function compressFeedbackImage(
   } finally {
     bitmap.close();
   }
-  throw new Error("图片压缩后仍然过大。");
+  throw new Error(t("imageTooLarge"));
 }
 
 export function base64ToBlob(data: string, contentType: string): Blob {

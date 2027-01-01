@@ -222,11 +222,6 @@ import type {
   AgentTeamMarketplaceUpdateInput
 } from "./agent-team-marketplace";
 import type { RankRadarApi } from "./rank-radar";
-import type {
-  CloudBackupApplyResult,
-  CloudBackupPreview,
-  CloudBackupStatus
-} from "./cloud-backup";
 import type { ConversationPersistenceApi } from "./renderer-state";
 
 export interface DeepWriteApi extends TextContextMenuPreloadApi {
@@ -337,13 +332,6 @@ export interface DeepWriteApi extends TextContextMenuPreloadApi {
     request(
       input: import("./device-sync").SyncRequest
     ): Promise<import("./device-sync").SyncResponse>;
-  };
-  cloudBackup: {
-    status(): Promise<CloudBackupStatus>;
-    previewBackup(): Promise<CloudBackupPreview>;
-    applyBackup(previewId: string): Promise<CloudBackupApplyResult>;
-    previewRestore(machineKey: string): Promise<CloudBackupPreview>;
-    applyRestore(previewId: string): Promise<CloudBackupApplyResult>;
   };
   bookTemplates: BookTemplatesApi;
   catalog: {

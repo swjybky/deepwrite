@@ -3181,7 +3181,6 @@ onBeforeUnmount(() => {
       @open-agent-team-marketplace="featureHost.openAgentTeamMarketplace"
       @marketplace-session-change="featureHost.applyMarketplaceSession"
       @marketplace-signed-out="featureHost.applyMarketplaceSession"
-      @open-cloud-backup="featureHost.openCloudBackup"
       @open-device-sync="featureHost.openDeviceSync"
       @open-rank-radar="featureHost.openRankRadar"
       @open-zhuque-detection="featureHost.openZhuqueDetection"

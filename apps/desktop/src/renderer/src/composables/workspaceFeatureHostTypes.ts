@@ -113,7 +113,6 @@ export interface WorkspaceFeatureHostCoordinator {
   openMarketplace(): Promise<void>;
   openAgentTeamMarketplace(): Promise<void>;
   openDeviceSync(): Promise<void>;
-  openCloudBackup(): Promise<void>;
   openRankRadar(): Promise<void>;
   openZhuqueDetection(): Promise<void>;
   openDwPresetWorkbench(): Promise<void>;

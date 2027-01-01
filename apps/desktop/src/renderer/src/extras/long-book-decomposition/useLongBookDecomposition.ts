@@ -1,3 +1,4 @@
+import { decompositionT } from "./messages";
 import { editableAgentProfileBaseline } from "../../utils/agentSettingsBaseline";
 import { extrasModelChoices } from "../../utils/selectableModelSettings";
 import { computed, ref, shallowRef, watch } from "vue";
@@ -121,7 +122,7 @@ export function useLongBookDecomposition(options: {
     await sources.saveSource();
     const source = sources.source.value;
     if (!source?.revision || !source.fingerprint)
-      throw new Error("来源保存失败。");
+      throw new Error(decompositionT("sourceSaveFailed"));
     confirmation.value = await api().longBookAnalysis.sources.confirm({
       sourceId: source.id,
       sourceRevision: source.revision,
@@ -157,7 +158,7 @@ export function useLongBookDecomposition(options: {
       sources.sourceSaving.value ||
       sources.sourceDeleting.value
     )
-      throw new Error("请先保存并确认章节与范围。");
+      throw new Error(decompositionT("scopeRequired"));
     const uniqueModelIds = [
       ...new Set([
         readingModelId.value,
@@ -169,7 +170,7 @@ export function useLongBookDecomposition(options: {
     await Promise.all(
       uniqueModelIds.map(async (id) => {
         const model = configuredModels.value.find((model) => model.id === id);
-        if (!model) throw new Error("请选择可用的拆解模型。");
+        if (!model) throw new Error(decompositionT("availableModelRequired"));
         decompositionInputBudget(
           await engine.resolveModelCapacity(model),
           selectedProfile.value.systemPrompt.length
@@ -247,8 +248,9 @@ export function useLongBookDecomposition(options: {
   }
   async function updateJobModels(models: DecompositionModelsInput) {
     const current = engine.job.value;
-    if (!current) throw new Error("没有打开的拆解任务。");
-    if (engine.isBusy.value) throw new Error("请先停止任务再切换模型。");
+    if (!current) throw new Error(decompositionT("noOpenJob"));
+    if (engine.isBusy.value)
+      throw new Error(decompositionT("stopBeforeModelChange"));
     const updated = await api().longBookDecomposition.updateModels({
       jobId: current.id,
       models
@@ -306,7 +308,7 @@ export function useLongBookDecomposition(options: {
     /** Task-local records for the progress dialog. */
     readUnit(unitId: string) {
       const job = engine.job.value;
-      if (!job) throw new Error("没有打开的拆解任务。");
+      if (!job) throw new Error(decompositionT("noOpenJob"));
       return api().longBookDecomposition.readUnit(job.id, unitId);
     },
     async saveRegistry(next: DecompositionRegistryData, confirmed: boolean) {

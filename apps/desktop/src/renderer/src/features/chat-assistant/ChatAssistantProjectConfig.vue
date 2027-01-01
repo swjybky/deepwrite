@@ -117,7 +117,7 @@ defineExpose({
           :disabled="projectConfigPending"
           @click="projectConfigOpen = false"
         >
-          {{ t("cloudBackup.cancel") }}
+          {{ t("common.cancel") }}
         </button>
         <button
           type="button"

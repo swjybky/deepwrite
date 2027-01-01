@@ -430,6 +430,32 @@ describe("GeneralSettingsStore", () => {
     });
   });
 
+  it("ignores retired cloud-backup entries and unknown cloud-backup keys in an older settings file", async () => {
+    const { root, store } = await createStore();
+    const settings = {
+      ...createDefaultGeneralSettings(),
+      autoSave: false
+    };
+    await mkdir(join(root, "config"));
+    await writeFile(
+      store.settingsPath,
+      JSON.stringify({
+        version: 2,
+        ...settings,
+        cloudBackup: { enabled: true },
+        moreFeatures: [
+          { id: "cloud-backup", visible: true, pinned: true },
+          ...settings.moreFeatures
+        ]
+      })
+    );
+
+    await expect(store.list()).resolves.toEqual({
+      persisted: true,
+      settings
+    });
+  });
+
   it("preserves a save queued while legacy settings are being read", async () => {
     const { root, store } = await createStore();
     await mkdir(join(root, "config"));

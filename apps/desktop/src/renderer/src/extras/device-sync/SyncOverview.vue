@@ -172,7 +172,7 @@ function changeDetail(item: SyncStatus["items"][number]): string {
         class="sync-button quiet small"
         @click="emit('request', { operation: 'cancel' })"
       >
-        {{ extrasT("cloudBackup.cancel") }}
+        {{ extrasT("common.cancel") }}
       </button>
       <div
         class="sync-track"

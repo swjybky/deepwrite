@@ -38,5 +38,7 @@ export default {
   hideScreenshots: "收起截图",
   pagination: "反馈分页",
   previousPage: "上一页",
-  nextPage: "下一页"
+  nextPage: "下一页",
+  imageReadFailed: "读取图片失败。",
+  imageTooLarge: "图片压缩后仍然过大。"
 };

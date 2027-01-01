@@ -35,6 +35,16 @@ describe("general settings contracts", () => {
     ]);
     expect(GeneralSettingsSchema.parse(parsed)).toEqual(parsed);
 
+    const legacyCloudBackup = GeneralSettingsSchema.parse({
+      ...defaults,
+      cloudBackupEnabled: true,
+      moreFeatures: [
+        { id: "cloud-backup", visible: true, pinned: true },
+        ...defaults.moreFeatures
+      ]
+    });
+    expect(legacyCloudBackup.moreFeatures).toEqual(defaults.moreFeatures);
+
     for (const invalid of [{ unknown: false }, { agentTeams: "false" }]) {
       expect(
         GeneralSettingsSchema.safeParse({ ...base, sidebarVisibility: invalid })

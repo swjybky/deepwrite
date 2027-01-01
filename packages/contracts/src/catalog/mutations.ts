@@ -5,7 +5,6 @@ import {
 import { DocumentVersionOriginSchema } from "../document-version-origin";
 import { AcademicCitationStyleSchema } from "../academic-citation-style";
 import { AcademicBookSubtypeSchema } from "../academic-book";
-import { CloudBackupItemKindSchema } from "../cloud-backup";
 import { z } from "zod";
 
 import { DraftSectionIdSchema, DraftSectionTitleSchema } from "../expert-draft";
@@ -152,42 +151,6 @@ export const CreateShortBookAtPathInputSchema =
 
 export const CreateScriptBookAtPathInputSchema =
   /* @__PURE__ */ createBookAtPathSchema(CreateScriptBookInputSchema);
-
-/** Main hands a downloaded backup to Core, which alone writes project folders. */
-export const RestoreBackupFilesInputSchema = z.object({
-  target: z.discriminatedUnion("mode", [
-    z.object({
-      mode: z.literal("replace"),
-      projectDirectory: z.string().trim().min(1)
-    }),
-    z.object({
-      mode: z.literal("create"),
-      workspaceDirectory: z.string().trim().min(1),
-      kind: CloudBackupItemKindSchema,
-      title: z.string()
-    })
-  ]),
-  files: z
-    .array(
-      z.object({
-        relativePath: z.string().trim().min(1).max(4_096),
-        contentBase64: z.string()
-      })
-    )
-    .min(1)
-    .max(20_000)
-});
-export type RestoreBackupFilesInput = z.infer<
-  typeof RestoreBackupFilesInputSchema
->;
-export const RestoreBackupFilesResultSchema = z.object({
-  projectDirectory: z.string(),
-  written: z.number().int().nonnegative(),
-  removed: z.number().int().nonnegative()
-});
-export type RestoreBackupFilesResult = z.infer<
-  typeof RestoreBackupFilesResultSchema
->;
 
 export const OpenCatalogProjectAtPathInputSchema = z.object({
   projectDirectory: z.string().trim().min(1),

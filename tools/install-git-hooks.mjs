@@ -11,7 +11,7 @@ if (
   const current = git("config", "--get", "core.hooksPath").stdout.trim();
   if (current && current !== ".githooks") {
     console.warn(
-      `core.hooksPath 已是 ${current}，未改为 .githooks；提交前检查不会自动运行。`
+      `core.hooksPath 已是 ${current}，未改为 .githooks；仓库的 pre-push 保护（tavern 分支与酒馆预设）不会自动运行。`
     );
   } else if (!current) {
     git("config", "core.hooksPath", ".githooks");

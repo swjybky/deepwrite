@@ -55,7 +55,6 @@ export { RANK_BOARDS, RANK_PLATFORM_IDS } from "./rank-boards";
 export type * from "./rank-radar";
 export type * from "./catalog";
 export type * from "./chat-assistant";
-export type * from "./cloud-backup";
 export type * from "./envelope";
 export type * from "./expert-draft";
 export type * from "./general-settings";

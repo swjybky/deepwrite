@@ -696,23 +696,6 @@ function createDeferredApi(): {
         throw new Error("Plaza is not used by conversation tests.");
       }
     }),
-    cloudBackup: {
-      async status() {
-        throw new Error("Cloud backup is not used by conversation tests.");
-      },
-      async previewBackup() {
-        throw new Error("Cloud backup is not used by conversation tests.");
-      },
-      async applyBackup() {
-        throw new Error("Cloud backup is not used by conversation tests.");
-      },
-      async previewRestore() {
-        throw new Error("Cloud backup is not used by conversation tests.");
-      },
-      async applyRestore() {
-        throw new Error("Cloud backup is not used by conversation tests.");
-      }
-    },
     catalog: {
       readWeMediaWorkspace: vi.fn(),
       createWeMediaBook: vi.fn(),

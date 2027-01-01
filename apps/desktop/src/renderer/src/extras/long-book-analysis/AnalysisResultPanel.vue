@@ -172,8 +172,8 @@ function save(): void {
             t("longBookAnalysis.saveToLibrary", {
               library:
                 preset.output.domain === "material"
-                  ? t("cloudBackup.materialLibrary")
-                  : t("cloudBackup.skillLibrary")
+                  ? t("common.materialLibrary")
+                  : t("common.skillLibrary")
             })
           }}</span>
           <PopupSelect
@@ -218,8 +218,8 @@ function save(): void {
             : t("longBookAnalysis.writeLibrary", {
                 library:
                   preset.output.domain === "material"
-                    ? t("cloudBackup.materialLibrary")
-                    : t("cloudBackup.skillLibrary")
+                    ? t("common.materialLibrary")
+                    : t("common.skillLibrary")
               })
         }}
       </button>

@@ -294,12 +294,6 @@ export function useWorkspaceFeatureHostCoordinator(
     options.view.workspaceMain.value = "device-sync";
   }
 
-  async function openCloudBackup(): Promise<void> {
-    const generation = beginNavigation();
-    if (!(await canApplyNavigation(generation))) return;
-    options.view.workspaceMain.value = "cloud-backup";
-  }
-
   async function openRankRadar(): Promise<void> {
     const generation = beginNavigation();
     if (!(await canApplyNavigation(generation))) return;
@@ -422,7 +416,6 @@ export function useWorkspaceFeatureHostCoordinator(
     openMarketplace,
     openAgentTeamMarketplace,
     openDeviceSync,
-    openCloudBackup,
     openRankRadar,
     openZhuqueDetection,
     openDwPresetWorkbench,

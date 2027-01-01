@@ -5,7 +5,6 @@ import { defineStore } from "pinia";
 import type {
   AcademicAgentSettings,
   WeMediaAgentSettings,
-  CloudBackupStatus,
   AgentTeamCatalogSnapshot,
   GeneralSettings,
   LibraryAgentSettings,
@@ -42,8 +41,7 @@ export type SettingsLoadDomain =
   | "wemediaAgents"
   | "agentTeams"
   | "libraryAgents"
-  | "workspaceDirectory"
-  | "cloudBackup";
+  | "workspaceDirectory";
 
 export interface SettingsDomainValueMap {
   general: GeneralSettings;
@@ -55,7 +53,6 @@ export interface SettingsDomainValueMap {
   agentTeams: AgentTeamCatalogSnapshot;
   libraryAgents: LibraryAgentSettings;
   workspaceDirectory: WorkspaceDirectorySettings;
-  cloudBackup: CloudBackupStatus;
 }
 
 export type SettingsLoader<Domain extends SettingsLoadDomain> = () => Promise<
@@ -211,11 +208,6 @@ export const useSettingsStore = defineStore("settings", () => {
   const workspaceDirectoryLoaded = ref(false);
   const workspaceDirectoryLoadError = ref<string | null>(null);
 
-  const cloudBackupStatus = shallowRef<CloudBackupStatus | null>(null);
-  const cloudBackupLoading = ref(false);
-  const cloudBackupLoaded = ref(false);
-  const cloudBackupLoadError = ref<string | null>(null);
-
   const domainStates: Record<SettingsLoadDomain, DomainLoadState> = {
     general: {
       loaded: generalSettingsLoaded,
@@ -261,11 +253,6 @@ export const useSettingsStore = defineStore("settings", () => {
       loaded: workspaceDirectoryLoaded,
       loading: workspaceDirectoryLoading,
       error: workspaceDirectoryLoadError
-    },
-    cloudBackup: {
-      loaded: cloudBackupLoaded,
-      loading: cloudBackupLoading,
-      error: cloudBackupLoadError
     }
   };
 
@@ -279,8 +266,7 @@ export const useSettingsStore = defineStore("settings", () => {
     wemediaAgents: 0,
     agentTeams: 0,
     libraryAgents: 0,
-    workspaceDirectory: 0,
-    cloudBackup: 0
+    workspaceDirectory: 0
   };
 
   function valueFor<Domain extends SettingsLoadDomain>(
@@ -305,8 +291,6 @@ export const useSettingsStore = defineStore("settings", () => {
         return libraryAgentSettings.value as SettingsDomainValueMap[Domain];
       case "workspaceDirectory":
         return workspaceDirectorySettings.value as SettingsDomainValueMap[Domain];
-      case "cloudBackup":
-        return cloudBackupStatus.value as SettingsDomainValueMap[Domain];
     }
   }
 
@@ -352,10 +336,6 @@ export const useSettingsStore = defineStore("settings", () => {
         workspaceDirectoryPath.value = settings.path;
         break;
       }
-      case "cloudBackup":
-        cloudBackupStatus.value =
-          value as SettingsDomainValueMap["cloudBackup"];
-        break;
     }
   }
 
@@ -461,10 +441,6 @@ export const useSettingsStore = defineStore("settings", () => {
     return ensureLoaded("workspaceDirectory", loader);
   }
 
-  function ensureCloudBackupLoaded(loader: SettingsLoader<"cloudBackup">) {
-    return ensureLoaded("cloudBackup", loader);
-  }
-
   return {
     generalSettings,
     editorAutoSaveEnabled,
@@ -525,10 +501,6 @@ export const useSettingsStore = defineStore("settings", () => {
     workspaceDirectoryLoading,
     workspaceDirectoryLoaded,
     workspaceDirectoryLoadError,
-    cloudBackupStatus,
-    cloudBackupLoading,
-    cloudBackupLoaded,
-    cloudBackupLoadError,
     ensureLoaded,
     ensureModelsLoaded,
     ensureWorkspaceAgentsLoaded,
@@ -538,7 +510,6 @@ export const useSettingsStore = defineStore("settings", () => {
     ensureAgentTeamsLoaded,
     ensureLibraryAgentsLoaded,
     ensureWorkspaceDirectoryLoaded,
-    ensureCloudBackupLoaded,
     invalidate,
     markLoaded
   };

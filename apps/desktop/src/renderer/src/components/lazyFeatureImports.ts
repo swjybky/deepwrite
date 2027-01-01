@@ -16,8 +16,6 @@ export const loadMysteryWorkspaceModule = () =>
   import("../features/mystery/MysteryWorkspaceModule.vue");
 export const loadSettingsPage = () => import("./SettingsPage.vue");
 export const loadMarketplacePage = () => import("./MarketplacePage.vue");
-export const loadCloudBackupPage = () =>
-  import("../extras/cloud-backup/CloudBackupPage.vue");
 export const loadRankRadarPage = () =>
   import("../extras/rank-radar/RankRadarPage.vue");
 export const loadZhuqueDetectionPage = () =>

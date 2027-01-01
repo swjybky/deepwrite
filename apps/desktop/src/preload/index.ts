@@ -28,7 +28,6 @@ import { versions } from "./document-versions-api";
 import { textContextMenu } from "./text-context-menu-api";
 import { analysisApis } from "./analysis-apis";
 import { conversationExport } from "./conversation-export-api";
-import { cloudBackup } from "./cloud-backup-api";
 import { deviceSync } from "./device-sync-api";
 import { conversationPersistence } from "./conversation-persistence-api";
 import {
@@ -757,7 +756,6 @@ const api: DeepWriteApi = {
   rankRadar,
 
   deviceSync,
-  cloudBackup,
   bookTemplates,
   catalog: {
     previewLibraryStructure,

@@ -162,7 +162,7 @@ onMounted(() => void act(() => c.loadSources()));
         </label>
         <footer>
           <button :disabled="disabled" @click="pasteOpen = false">
-            {{ t("cloudBackup.cancel") }}</button
+            {{ t("common.cancel") }}</button
           ><button
             class="analysis-primary-button"
             :disabled="disabled"

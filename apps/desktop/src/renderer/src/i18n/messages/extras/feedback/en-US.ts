@@ -38,5 +38,7 @@ export default {
   hideScreenshots: "Hide screenshots",
   pagination: "Feedback pages",
   previousPage: "Previous",
-  nextPage: "Next"
+  nextPage: "Next",
+  imageReadFailed: "Could not read the image.",
+  imageTooLarge: "The image is still too large after compression."
 };

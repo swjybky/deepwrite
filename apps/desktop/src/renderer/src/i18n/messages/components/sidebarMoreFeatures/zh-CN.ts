@@ -17,8 +17,6 @@ export default {
   agentTeamMarketplace: "团队广场",
   deviceSync: "双端同步",
   continueOnAnotherDevice: "电脑和手机接着写",
-  cloudBackup: "云端备份",
-  backUpTheWorkspaceAndReferences: "备份创作空间和资料",
   aITextDetection: "朱雀检测",
   detectAIGeneratedText: "检测文本中的 AI 生成内容",
   longBookDecompositionTitle: "长篇整书拆解",

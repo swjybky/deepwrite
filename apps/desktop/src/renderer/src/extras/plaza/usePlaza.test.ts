@@ -5,7 +5,7 @@ import {
   type PlazaSummary
 } from "@deepwrite/contracts";
 import { usePlaza, type PlazaPageApi } from "./usePlaza";
-import { signedInTestAccount } from "./shell/testAccount";
+import { signedInTestAccount } from "./shell/testAccount.test-support";
 
 const base = {
   id: "item-1",

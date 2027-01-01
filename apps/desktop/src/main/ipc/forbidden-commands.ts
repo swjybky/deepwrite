@@ -56,8 +56,6 @@ const FORBIDDEN_RENDERER_COMMAND_TYPES = new Set<string>([
   "catalog.previewLibraryPackageAtPath",
   "catalog.importLibraryPackageAtPath",
   "catalog.installMarketplaceSkillContent",
-  "catalog.restoreBackupFiles",
-  "catalog.listBackupProjects",
   "externalControl.locateProject",
   "deviceSync.workspace",
   "rendererState.compactionStatus",

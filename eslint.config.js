@@ -55,7 +55,6 @@ const fsWriteImports = [
 // storage relocation it performs, and export files at a path the user chose.
 const mainFileWriters = [
   "apps/desktop/src/extras/book-identity/cover-export.ts",
-  "apps/desktop/src/extras/cloud-backup/identity.ts",
   "apps/desktop/src/extras/device-sync/initialization-workspace.ts",
   "apps/desktop/src/extras/device-sync/local-storage.ts",
   "apps/desktop/src/extras/external-control/audit-log.ts",

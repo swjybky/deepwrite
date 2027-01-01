@@ -143,7 +143,7 @@ useDetachedDraft({
           : t('longBookAnalysis.longAnalysis')
       })
     "
-    :close-label="t('cloudBackup.close')"
+    :close-label="t('common.close')"
     @close="emit('close')"
   >
     <div class="preset-toolbar" :inert="busy">
@@ -203,8 +203,8 @@ useDetachedDraft({
               <span
                 >{{
                   preset.output.domain === "material"
-                    ? t("cloudBackup.materialLibrary")
-                    : t("cloudBackup.skillLibrary")
+                    ? t("common.materialLibrary")
+                    : t("common.skillLibrary")
                 }}
                 ·
                 {{
@@ -255,7 +255,7 @@ useDetachedDraft({
     </div>
     <template #footer="{ requestClose }">
       <button type="button" @click="requestClose">
-        {{ t("cloudBackup.cancel") }}
+        {{ t("common.cancel") }}
       </button>
       <button
         class="analysis-primary-button"

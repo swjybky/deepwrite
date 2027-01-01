@@ -47,9 +47,6 @@ export const SettingsPage = lazyFeature((features) =>
 export const MarketplacePage = lazyFeature((features) =>
   features.loadMarketplacePage()
 );
-export const CloudBackupPage = lazyFeature((features) =>
-  features.loadCloudBackupPage()
-);
 export const RankRadarPage = lazyFeature((features) =>
   features.loadRankRadarPage()
 );

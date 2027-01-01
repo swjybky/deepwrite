@@ -9,7 +9,7 @@ DeepWrite 是基于 Electron + Vue 3 + TypeScript 的桌面端创作应用（Mai
 - `apps/desktop/` — Electron 桌面主应用
   - `src/main/` — 主进程（窗口、存储、IPC、核心服务）
   - `src/preload/` — Preload 桥接层
-  - `src/renderer/` — Vue 3 + Naive UI + Pinia + ProseMirror 界面层
+  - `src/renderer/` — Vue 3 + Pinia + vue-i18n + ProseMirror + 自定义 CSS 界面层
   - `src/utilities/` — Electron Utility 进程（智能体运行时等后台执行）
   - `src/localization/` — 国际化文案资源
   - `src/extras/` — 附加模块
@@ -18,7 +18,6 @@ DeepWrite 是基于 Electron + Vue 3 + TypeScript 的桌面端创作应用（Mai
 - `packages/pi-runtime-adapter/` — Pi 智能体运行时适配层
 - `tools/` — 开发与验证工具（`dwtest/`、`verify-fast.mjs`、`check-renderer-boundary.mjs`、`check-i18n.mjs` 等）
 - `docs/` — 设计方案
-- `website/` — 官网相关代码
 
 ## 开发方式
 
@@ -31,10 +30,11 @@ DeepWrite 是基于 Electron + Vue 3 + TypeScript 的桌面端创作应用（Mai
 ## 架构与代码硬约束
 
 1. **渲染进程边界（`pnpm lint:boundary`）**
-   - `apps/desktop/src/renderer/` 禁止引入 `electron`、`node:*`、`@deepwrite/shared/node`、Node 内置模块（`fs`/`path`/`os`/`child_process`/`net`/`http` 等）、SQLite 以及 `pi-agent-core` / `pi-ai` / `pi-runtime-adapter`。
+   - `apps/desktop/src/renderer/` 禁止引入 `electron`、`node:*`、`@deepwrite/shared/node`、Node 内置模块（`fs`/`path`/`os`/`child_process`/`net`/`http` 等）、SQLite、`zod` 以及 `pi-agent-core` / `pi-ai` / `pi-runtime-adapter`；Zod 是否漏进启动包由 `pnpm build` 末尾的 `tools/check-renderer-build.mjs` 检查。
    - 渲染层访问主进程或后台能力必须经由 `src/preload/` 与 `packages/contracts/`。
 2. **国际化约束（`pnpm lint:i18n`）**
    - `apps/desktop/src/renderer/src/` 下的 `.vue` 与 `.template.html` 禁止硬编码中文文本及展示属性（`title`、`placeholder`、`aria-label`、`label`、`description`、`empty-text` 等），用户可见文案统一接入 `vue-i18n`，新增文案写进 `apps/desktop/src/renderer/src/i18n/messages/` 的中英文资源；主进程与界面共用的文案放 `apps/desktop/src/localization/`。
+   - 同目录 `.ts` 与 Vue `<script>` 里的中文字面量按文件冻结在 `tools/i18n-script-baseline.json`（AI 提示词、存盘文件名、中文领域键等存量），只减不增：新增界面文案进语言包；迁走存量后运行 `node tools/check-i18n.mjs --update-baseline` 收紧基线。
 3. **代码质量与跨平台**
    - ESLint 零警告（`eslint . --max-warnings=0`），格式以 Prettier 为准。
    - CI 同时跑 Ubuntu 与 Windows（`.github/workflows/verify.yml`），路径、换行与测试必须保持跨平台兼容。
@@ -55,7 +55,7 @@ DeepWrite 是基于 Electron + Vue 3 + TypeScript 的桌面端创作应用（Mai
 
 ### 合并主干 / 大重构 / 发版前
 
-- `pnpm verify` — 全量格式化检查、lint、typecheck、1,100+ 单测与生产构建（也可交由 CI `.github/workflows/verify.yml`）。
+- `pnpm verify` — 全量格式化检查、lint、typecheck、1,100+ 单测、生产构建与其中的 Renderer 启动包预算（也可交由 CI `.github/workflows/verify.yml`）。
 - `/maintain-verification-skill` — 全量桌面功能巡检与验证技能维护。
 - `pnpm pack:test:<目标>` — 安装包打包与冒烟（`mac:arm64` / `mac:x64` / `win` / `win:arm64` / `linux`）。
 

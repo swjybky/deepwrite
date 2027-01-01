@@ -249,7 +249,6 @@ import {
   CatalogDuplicateProjectAtPathCommandEnvelopeSchema,
   CatalogOpenProjectAtPathCommandEnvelopeSchema,
   CatalogOpenProjectCommandEnvelopeSchema,
-  CatalogRestoreBackupFilesCommandEnvelopeSchema,
   CatalogLoadDraftRecoveryCommandEnvelopeSchema,
   CatalogSaveDraftRecoveryCommandEnvelopeSchema,
   CatalogSaveDocumentCommandEnvelopeSchema,
@@ -303,7 +302,6 @@ import {
   RendererStateFlushCancelledEventEnvelopeSchema
 } from "./renderer-state";
 import { LongWorkspaceCommandSchemas } from "./long-workspace-commands";
-import { CatalogListBackupProjectsCommandEnvelopeSchema } from "./cloud-backup";
 import {
   MysteryAgentsListCommandEnvelopeSchema,
   MysteryAgentsResetCommandEnvelopeSchema,
@@ -413,8 +411,6 @@ export const CommandEnvelopeSchema = z.discriminatedUnion("type", [
   CatalogCreateLibraryAtPathCommandEnvelopeSchema,
   CatalogCreateLibraryGroupAtPathCommandEnvelopeSchema,
   CatalogOpenProjectAtPathCommandEnvelopeSchema,
-  CatalogRestoreBackupFilesCommandEnvelopeSchema,
-  CatalogListBackupProjectsCommandEnvelopeSchema,
   CatalogUpdateBookCommandEnvelopeSchema,
   CatalogMutateCharacterStructureCommandEnvelopeSchema,
   CatalogMutatePlotStructureCommandEnvelopeSchema,

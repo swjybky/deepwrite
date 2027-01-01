@@ -150,8 +150,6 @@ export function buildSidebarModule(
         catalog: settingsStore.agentTeamCatalog,
         session: marketplaceSession
       };
-    case "cloud-backup":
-      return { kind: "cloud-backup" };
     case "rank-radar":
       return { kind: "rank-radar" };
     case "zhuque-detection":

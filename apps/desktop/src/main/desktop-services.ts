@@ -10,7 +10,6 @@ import {
 import { createId } from "@deepwrite/shared";
 import { app, safeStorage } from "electron";
 import { join } from "node:path";
-import { createCloudBackupFeature } from "../extras/cloud-backup/create-service";
 import { createDesktopDeviceSync } from "../extras/device-sync";
 import { AgentTeamConfigStore } from "./agent-team-config-store";
 import { AppAlertStore } from "./app-alert-store";
@@ -61,7 +60,6 @@ interface DesktopServiceOptions {
   log: StartupLog;
   installUpdate: () => void;
   confirmUpdateInstall: () => Promise<boolean>;
-  cloudBackupWorkerPath?: string;
   siteTools?: SiteToolAccess;
   onSiteKeyInvalidated?: (generation: number) => void;
 }
@@ -151,13 +149,6 @@ export function createDesktopServices(options: DesktopServiceOptions) {
       confirmInstall: options.confirmUpdateInstall
     }),
     appAlertStore: new AppAlertStore(userDataPath),
-    cloudBackupService: createCloudBackupFeature(
-      userDataPath,
-      workspaceDirectory,
-      command,
-      marketplaceClient.fetchBackup.bind(marketplaceClient),
-      options.cloudBackupWorkerPath
-    ),
     deviceSyncService: createDesktopDeviceSync(userDataPath, {
       workspaceDirectory,
       command,

@@ -305,5 +305,10 @@ export default {
   conflict: "内容冲突",
   completedStatus: "已完成",
   operationFailed: "操作失败。",
-  sourceRequired: "请先导入并确认章节。"
+  sourceRequired: "请先导入并确认章节。",
+  sourceSaveFailed: "来源保存失败。",
+  scopeRequired: "请先保存并确认章节与范围。",
+  availableModelRequired: "请选择可用的拆解模型。",
+  noOpenJob: "没有打开的拆解任务。",
+  stopBeforeModelChange: "请先停止任务再切换模型。"
 };

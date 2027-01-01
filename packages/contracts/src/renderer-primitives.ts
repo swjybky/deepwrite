@@ -473,7 +473,6 @@ export const MORE_FEATURE_IDS = [
   "revision-analysis",
   "style-comparison",
   "book-identity",
-  "cloud-backup",
   "zhuque-detection"
 ] as const;
 

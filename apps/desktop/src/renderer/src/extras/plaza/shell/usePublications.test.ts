@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { PlazaMyPublication } from "@deepwrite/contracts";
-import { signedInTestAccount } from "./testAccount";
+import { signedInTestAccount } from "./testAccount.test-support";
 import { usePublications, type PublicationsApi } from "./usePublications";
 
 const publication = (kind: PlazaMyPublication["kind"], id: string) =>

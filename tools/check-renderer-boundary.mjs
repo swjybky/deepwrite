@@ -14,7 +14,9 @@ const forbiddenImports = [
   /conversation-storage(?:\/|$)/,
   /pi-agent-core/,
   /pi-ai/,
-  /pi-runtime-adapter/
+  /pi-runtime-adapter/,
+  // Zod must stay out of the renderer startup graph; see tools/check-renderer-build.mjs.
+  /^zod(?:\/|$)/
 ];
 
 async function collectFiles(directory) {
@@ -131,5 +133,5 @@ if (violations.length > 0) {
 }
 
 console.log(
-  "Renderer boundary check passed: no Node, Electron, SQLite, or Pi runtime imports, and contracts renderer exports cover Renderer value imports."
+  "Renderer boundary check passed: no Node, Electron, SQLite, Pi runtime, or Zod imports, and contracts renderer exports cover Renderer value imports."
 );

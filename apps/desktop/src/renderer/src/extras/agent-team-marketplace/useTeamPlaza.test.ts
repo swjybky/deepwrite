@@ -8,7 +8,7 @@ import { shallowRef } from "vue";
 import { useTeamPlaza, type TeamPlazaApi } from "./useTeamPlaza";
 import { useTeamPlazaPublish } from "./useTeamPlazaPublish";
 import { uiMessage } from "../../ui-feedback";
-import { signedInTestAccount } from "../plaza/shell/testAccount";
+import { signedInTestAccount } from "../plaza/shell/testAccount.test-support";
 
 function deferred<Value>() {
   let resolve!: (value: Value) => void;

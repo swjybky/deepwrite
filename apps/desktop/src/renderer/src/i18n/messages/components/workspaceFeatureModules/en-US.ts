@@ -16,6 +16,5 @@ export default {
   expandSidebar: "Expand sidebar",
   deviceSync: "Device sync",
   expandSidebarLabel: "Expand sidebar",
-  cloudBackup: "Cloud backup",
   aITextDetection: "AI text detection"
 };

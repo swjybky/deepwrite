@@ -312,5 +312,10 @@ export default {
   conflict: "Conflict",
   completedStatus: "Complete",
   operationFailed: "Operation failed.",
-  sourceRequired: "Import and confirm chapters first."
+  sourceRequired: "Import and confirm chapters first.",
+  sourceSaveFailed: "Could not save the source.",
+  scopeRequired: "Save and confirm the chapters and range first.",
+  availableModelRequired: "Choose an available decomposition model.",
+  noOpenJob: "No decomposition task is open.",
+  stopBeforeModelChange: "Stop the task before switching models."
 };

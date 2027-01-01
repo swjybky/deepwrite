@@ -16,6 +16,5 @@ export default {
   expandSidebar: "展开左侧栏",
   deviceSync: "双端同步",
   expandSidebarLabel: "展开侧栏",
-  cloudBackup: "云端备份",
   aITextDetection: "朱雀检测"
 };

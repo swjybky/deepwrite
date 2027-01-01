@@ -72,7 +72,6 @@ export const PLAZA_IPC_CHANNEL = "deepwrite:plaza" as const;
 export const FEEDBACK_IPC_CHANNEL = "deepwrite:feedback" as const;
 export const RANK_RADAR_IPC_CHANNEL = "deepwrite:rank-radar" as const;
 export const DEVICE_SYNC_IPC_CHANNEL = "deepwrite:device-sync";
-export const CLOUD_BACKUP_IPC_CHANNEL = "deepwrite:cloud-backup" as const;
 export const WINDOW_FRAME_COMMAND_CHANNEL = "deepwrite:window-frame:command";
 export const WINDOW_FRAME_EVENT_CHANNEL = "deepwrite:window-frame:event";
 export const TEXT_CONTEXT_MENU_EVENT_CHANNEL =

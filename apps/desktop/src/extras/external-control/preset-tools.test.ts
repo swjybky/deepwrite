@@ -71,7 +71,6 @@ describe("external DW preset tools", () => {
   let teams: AgentTeamConfigStore;
   let state: ExternalControlAppState;
   let trash: ReturnType<typeof createTrashStore>;
-  let enabled = true;
   const broadcast = vi.fn();
   const testRuns: CommandEnvelope[] = [];
   let finishTest: ((result: CommandResult) => void) | undefined;
@@ -189,10 +188,7 @@ describe("external DW preset tools", () => {
       platform: "darwin",
       rendererReady: () => true,
       activeRunCount: () => 0,
-      generalSettings: () => ({
-        ...createDefaultGeneralSettings(),
-        experimentalDwPreset: enabled
-      }),
+      generalSettings: () => createDefaultGeneralSettings(),
       core: route,
       command: route,
       broadcastChange: broadcast,
@@ -207,24 +203,28 @@ describe("external DW preset tools", () => {
   });
 
   beforeEach(() => {
-    enabled = true;
     broadcast.mockClear();
   });
 
-  it("refuses every preset tool while DW presets are off", async () => {
-    enabled = false;
-    for (const [name, args] of [
-      ["list_presets", {}],
-      ["manage_preset", { action: "create", name: "关闭时" }],
-      ["preset_test", { action: "get", testId: "dwtest_none" }],
-      ["manage_team_preset_member", { action: "add", teamId: "t" }]
-    ] as const) {
-      await expect(call(name, args)).rejects.toMatchObject({
-        code: "external.invalid_input",
-        message: expect.stringContaining("DW 预设") as string
-      });
-    }
-    expect((await presets.list()).presets).toHaveLength(0);
+  it("keeps preset tools available without a settings toggle", async () => {
+    const legacyState: ExternalControlAppState = {
+      ...state,
+      generalSettings: () => ({
+        ...createDefaultGeneralSettings(),
+        experimentalDwPreset: false
+      })
+    };
+    await expect(
+      callExternalControlTool(
+        legacyState,
+        "list_presets",
+        {},
+        {
+          trash,
+          client: { name: "test-client" }
+        }
+      )
+    ).resolves.toMatchObject({ presets: [], invalid: [] });
   });
 
   it("creates a preset and saves it only from the revision it read", async () => {

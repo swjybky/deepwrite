@@ -1,3 +1,4 @@
+import { decompositionT } from "./messages";
 import { computed, ref, shallowRef, watch } from "vue";
 import {
   readyDecompositionUnitIds,
@@ -177,7 +178,7 @@ export function createDecompositionEngine(
             ? current.models.reading
             : current.models.integration;
         const model = models().find(({ id }) => id === chosen.modelId);
-        if (!model) throw new Error("请选择可用的拆解模型。");
+        if (!model) throw new Error(decompositionT("availableModelRequired"));
         const modelCapacity = await modelCapacities.resolve(model);
         if (epoch !== generation) break;
         assertExtrasAgentBudget(

@@ -21,7 +21,9 @@ const MoreFeaturePreferenceSchema = z.object({
 type MoreFeaturePreference = z.infer<typeof MoreFeaturePreferenceSchema>;
 export type MoreFeaturesSettings = MoreFeaturePreference[];
 
-export const MoreFeaturesSettingsSchema = z
+const RETIRED_MORE_FEATURE_IDS = new Set(["cloud-backup"]);
+
+const MoreFeaturesListSchema = z
   .array(MoreFeaturePreferenceSchema)
   .max(MORE_FEATURE_IDS.length)
   .refine(
@@ -38,6 +40,18 @@ export const MoreFeaturesSettingsSchema = z
       )
     ];
   });
+
+export const MoreFeaturesSettingsSchema = z.preprocess((raw) => {
+  if (!Array.isArray(raw)) return raw;
+  return raw.filter(
+    (entry) =>
+      !(
+        isRecord(entry) &&
+        typeof entry.id === "string" &&
+        RETIRED_MORE_FEATURE_IDS.has(entry.id)
+      )
+  );
+}, MoreFeaturesListSchema);
 
 /**
  * DW presets and agent teams used to be sidebar rows of their own, with their

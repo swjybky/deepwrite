@@ -210,8 +210,6 @@ async function restore(
       return features.openRankRadar();
     case "device-sync":
       return features.openDeviceSync();
-    case "cloud-backup":
-      return features.openCloudBackup();
     case "zhuque-detection":
       return features.openZhuqueDetection();
     case "dw-preset-workbench":

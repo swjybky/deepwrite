@@ -269,51 +269,6 @@ export class MarketplaceAccountClient {
     );
   }
 
-  /** Binary backups share the marketplace session; credentials never leave Main. */
-  async fetchBackup(
-    url: string | URL | Request,
-    init?: RequestInit
-  ): Promise<Response> {
-    const allowed = ["manifest.json", "snapshot.zip"].map(
-      (file) => `${this.baseUrl}/deepwrite/v1/backups/${file}`
-    );
-    if (
-      !allowed.includes(String(url)) ||
-      !["GET", "PUT"].includes(init?.method ?? "GET") ||
-      this.insecureTransport
-    ) {
-      throw new Error("云端备份请求地址无效。");
-    }
-    await this.loadPromise;
-    if (!this.token || this.isExpired()) {
-      await this.clearSession();
-      throw new MarketplaceClientError(
-        "marketplace.unauthorized",
-        "请先登录后使用云备份。",
-        401
-      );
-    }
-    const requestedToken = this.token;
-    const headers = new Headers(init?.headers);
-    headers.set("Authorization", `Bearer ${requestedToken}`);
-    const response = await this.fetcher(String(url), {
-      ...init,
-      headers,
-      redirect: "error",
-      cache: "no-store"
-    });
-    if (response.status === 401) {
-      await response.body?.cancel();
-      if (this.token === requestedToken) await this.clearSession();
-      throw new MarketplaceClientError(
-        "marketplace.unauthorized",
-        "登录已失效，请重新登录后使用云备份。",
-        401
-      );
-    }
-    return response;
-  }
-
   private async acceptAuthentication(
     data: Record<string, unknown>
   ): Promise<void> {

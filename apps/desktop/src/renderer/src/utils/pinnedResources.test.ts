@@ -1,10 +1,51 @@
 import { describe, expect, it } from "vitest";
-import { resourceSections } from "../data/demoWorkspace";
+import type { ResourceTreeSection } from "../types/workspace";
 import {
   collectPinnedResourceNodes,
   excludePinnedResourceNodes,
   parsePinnedResourceIds
 } from "./pinnedResources";
+
+const resourceSections: ResourceTreeSection[] = [
+  {
+    id: "creation",
+    label: "创作空间",
+    icon: "book",
+    nodes: [
+      {
+        id: "book-mist-harbor",
+        label: "雾港来信",
+        icon: "book",
+        children: [
+          {
+            id: "draft",
+            label: "长篇正文",
+            icon: "folder",
+            children: [{ id: "chapter-1", label: "第一章", icon: "file" }]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    id: "skill",
+    label: "技能库",
+    icon: "library",
+    nodes: [
+      { id: "official-skills", label: "官方通用技能库", icon: "library" },
+      { id: "my-skills", label: "我的技能库", icon: "folder" }
+    ]
+  },
+  {
+    id: "material",
+    label: "素材库",
+    icon: "archive",
+    nodes: [
+      { id: "mist-materials", label: "雾港素材库", icon: "archive" },
+      { id: "writing-clips", label: "写作摘录", icon: "folder" }
+    ]
+  }
+];
 
 describe("pinned resources", () => {
   it("keeps valid top-level resources in the saved pin order", () => {

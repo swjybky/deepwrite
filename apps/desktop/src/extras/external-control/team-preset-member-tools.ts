@@ -17,7 +17,7 @@ import {
   requireField,
   type MutationContext
 } from "./mutation-client";
-import { assertPresetsEnabled, getPreset } from "./preset-tools";
+import { getPreset } from "./preset-tools";
 import { agentTeamRevision } from "./team-read-tools";
 import {
   assertWritableTeam,
@@ -36,7 +36,6 @@ export async function manageTeamPresetMember(
   context: MutationContext,
   input: ExternalManageTeamPresetMemberInput
 ) {
-  assertPresetsEnabled(context);
   assertNoActiveRun(context);
   const team = await requireTeam(context, input.teamId);
   assertWritableTeam(team);

@@ -114,67 +114,12 @@ export default {
     allResultsSaved: "Saved {count} results.",
     someResultsSaveFailed: "Saved {saved}; {failed} failed: {message}"
   },
-  cloudBackup: {
-    neverBackedUp: "No backup yet",
-    loadStatusFailed: "Could not load the cloud backup status.",
-    keyCopied: "Local backup key copied.",
-    copyKeyFailed: "Could not copy the key. Please select it manually.",
-    previewFailed: "Could not create a backup preview.",
-    readBackupFailed: "Could not read the cloud backup.",
-    backupComplete: "Backed up to the cloud: {size} in total.",
-    downloadComplete:
-      "Synced to this device: {added} added, {overwritten} overwritten.",
-    syncFailed: "Sync failed.",
-    cloudBackup: "Cloud backup",
-    cloudBackupDescription:
-      "Back up your local writing space, skills, and materials to the cloud, or use another computer's key to sync its backup. Sign in with your Skill Plaza or Team Plaza account.",
-    refreshing: "Refreshing…",
-    refreshStatus: "Refresh status",
-    desktopUnavailable: "Desktop features are unavailable",
-    openDesktop: "Open cloud backup in the DeepWrite desktop app.",
-    cloudNotConfigured: "Cloud backup is not configured",
-    configureEnvironment:
-      "Cloud backup is unavailable. Try again later or contact the administrator.",
-    localBackupKey: "Local backup key",
-    backupKeyDescription:
-      "Share this key with another computer to preview and sync this backup. Signed-in users with this key can read and overwrite its backup. Keep it private.",
-    copied: "Copied",
-    copyKey: "Copy key",
-    usage: "Usage",
-    backupSummary:
-      "Last backup {date} · {local} local items · {remote} cloud items",
-    uploadBackup: "Back up to cloud",
-    uploadDescription:
-      "Replace the cloud backup for this key with your current local data. Backups over 100 MB are rejected.",
-    previewing: "Creating preview…",
-    syncFromDevice: "Sync from another device",
-    downloadDescription:
-      "Enter another computer's backup key to preview the changes, then confirm to apply them locally.",
-    remoteBackupKey: "Other device's backup key",
-    previewSync: "Preview sync",
+  common: {
     workspace: "Writing space",
-    longWorkspace: "Novel writing space",
     materialLibrary: "Material library",
-    materialGroup: "Material group",
     skillLibrary: "Skill library",
-    skillGroup: "Skill group",
-    confirmContents: "Confirm sync contents",
-    backupPreview: "Backup preview",
-    syncPreview: "Sync preview",
-    confirmUpload: "Confirm cloud upload",
-    confirmDownload: "Confirm local changes",
     close: "Close",
-    keyUsage: "Key {key} · {used} / {total}",
-    fileOverview: "File overview",
-    totalFiles: "Total files",
-    cancel: "Cancel",
-    syncing: "Syncing…",
-    confirmBackup: "Confirm backup",
-    confirmSync: "Confirm sync",
-    willAdd: "Will add",
-    willOverwrite: "Will overwrite",
-    unchanged: "Unchanged",
-    willRemoveRemote: "Will remove from cloud"
+    cancel: "Cancel"
   },
   longBookAnalysis: {
     previousCompletedResult: "Last completed result",

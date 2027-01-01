@@ -333,10 +333,6 @@ import {
 } from "./update-install-guard";
 import { AppAlertStore } from "./app-alert-store";
 import { MarketplaceClient } from "./marketplace-client";
-import {
-  CloudBackupService,
-  registerCloudBackupIpc
-} from "../extras/cloud-backup";
 import { ContinuationImportPreviewRegistry } from "./continuation-import-preview-registry";
 import { ImportPreviewRegistry } from "./import-preview-registry";
 import {
@@ -769,7 +765,6 @@ let agentTeamMarketplaceClient: AgentTeamMarketplaceClient | undefined;
 let plazaClient: PlazaClient | undefined;
 let feedbackClient: FeedbackClient | undefined;
 let rankRadarService: RankRadarService | undefined;
-let cloudBackupService: CloudBackupService | undefined;
 let deviceSyncService: ReturnType<typeof createDesktopDeviceSync> | undefined;
 const shutdownDiagnostics = createShutdownDiagnostics(desktopStartup.log);
 const windowUnresponsiveGuard = createWindowUnresponsiveGuard({
@@ -1028,12 +1023,6 @@ const gracefulShutdown = createGracefulShutdown({
         "device-sync",
         1_000,
         () => deviceSyncService?.close(),
-        logShutdownStep
-      ),
-      runShutdownStep(
-        "cloud-backup",
-        1_500,
-        () => cloudBackupService?.close(),
         logShutdownStep
       ),
       runShutdownStep(
@@ -2321,7 +2310,6 @@ function registerIpc(): void {
     resolveDialogWindow,
     () => activeRuns.size > 0
   );
-  registerCloudBackupIpc(() => cloudBackupService, resolveDialogWindow);
 
   handleCommandChannel(
     IPC_COMMAND_CHANNEL,
@@ -4408,9 +4396,6 @@ if (!hasSingleInstanceLock) {
             true
           ),
         log: desktopStartup.log,
-        cloudBackupWorkerPath: fileURLToPath(
-          new URL("./extras/cloud-backup/worker-entry.js", import.meta.url)
-        ),
         installUpdate: () =>
           beginGracefulShutdown({
             installUpdate: true,
@@ -4440,7 +4425,6 @@ if (!hasSingleInstanceLock) {
       coverRenderService,
       updateService,
       appAlertStore,
-      cloudBackupService,
       deviceSyncService,
       marketplaceClient,
       agentTeamMarketplaceClient,

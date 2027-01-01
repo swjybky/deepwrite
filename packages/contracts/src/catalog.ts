@@ -101,8 +101,7 @@ import {
   UnregisterCatalogProjectInputSchema,
   UpdateBookInputSchema,
   UpdateLibraryGroupInputSchema,
-  UpdateLibraryInputSchema,
-  RestoreBackupFilesInputSchema
+  UpdateLibraryInputSchema
 } from "./catalog/mutations";
 export * from "./catalog/kinds";
 export * from "./catalog/resource-bindings";
@@ -718,12 +717,6 @@ export const CatalogOpenProjectAtPathCommandEnvelopeSchema =
     payload: OpenCatalogProjectAtPathInputSchema
   });
 
-export const CatalogRestoreBackupFilesCommandEnvelopeSchema =
-  EnvelopeBaseSchema.extend({
-    type: z.literal("catalog.restoreBackupFiles"),
-    payload: RestoreBackupFilesInputSchema
-  });
-
 export const CatalogUpdateBookCommandEnvelopeSchema = EnvelopeBaseSchema.extend(
   {
     type: z.literal("catalog.updateBook"),
@@ -910,7 +903,6 @@ export const CatalogCommandEnvelopeSchema =
     CatalogCreateLibraryAtPathCommandEnvelopeSchema,
     CatalogCreateLibraryGroupAtPathCommandEnvelopeSchema,
     CatalogOpenProjectAtPathCommandEnvelopeSchema,
-    CatalogRestoreBackupFilesCommandEnvelopeSchema,
     CatalogUpdateBookCommandEnvelopeSchema,
     CatalogMutatePlotStructureCommandEnvelopeSchema,
     CatalogMutateCharacterStructureCommandEnvelopeSchema,

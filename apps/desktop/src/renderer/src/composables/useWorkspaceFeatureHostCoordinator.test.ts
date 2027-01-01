@@ -219,7 +219,6 @@ describe("useWorkspaceFeatureHostCoordinator", () => {
       "revision-analysis",
       "agent-team",
       "marketplace",
-      "cloud-backup",
       "rank-radar",
       "zhuque-detection"
     ] as const;
@@ -281,7 +280,7 @@ describe("useWorkspaceFeatureHostCoordinator", () => {
     await harness.coordinator.openSettings();
     await harness.coordinator.openAgentTeams();
     await harness.coordinator.openMarketplace();
-    await harness.coordinator.openCloudBackup();
+    await harness.coordinator.openDeviceSync();
 
     expect(harness.currentView.value).toBe("workspace");
     expect(harness.workspaceMainView.value).toBe("conversation");
@@ -307,10 +306,10 @@ describe("useWorkspaceFeatureHostCoordinator", () => {
       "short-book-analysis"
     );
     await Promise.resolve();
-    await harness.coordinator.openCloudBackup();
+    await harness.coordinator.openDeviceSync();
     analysis.resolve();
     await analysisNavigation;
-    expect(harness.workspaceMainView.value).toBe("cloud-backup");
+    expect(harness.workspaceMainView.value).toBe("device-sync");
 
     harness.coordinator.applyMarketplaceSession(signedInSession("Plaza User"));
     const teamNavigation = harness.coordinator.openAgentTeams();
@@ -367,7 +366,7 @@ describe("useWorkspaceFeatureHostCoordinator", () => {
     });
     const teamNavigation = staleHarness.coordinator.openAgentTeams();
     await Promise.resolve();
-    await staleHarness.coordinator.openCloudBackup();
+    await staleHarness.coordinator.openDeviceSync();
     pending.reject(new Error("旧团队加载失败"));
     await teamNavigation;
     expect(staleHarness.errors).toEqual([]);
@@ -444,12 +443,12 @@ describe("useWorkspaceFeatureHostCoordinator", () => {
     await vi.waitFor(() => expect(loading).toHaveBeenCalledOnce());
     expect(harness.currentView.value).toBe("workspace");
 
-    await harness.coordinator.openCloudBackup();
+    await harness.coordinator.openDeviceSync();
     pending.resolve(buildSettingsFeatureModule);
     await opening;
 
     expect(harness.currentView.value).toBe("workspace");
-    expect(harness.workspaceMainView.value).toBe("cloud-backup");
+    expect(harness.workspaceMainView.value).toBe("device-sync");
     expect(harness.loaders.loadSiteOfficialModels).not.toHaveBeenCalled();
   });
 
@@ -585,7 +584,7 @@ describe("useWorkspaceFeatureHostCoordinator", () => {
       harness.coordinator.loadMarketplaceSession()
     ).resolves.toBeUndefined();
     harness.coordinator.dispose();
-    await harness.coordinator.openCloudBackup();
+    await harness.coordinator.openDeviceSync();
     harness.coordinator.applyMarketplaceSession(signedInSession("Late User"));
     expect(harness.workspaceMainView.value).toBe("conversation");
     expect(harness.coordinator.marketplaceDisplayName.value).toBeUndefined();

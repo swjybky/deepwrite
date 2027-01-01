@@ -39,7 +39,6 @@ export * from "./rank-radar";
 export { RANK_RADAR_IPC_CHANNEL } from "./preload";
 export * from "./catalog";
 export * from "./chat-assistant";
-export * from "./cloud-backup";
 export * from "./envelope";
 export * from "./extras-agent";
 export * from "./external-control";

@@ -113,10 +113,6 @@ export interface DeviceSyncFeatureModule {
   refreshSync(): Promise<void>;
 }
 
-export interface CloudBackupFeatureModule {
-  kind: "cloud-backup";
-}
-
 export interface RankRadarFeatureModule {
   kind: "rank-radar";
 }
@@ -183,7 +179,6 @@ export type WorkspaceFeatureModule =
   | MarketplaceFeatureModule
   | AgentTeamMarketplaceFeatureModule
   | DeviceSyncFeatureModule
-  | CloudBackupFeatureModule
   | RankRadarFeatureModule
   | ZhuqueDetectionFeatureModule
   | DwPresetWorkbenchFeatureModule

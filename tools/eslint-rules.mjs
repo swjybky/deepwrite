@@ -44,7 +44,7 @@ export const deepwriteRules = {
   ),
   "no-core-registry": selectorRule(
     ["Literal[value=/^(catalog-registry|long-project-registry)(\\.json)?$/]"],
-    "作品与路径注册表只归 Core 管：经 Core 命令（如 catalog.listBackupProjects、catalog.openProjectAtPath）读写。"
+    "作品与路径注册表只归 Core 管：经 Core 命令（如 localBackup.coreInventory、catalog.openProjectAtPath）读写。"
   ),
   "renderer-bridge": selectorRule(
     ['MemberExpression[property.name="deepwrite"]'],

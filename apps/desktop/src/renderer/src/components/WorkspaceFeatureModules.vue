@@ -26,7 +26,6 @@ import AppIcon from "./AppIcon.vue";
 import {
   BookIdentityPage,
   AgentTeamSettingsPanel,
-  CloudBackupPage,
   DeviceSyncPage,
   LongBookAnalysisPage,
   LongBookDecompositionPage,
@@ -452,23 +451,6 @@ const emit = defineEmits<{
       :refresh-sync="module.refreshSync"
       @refresh-catalog="emit('refreshCatalog')"
     />
-  </main>
-
-  <main
-    v-else-if="module.kind === 'cloud-backup'"
-    class="marketplace-main-view"
-    :aria-label="t('cloudBackup')"
-  >
-    <button
-      v-if="leftCollapsed"
-      class="icon-button marketplace-expand-sidebar"
-      type="button"
-      :aria-label="t('expandSidebar')"
-      @click="emit('expandLeft')"
-    >
-      <AppIcon name="panel-left" :size="18" />
-    </button>
-    <CloudBackupPage active @refresh-catalog="emit('refreshCatalog')" />
   </main>
 
   <WorkspaceFeatureFrame

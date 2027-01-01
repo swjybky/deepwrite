@@ -22,12 +22,12 @@ const groups = computed(() => {
     items: props.items.filter((item) => kinds.includes(item.kind))
   });
   return [
-    group("workspace", extrasT("cloudBackup.workspace"), ["book", "long-book"]),
-    group("skill", extrasT("cloudBackup.skillLibrary"), [
+    group("workspace", extrasT("common.workspace"), ["book", "long-book"]),
+    group("skill", extrasT("common.skillLibrary"), [
       "skill-library",
       "skill-group"
     ]),
-    group("material", extrasT("cloudBackup.materialLibrary"), [
+    group("material", extrasT("common.materialLibrary"), [
       "material-library",
       "material-group"
     ]),

@@ -10,8 +10,7 @@ export function validateSmokeSummary(
   if (
     requireReleaseConfig &&
     (summary.releaseConfig?.status !== "ok" ||
-      summary.releaseConfig?.publicData !== true ||
-      summary.releaseConfig?.cloudBackup !== true)
+      summary.releaseConfig?.publicData !== true)
   )
     throw new Error(
       "Packaged app did not verify its bundled release configuration."

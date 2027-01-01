@@ -24,10 +24,6 @@ import {
   serializeManualRevisionMarkdown
 } from "@deepwrite/shared";
 import { sha256Hex } from "@deepwrite/shared/node";
-import {
-  collectProjectFiles,
-  countLocalBackupProjects
-} from "../../extras/cloud-backup/catalog-reader";
 import { collectSafeProjectFiles } from "../local-backup/inventory";
 import { copyManualRevisions } from "./copy";
 import { ManualRevisionStore } from "./store";
@@ -198,11 +194,10 @@ describe("manual revision files", () => {
     expect(await readdir(join(local, "snapshots"))).toEqual([]);
   });
   it("keeps formal records and experience in backups and sync, excluding local state", async () => {
-    const registrations = [
-      { kind: "book" as const, id: book.bookId, projectDirectory: root }
-    ];
     await store.start(start);
-    expect(await countLocalBackupProjects(registrations)).toBe(0);
+    expect((await collectSafeProjectFiles(root, new Set())).files).toHaveLength(
+      0
+    );
     expect(await store.readExperience(book)).toMatchObject({
       exists: false,
       content: ""
@@ -236,11 +231,7 @@ describe("manual revision files", () => {
     );
     expect(safeSyncFile(MANUAL_REVISION_EXPERIENCE_PATH)).toBe(true);
     expect(safeSyncFile(".deepwrite/manual-revisions/active.json")).toBe(false);
-    expect(await countLocalBackupProjects(registrations)).toBe(1);
     const expected = [MANUAL_REVISION_EXPERIENCE_PATH, saved.fileName].sort();
-    expect(
-      (await collectProjectFiles(root)).map((f) => f.relativePath).sort()
-    ).toEqual(expected);
     expect(
       (await collectSafeProjectFiles(root, new Set())).files
         .map((f) => f.relativePath)

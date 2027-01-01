@@ -263,8 +263,9 @@ export function planFastChecks(
   const runI18n = normalized.some(
     (file) =>
       (file.startsWith("apps/desktop/src/renderer/src/") &&
-        (file.endsWith(".vue") || file.endsWith(".template.html"))) ||
-      file === "tools/check-i18n.mjs"
+        /\.(vue|template\.html|ts)$/.test(file)) ||
+      file === "tools/check-i18n.mjs" ||
+      file === "tools/i18n-script-baseline.json"
   );
 
   const typecheckProjects = includeTypecheck
@@ -428,7 +429,7 @@ async function executeFastVerify(
     tasks.push(
       runNodeScript(
         "i18n",
-        "vue templates",
+        "renderer templates and scripts",
         [resolve(workspaceRoot, "tools/check-i18n.mjs")],
         workspaceRoot
       )

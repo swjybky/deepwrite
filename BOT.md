@@ -7,8 +7,8 @@
 DeepWrite 是一款源码可用（PolyForm Perimeter License 1.0.1）、本地优先的 AI 写作智能体桌面工作台，包名为 `@deepwrite/desktop`。
 
 - **核心形态**：三栏桌面工作区（左资源树、中智能体对话与审阅、右正文编辑器），无浏览器路由。
-- **创作体裁**：支持五类作品，类型为 `short`（短篇）、`script`（剧本）、`long`（长篇）、`academic`（学术）、`mystery`（推理）。
-- **核心能力**：本地作品以 `deepwrite.json` 与 UTF-8 Markdown 存储；智能体改动以 Diff 呈现并经用户确认后落盘；支持素材库/技能库绑定、多智能体团队与 DW 预设、拆书与写作分析、本地/云端备份、多端同步、语音朗读及外部控制 MCP。
+- **创作体裁**：支持六类作品，类型为 `short`（短篇）、`script`（剧本）、`long`（长篇）、`academic`（学术）、`mystery`（推理）、`wemedia`（自媒体）。
+- **核心能力**：本地作品以 `deepwrite.json` 与 UTF-8 Markdown 存储；智能体改动以 Diff 呈现并经用户确认后落盘；支持素材库/技能库绑定、多智能体团队与 DW 预设、拆书与写作分析、本地备份、多端同步、语音朗读及外部控制 MCP。
 - **模型接入**：支持自配 OpenAI Completions / Responses、Anthropic Messages、Google Generative AI，以及 Official Agent 与 Antigravity 通道；API 密钥不暴露给渲染进程。
 
 ## 2. 技术栈与进程架构
@@ -17,7 +17,7 @@ DeepWrite 是一款源码可用（PolyForm Perimeter License 1.0.1）、本地�
 
 - **运行时与构建**：Node.js `>=24`、pnpm `>=11`（`pnpm@11.7.0`）、Electron `42.5.0`、electron-vite `5.0.0`、Vite `8.1.0`、TypeScript `6.0.3`、electron-builder `26.15.3`。
 - **界面层**：Vue `3.5.39`、Pinia `3.0.4`、vue-i18n `11.4.12`、ProseMirror、markdown-it、pdfjs-dist、自定义 CSS 样式系统（不使用 Naive UI）。
-- **智能体与协议**：`@earendil-works/pi-agent-core` / `pi-ai` `1.7.0`、`@modelcontextprotocol/sdk` `1.32.2`、Zod `4.4.3`、TypeBox `1.3.27`、ws `8.21.1`。
+- **智能体与协议**：`@earendil-works/pi-agent-core` / `pi-ai` `1.12.0`、`@modelcontextprotocol/sdk` `1.32.2`、Zod `4.4.3`、TypeBox `1.3.27`、ws `8.21.1`。
 - **质量与测试**：ESLint `10.8.1`、Prettier `3.9.6`、Vitest `4.1.9`、Playwright Core `1.65.1`。
 
 ### Electron 多进程划分（见 `apps/desktop/electron.vite.config.ts`）
@@ -28,7 +28,7 @@ DeepWrite 是一款源码可用（PolyForm Perimeter License 1.0.1）、本地�
 - **Utility 与 Worker 进程**：
   - `utilities/core-entry`：本地作品、目录、素材/技能库、文档版本、本地备份与写回事务。
   - `utilities/agent-entry`：模型连接测试、Pi 运行时、Official Agent 与 Antigravity 运行执行。
-  - 专项 Worker/桥接入口：`utilities/conversation-storage/worker-entry`、`utilities/storage-migration-entry`、`extras/external-control/bridge-entry`、`extras/external-relay/connector-entry`、`extras/antigravity/bridge-entry`、`extras/cloud-backup/worker-entry`。
+  - 专项 Worker/桥接入口：`utilities/conversation-storage/worker-entry`、`utilities/storage-migration-entry`、`extras/external-control/bridge-entry`、`extras/external-relay/connector-entry`、`extras/antigravity/bridge-entry`。
 
 ## 3. 目录结构与主要模块
 
@@ -40,14 +40,14 @@ deepwrite/
 │       ├── preload/              # Preload 桥接层（按领域拆分的 *-api.ts）
 │       ├── renderer/src/         # Vue 3 前端（WorkspaceShell.vue、components、composables、stores、features、extras、i18n、styles）
 │       ├── utilities/            # 后台进程（core-entry、agent-entry、长篇/推理存储、会话存储、备份、预设、迁移）
-│       ├── extras/               # 附加子系统（external-control MCP、external-relay、cloud-backup、device-sync、antigravity、agents、book-identity、feedback）
+│       ├── extras/               # 附加子系统（external-control MCP、external-relay、device-sync、antigravity、agents、book-identity、feedback）
 │       └── localization/         # 跨进程共享本地化工具与文案
 ├── packages/
 │   ├── contracts/                # 跨进程命令、事件与 Zod 契约（含 renderer/preload/system/external-control 子入口）
 │   ├── shared/                   # 跨进程纯工具（diff、zip 等；Node 专用部分在 @deepwrite/shared/node）
 │   └── pi-runtime-adapter/       # Pi 智能体运行时适配、工具集封装与事件映射
 ├── tools/                        # 验证、构建、发布脚本与 dwtest 桌面测试 CLI
-├── docs/                         # 设计文档（当前仅含反重力实验性功能设计稿）
+├── docs/                         # 设计方案与待办记录
 ├── .agents/skills/               # 仓库内置技能真源（.claude/skills 与 .pi/skills 软链至此）
 ├── .github/workflows/            # CI（verify.yml）、发版（release.yml）、R2 同步（sync-r2.yml）
 └── .githooks/                    # 本地 Git 钩子（pre-push 保护规则）
@@ -64,7 +64,7 @@ pnpm build                        # 构建桌面端产物并校验渲染包（ch
 pnpm verify:fast                  # 日常默认快检：仅对改动文件并行跑格式、lint、守卫、增量类型检查与匹配单测
 pnpm verify:fast --related        # 改动公共模块时附带相关单测（仅静检可加 --no-tests）
 pnpm verify                       # 全量校验：format:check + lint + typecheck + vitest + build
-pnpm test                         # 运行全量 Vitest 单测（约 1,165 个测试文件）
+pnpm test                         # 运行全量 Vitest 单测（约 1,300+ 个测试文件）
 pnpm typecheck                    # 全量 TypeScript / vue-tsc 检查
 pnpm lint                         # 等价于 lint:eslint && lint:boundary && lint:i18n
 ```
@@ -99,9 +99,7 @@ pnpm lint                         # 等价于 lint:eslint && lint:boundary && li
 
 ## 6. 当前状态与注意事项
 
-- **当前版本与分支**：`main` 分支，版本号 `2.0.2`（根 `package.json`、`apps/desktop/package.json`、`update.json` 与 tag `v2.0.2` 对齐）。
-- **v2.0.2 之后最新提交**：已合入外部控制本地与局域网 HTTP MCP（`extras/external-control/http-server.ts`）、创作侧栏可折叠/可排序作品分组、Antigravity 多账号隔离切换（`main/antigravity-accounts.ts`），以及一批旧文档清理。
-- **已知文档漂移**：`AGENTS.md` 中仍提及 Naive UI、`docs/verification.md` 与 `website/`，当前仓库均已不存在，勿按旧文档假设。
+- **当前版本与分支**：`main` 分支，版本号以根 `package.json`、`apps/desktop/package.json` 与 `update.json` 为准（当前 `2.1.3`）。
 - **本地保护规则**：`.githooks/pre-push` 严禁将 `tavern` 分支及酒馆预设文件（`*tavern*preset*`、`agent-team-preset-store.ts` 等）推送到远程。
 - **环境隔离红线**：严禁驱动、关闭或修改开发者自己的 `pnpm dev` 实例及正式版用户数据。
 - **不可逆操作**：推送、强推、发版（推 `vMAJOR.MINOR.PATCH` tag 触发 `release.yml`，公开后再更新 `update.json`）、删除正式数据前，必须先获用户确认。

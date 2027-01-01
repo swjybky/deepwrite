@@ -80,9 +80,7 @@ import {
   UnregisterCatalogProjectResultSchema,
   WriteWritingContextResultSchema,
   type CommandEnvelope,
-  type CommandResult,
-  RestoreBackupFilesResultSchema,
-  ListBackupProjectsResultSchema
+  type CommandResult
 } from "@deepwrite/contracts";
 import { existsSync } from "node:fs";
 import {
@@ -93,8 +91,6 @@ import {
 } from "./folder-catalog-store";
 import { bootUtility } from "./runtime";
 import { LongWorkspaceService } from "./long-workspace-service";
-import { restoreBackupFiles } from "./backup-restore";
-import { listBackupProjectRegistrations } from "./backup-inventory";
 
 const userDataPath = process.env.DEEPWRITE_USER_DATA_PATH?.trim();
 if (!userDataPath) {
@@ -602,32 +598,6 @@ async function handleCatalogCommand(
         status: "accepted",
         requestId: command.id,
         payload: CatalogLibraryGroupSchema.parse(created.resource)
-      };
-    }
-    if (command.type === "catalog.listBackupProjects") {
-      return {
-        status: "accepted",
-        requestId: command.id,
-        payload: ListBackupProjectsResultSchema.parse({
-          projects: await listBackupProjectRegistrations(resolvedUserDataPath)
-        })
-      };
-    }
-    if (command.type === "catalog.restoreBackupFiles") {
-      const result = await restoreBackupFiles(command.payload);
-      const target = command.payload.target;
-      if (
-        target.mode === "create" &&
-        (target.kind === "material-group" || target.kind === "skill-group")
-      )
-        await catalogStore.openCatalogProject(
-          result.projectDirectory,
-          target.kind
-        );
-      return {
-        status: "accepted",
-        requestId: command.id,
-        payload: RestoreBackupFilesResultSchema.parse(result)
       };
     }
     if (command.type === "catalog.openProjectAtPath") {

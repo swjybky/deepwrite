@@ -21,8 +21,6 @@ export default {
   agentTeamMarketplace: "Agent team marketplace",
   deviceSync: "Device sync",
   continueOnAnotherDevice: "Keep writing on computer and phone",
-  cloudBackup: "Cloud backup",
-  backUpTheWorkspaceAndReferences: "Back up the workspace and references",
   aITextDetection: "AI text detection",
   detectAIGeneratedText: "Detect AI-generated text",
   longBookDecompositionTitle: "Whole Novel Decomposition",

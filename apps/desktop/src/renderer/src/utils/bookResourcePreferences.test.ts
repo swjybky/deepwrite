@@ -1,9 +1,39 @@
 import { describe, expect, it } from "vitest";
-import { resourceSections } from "../data/demoWorkspace";
+import type { ResourceTreeSection } from "../types/workspace";
 import {
   applyBookResourcePreferences,
   parseBookResourcePreferences
 } from "./bookResourcePreferences";
+
+const resourceSections: ResourceTreeSection[] = [
+  {
+    id: "creation",
+    label: "创作空间",
+    icon: "book",
+    nodes: [
+      { id: "short-mist", label: "雾港回声 · 短篇", icon: "book" },
+      { id: "book-mist-harbor", label: "雾港来信", icon: "book" }
+    ]
+  },
+  {
+    id: "skill",
+    label: "技能库",
+    icon: "library",
+    nodes: [
+      { id: "official-skills", label: "官方通用技能库", icon: "library" },
+      { id: "my-skills", label: "我的技能库", icon: "folder" }
+    ]
+  },
+  {
+    id: "material",
+    label: "素材库",
+    icon: "archive",
+    nodes: [
+      { id: "mist-materials", label: "雾港素材库", icon: "archive" },
+      { id: "writing-clips", label: "写作摘录", icon: "folder" }
+    ]
+  }
+];
 
 describe("book resource preferences", () => {
   it("keeps valid names and library bindings", () => {
